@@ -122,6 +122,9 @@ function highlightMentions(
 
   if (tokens.length === 0) return linkifyText(text, key);
 
+  // Adiciona o texto restante após a última menção
+  tokens.push(text);
+
   return (
     <Fragment key={key}>
       {tokens.map((token, idx) =>
