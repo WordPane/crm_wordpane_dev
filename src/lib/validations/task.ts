@@ -43,6 +43,29 @@ export const taskUpdateSchema = taskFormSchema.partial();
 
 export type TaskUpdateValues = z.infer<typeof taskUpdateSchema>;
 
+export const taskRecurrenceSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Título é obrigatório.")
+    .max(220, "Máximo de 220 caracteres."),
+  description: optionalText(5000),
+  milestoneId: optionalId,
+  ownerId: optionalId,
+  priority: z.enum(priorities),
+  statusId: optionalId,
+  visibleToClient: z.boolean(),
+  frequency: z.enum(["semanal", "quinzenal", "mensal"], {
+    message: "Selecione uma frequência.",
+  }),
+  startDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Data de início inválida."),
+  endDate: optionalDate,
+});
+
+export type TaskRecurrenceValues = z.infer<typeof taskRecurrenceSchema>;
+
 export const checklistItemSchema = z.object({
   label: z
     .string()

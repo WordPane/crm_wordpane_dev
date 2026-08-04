@@ -425,6 +425,69 @@ export const taskDependenciesRelations = relations(
   }),
 );
 
+// ─────────────────────────── Tarefas recorrentes ───────────────────────────
+
+export const taskRecurrenceRules = pgTable(
+  "task_recurrence_rules",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    milestoneId: uuid("milestone_id").references(() => milestones.id, {
+      onDelete: "set null",
+    }),
+    title: varchar("title", { length: 220 }).notNull(),
+    description: text("description"),
+    ownerId: uuid("owner_id").references(() => users.id),
+    priority: priorityEnum("priority").notNull().default("media"),
+    statusId: uuid("status_id").references(() => taskStatuses.id),
+    visibleToClient: boolean("visible_to_client").notNull().default(true),
+    createdBy: uuid("created_by").references(() => users.id),
+    /** semanal | quinzenal | mensal */
+    frequency: varchar("frequency", { length: 20 }).notNull(),
+    /** Data da primeira ocorrência (yyyy-MM-dd). */
+    startDate: date("start_date").notNull(),
+    /** Data limite da série, se houver. */
+    endDate: date("end_date"),
+    /** Última ocorrência já gerada (yyyy-MM-dd). */
+    lastGeneratedDate: date("last_generated_date"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("task_recurrence_rules_project_idx").on(t.projectId),
+    index("task_recurrence_rules_active_idx").on(t.active),
+  ],
+);
+
+export const taskRecurrenceRulesRelations = relations(
+  taskRecurrenceRules,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [taskRecurrenceRules.projectId],
+      references: [projects.id],
+    }),
+    milestone: one(milestones, {
+      fields: [taskRecurrenceRules.milestoneId],
+      references: [milestones.id],
+    }),
+    owner: one(users, {
+      fields: [taskRecurrenceRules.ownerId],
+      references: [users.id],
+    }),
+    status: one(taskStatuses, {
+      fields: [taskRecurrenceRules.statusId],
+      references: [taskStatuses.id],
+    }),
+  }),
+);
+
 export const taskChecklistItems = pgTable(
   "task_checklist_items",
   {
@@ -1439,6 +1502,7 @@ export type ProjectStatus = typeof projectStatuses.$inferSelect;
 export type TaskStatus = typeof taskStatuses.$inferSelect;
 export type Milestone = typeof milestones.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
+export type TaskRecurrenceRule = typeof taskRecurrenceRules.$inferSelect;
 export type TaskChecklistItem = typeof taskChecklistItems.$inferSelect;
 export type ProjectTemplate = typeof projectTemplates.$inferSelect;
 export type ProjectTemplateMilestone =
