@@ -232,7 +232,7 @@ export default async function AdminDashboardPage() {
                   return (
                     <li
                       key={`${item.kind}-${item.id}`}
-                      className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+                      className="flex items-center gap-3 py-3 first:rounded-t-xl first:pt-0 last:rounded-b-xl last:pb-0"
                     >
                       <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted ring-1 ring-border">
                         <Icon className="size-3.5 text-muted-foreground" />
@@ -290,7 +290,7 @@ export default async function AdminDashboardPage() {
                 {receivables.map((charge) => (
                   <li
                     key={charge.id}
-                    className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+                    className="flex items-center gap-3 py-3 first:rounded-t-xl first:pt-0 last:rounded-b-xl last:pb-0"
                   >
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted ring-1 ring-border">
                       <Wallet className="size-3.5 text-muted-foreground" />
@@ -375,7 +375,7 @@ export default async function AdminDashboardPage() {
                 {uploads.map((file) => (
                   <li
                     key={file.id}
-                    className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+                    className="flex items-center gap-3 py-3 first:rounded-t-xl first:pt-0 last:rounded-b-xl last:pb-0"
                   >
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted ring-1 ring-border">
                       <Paperclip className="size-3.5 text-muted-foreground" />
@@ -421,7 +421,7 @@ export default async function AdminDashboardPage() {
                 {comments.map((comment) => (
                   <li
                     key={comment.id}
-                    className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
+                    className="flex items-start gap-3 py-3 first:rounded-t-xl first:pt-0 last:rounded-b-xl last:pb-0"
                   >
                     <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted ring-1 ring-border">
                       <MessageSquare className="size-3.5 text-muted-foreground" />

@@ -103,7 +103,7 @@ function TaskRow({
 }) {
   const overdue = !task.completedAt && isOverdue(task.dueDate);
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 first:rounded-t-xl last:rounded-b-xl">
       <Link
         href={`/admin/tarefas/${task.id}?from=projeto`}
         className="font-medium text-foreground transition-colors hover:text-primary"
@@ -424,7 +424,7 @@ export function ProjectTasksSection({
             </DragOverlay>
           </DndContext>
         ) : order === "vencimento" ? (
-          <ul className="divide-y divide-border/60">
+          <ul className="divide-y divide-border/60 overflow-hidden rounded-xl">
             {[...visibleTasks].sort(byDueDate).map((t) => (
               <TaskRow
                 key={t.id}
@@ -474,7 +474,7 @@ export function ProjectTasksSection({
                         Nenhuma tarefa nesta etapa.
                       </p>
                     ) : (
-                      <ul className="divide-y divide-border/60">
+                      <ul className="divide-y divide-border/60 overflow-hidden rounded-xl">
                         {group.tasks.map((t) => (
                           <TaskRow key={t.id} task={t} />
                         ))}
