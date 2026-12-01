@@ -181,13 +181,14 @@ type SuggestionState = {
   items: SuggestionItem[];
   query: string;
   kind: "user" | "task";
+  /** Trecho "@consulta" que a menção escolhida substitui. */
+  range: { from: number; to: number };
 };
 
 function createMentionSuggestion(
   kind: "user" | "task",
   getItems: (query: string) => SuggestionItem[],
   onStateChange: (state: SuggestionState | null) => void,
-  onRangeChange: (range: { from: number; to: number } | null) => void,
 ) {
   return {
     char: kind === "user" ? "@" : "#",
@@ -196,18 +197,25 @@ function createMentionSuggestion(
     render: () => {
       return {
         onStart: (props: { query: string; range: { from: number; to: number } }) => {
-          onRangeChange(props.range);
-          onStateChange({ items: getItems(props.query), query: props.query, kind });
+          onStateChange({
+            items: getItems(props.query),
+            query: props.query,
+            kind,
+            range: props.range,
+          });
         },
         onUpdate: (props: { query: string; range: { from: number; to: number } }) => {
-          onRangeChange(props.range);
-          onStateChange({ items: getItems(props.query), query: props.query, kind });
+          onStateChange({
+            items: getItems(props.query),
+            query: props.query,
+            kind,
+            range: props.range,
+          });
         },
         onKeyDown: (props: { event: KeyboardEvent }) => {
           return props.event.key === "Escape";
         },
         onExit: () => {
-          onRangeChange(null);
           onStateChange(null);
         },
       };
@@ -238,7 +246,6 @@ export function RichCommentEditor({
 }) {
   const [suggestion, setSuggestion] = useState<SuggestionState | null>(null);
   const editorRef = useRef<Editor | null>(null);
-  const mentionRangeRef = useRef<{ from: number; to: number } | null>(null);
 
   const userItems = useCallback(
     (query: string) =>
@@ -275,15 +282,11 @@ export function RichCommentEditor({
       Placeholder.configure({ placeholder }),
       Mention.extend({ name: "userMention" }).configure({
         HTMLAttributes: { class: "mention mention-user" },
-        suggestion: createMentionSuggestion("user", userItems, handleSuggestionChange, (range) => {
-          mentionRangeRef.current = range;
-        }),
+        suggestion: createMentionSuggestion("user", userItems, handleSuggestionChange),
       }),
       Mention.extend({ name: "taskMention" }).configure({
         HTMLAttributes: { class: "mention mention-task" },
-        suggestion: createMentionSuggestion("task", taskItems, handleSuggestionChange, (range) => {
-          mentionRangeRef.current = range;
-        }),
+        suggestion: createMentionSuggestion("task", taskItems, handleSuggestionChange),
       }),
     ],
     content: "",
@@ -334,7 +337,7 @@ export function RichCommentEditor({
   function selectMention(item: SuggestionItem) {
     const kind = suggestion?.kind ?? "user";
     const nodeType = kind === "user" ? "userMention" : "taskMention";
-    const range = mentionRangeRef.current ?? editor.state.selection;
+    const range = suggestion?.range ?? editor.state.selection;
     editor
       .chain()
       .focus()
@@ -346,7 +349,6 @@ export function RichCommentEditor({
         { type: "text", text: " " },
       ])
       .run();
-    mentionRangeRef.current = null;
     setSuggestion(null);
   }
 

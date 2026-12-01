@@ -26,7 +26,7 @@ import {
   taskStatuses,
   users,
 } from "@/lib/db/schema";
-import { notifyTaskAssigned, notifyUsers } from "@/lib/notifications";
+import { notifyTaskAssigned } from "@/lib/notifications";
 import { getStorage } from "@/lib/storage";
 import { businessToday } from "@/lib/utils/format";
 import {

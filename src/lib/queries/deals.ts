@@ -283,6 +283,10 @@ export type DealSummary = {
   conversionRate: number | null;
   /** Follow-ups atrasados (próximo contato no passado, oportunidade aberta). */
   overdueFollowUps: number;
+  /** Oportunidades criadas nos últimos 7 dias (todas as origens). */
+  newLast7Days: number;
+  /** Das novas, quantas vieram do formulário do site. */
+  newFromSiteLast7Days: number;
 };
 
 /** Indicadores do topo do funil. */
@@ -293,10 +297,11 @@ export async function getDealSummary(user: SessionUser): Promise<DealSummary> {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
   const openCondition = or(isNull(deals.stageId), eq(dealStages.isFinal, false))!;
 
-  const [[open], [wonMonth], [closed90], [overdue]] = await Promise.all([
+  const [[open], [wonMonth], [closed90], [overdue], [recent]] = await Promise.all([
     db
       .select({
         count: sql<number>`count(*)::int`,
@@ -340,6 +345,13 @@ export async function getDealSummary(user: SessionUser): Promise<DealSummary> {
       .where(
         where(and(openCondition, sql`${deals.nextContactAt} < now()`)!),
       ),
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        site: sql<number>`count(*) filter (where ${deals.source} = 'site')::int`,
+      })
+      .from(deals)
+      .where(where(gte(deals.createdAt, sevenDaysAgo))),
   ]);
 
   return {
@@ -349,6 +361,8 @@ export async function getDealSummary(user: SessionUser): Promise<DealSummary> {
     wonMonthValueCents: wonMonth.value,
     conversionRate: closed90.total > 0 ? closed90.won / closed90.total : null,
     overdueFollowUps: overdue.count,
+    newLast7Days: recent.total,
+    newFromSiteLast7Days: recent.site,
   };
 }
 

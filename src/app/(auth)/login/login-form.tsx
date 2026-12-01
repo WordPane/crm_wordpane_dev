@@ -2,7 +2,6 @@
 
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useActionState, useEffect } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -26,7 +25,6 @@ export function LoginForm() {
     authenticate,
     undefined,
   );
-  const router = useRouter();
 
   useEffect(() => {
     if (state?.success) {

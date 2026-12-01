@@ -4,7 +4,6 @@ import { hashSync } from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { AuthError } from "next-auth";
-import { redirect } from "next/navigation";
 
 import { signIn, signOut } from "@/lib/auth";
 import { db } from "@/lib/db";

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { CalendarClock, CalendarDays, ListChecks, TriangleAlert } from "lucide-react";
-import Link from "next/link";
 
 import { SavedViews } from "@/components/tasks/saved-views";
 import { TaskFilters } from "@/components/tasks/task-filters";
 import { TasksTable } from "@/components/tasks/tasks-table";
 import { ExportCsvButton } from "@/components/reports/export-csv-button";
+import { StatCard, StatGrid } from "@/components/stat-card";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { listProjects } from "@/lib/queries/projects";
@@ -18,7 +18,6 @@ import {
 import { listCurrentUserSavedViews } from "@/lib/queries/saved-views";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import { exportTasksCsv } from "@/server/actions/reports";
-import { cn } from "@/lib/utils";
 import { priorities } from "@/lib/validations/project";
 import type { Task } from "@/lib/db/schema";
 
@@ -98,7 +97,6 @@ export default async function TasksPage({
       label: "Em aberto",
       value: summary.open,
       icon: ListChecks,
-      alert: false,
       href: tasksHref({ vencimento: "", concluidas: "nao" }),
       active: !due && !showDone,
     },
@@ -106,7 +104,6 @@ export default async function TasksPage({
       label: "Vencem esta semana",
       value: summary.dueThisWeek,
       icon: CalendarClock,
-      alert: false,
       href: tasksHref({ vencimento: due === "semana" ? "" : "semana" }),
       active: due === "semana",
     },
@@ -114,7 +111,6 @@ export default async function TasksPage({
       label: "Vencem este mês",
       value: summary.dueThisMonth,
       icon: CalendarDays,
-      alert: false,
       href: tasksHref({ vencimento: due === "mes" ? "" : "mes" }),
       active: due === "mes",
     },
@@ -145,40 +141,11 @@ export default async function TasksPage({
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid>
         {summaryCards.map((card) => (
-          <Link key={card.label} href={card.href} scroll={false}>
-            <Card
-              className={cn(
-                "h-full transition-colors hover:border-primary/40",
-                card.active && "border-primary/60 bg-primary/5",
-              )}
-            >
-              <CardContent className="flex items-center gap-4 py-5">
-                <span
-                  className={`flex size-11 shrink-0 items-center justify-center rounded-xl ring-1 ${
-                    card.alert
-                      ? "bg-[rgba(255,107,107,0.1)] text-[#ff6b6b] ring-[rgba(255,107,107,0.3)]"
-                      : "bg-primary/10 text-primary ring-primary/25"
-                  }`}
-                >
-                  <card.icon className="size-5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs text-muted-foreground">
-                    {card.label}
-                  </p>
-                  <p
-                    className={`truncate text-2xl font-extrabold ${card.alert ? "text-[#ff6b6b]" : ""}`}
-                  >
-                    {card.value}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
+          <StatCard key={card.label} {...card} keepScroll />
         ))}
-      </div>
+      </StatGrid>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <SavedViews entity="tarefas" views={savedViews} />

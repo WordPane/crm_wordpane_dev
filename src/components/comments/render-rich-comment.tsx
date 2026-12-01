@@ -142,17 +142,6 @@ function highlightMentions(
 
 type RenderContext = { inAnchor: boolean };
 
-type RenderRichCommentProps = {
-  html: string;
-  mentionNames: string[];
-  taskMentions: { id: string; title: string }[];
-  taskHref: (taskId: string) => string;
-  /** Usuários que podem ser mencionados (para destacar @nome digitado manualmente). */
-  knownUsers?: { name: string }[];
-  /** Tarefas que podem ser mencionadas (para destacar #tarefa digitada manualmente). */
-  knownTasks?: { title: string }[];
-};
-
 /**
  * Transforma um HTML de comentário em React nodes.
  * - Menções a usuários (`@nome`) ganham badge.

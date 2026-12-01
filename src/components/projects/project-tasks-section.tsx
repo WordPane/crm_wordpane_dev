@@ -26,7 +26,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -83,8 +83,6 @@ import {
 import {
   taskFormSchema,
   taskRecurrenceSchema,
-  type TaskFormValues,
-  type TaskRecurrenceValues,
 } from "@/lib/validations/task";
 import { createTask, createTaskRecurrence, updateTaskStatus } from "@/server/actions/tasks";
 
@@ -712,7 +710,7 @@ function TaskDialog({
     },
   });
   const { errors } = form.formState;
-  const isRecurrent = form.watch("isRecurrent");
+  const isRecurrent = useWatch({ control: form.control, name: "isRecurrent" });
 
   function onSubmit(values: RecurrenceFormValues) {
     setError(null);
