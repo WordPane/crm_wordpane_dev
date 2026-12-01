@@ -267,6 +267,20 @@
       "when": 1785811675873,
       "tag": "0037_curvy_lenny_balinger",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796081251602,
+      "tag": "0038_task_recurrence_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796081252602,
+      "tag": "0039_deals_pipeline",
+      "breakpoints": true
     }
   ]
 }

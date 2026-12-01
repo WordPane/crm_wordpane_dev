@@ -10,6 +10,7 @@ import {
   Link2,
   ListChecks,
   MessageSquare,
+  Target,
   Paperclip,
   Users,
   Wallet,
@@ -33,6 +34,7 @@ const ICONS: Record<string, LucideIcon> = {
   quote: FileText,
   charge: Wallet,
   service: Wallet,
+  deal: Target,
 };
 
 function str(value: unknown): string | null {
@@ -144,10 +146,30 @@ function describe(activity: ActivityItem): string {
       return `ativou o serviço "${str(m.service) ?? ""}" (${str(m.value) ?? ""})`;
     case "service.deactivated":
       return `cancelou a assinatura de "${str(m.service) ?? ""}"`;
+    case "deal.created":
+      return `criou a oportunidade em "${str(m.stage) ?? ""}"`;
+    case "deal.updated":
+      return "editou a oportunidade";
+    case "deal.stage_changed":
+      return str(m.from)
+        ? `moveu de "${str(m.from)}" para "${str(m.to) ?? ""}"`
+        : `moveu para "${str(m.to) ?? ""}"`;
+    case "deal.won":
+      return "marcou a venda como ganha";
+    case "deal.lost":
+      return `marcou como perdida — ${str(m.reason) ?? "sem motivo"}`;
+    case "deal.note":
+      return `anotou: ${str(m.text) ?? ""}`;
+    case "deal.converted":
+      return `converteu o contato em cliente (${str(m.company) ?? ""})`;
+    case "deal.quote_created":
+      return `gerou o orçamento ${str(m.number) ?? ""}`;
     case "company.created":
       return m.origin === "cadastro_publico"
         ? "aprovou o cadastro público e criou a empresa"
-        : "criou a empresa";
+        : m.origin === "funil_vendas"
+          ? "criou a empresa a partir do funil de vendas"
+          : "criou a empresa";
     case "auth.impersonated":
       return `acessou o portal como ${str(m.user) ?? ""}`;
     default:

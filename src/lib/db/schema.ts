@@ -127,6 +127,18 @@ export const invoiceEmissionEnum = pgEnum("invoice_emission", [
   "nao_emitir",
 ]);
 export const personTypeEnum = pgEnum("person_type", ["pj", "pf"]);
+export const dealSourceEnum = pgEnum("deal_source", [
+  "site",
+  "indicacao",
+  "whatsapp",
+  "instagram",
+  "google",
+  "linkedin",
+  "prospeccao",
+  "evento",
+  "cliente_atual",
+  "outro",
+]);
 
 // ─────────────────────────── Empresas (clientes) ───────────────────────────
 
@@ -1125,6 +1137,90 @@ export const clientRegistrations = pgTable(
   ],
 );
 
+// ─────────────────────────── Vendas (funil) ───────────────────────────
+
+/**
+ * Etapas do funil de vendas (configuráveis em Configurações).
+ * isFinal = encerra a oportunidade; isWon (com isFinal) = venda ganha,
+ * isFinal sem isWon = perdida.
+ */
+export const dealStages = pgTable("deal_stages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 80 }).notNull().unique(),
+  color: varchar("color", { length: 20 }).notNull().default("#00d164"),
+  position: integer("position").notNull().default(0),
+  isFinal: boolean("is_final").notNull().default(false),
+  isWon: boolean("is_won").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Oportunidade de venda (lead no funil). Pode existir sem empresa
+ * cadastrada — o contato vira cliente quando a venda é ganha.
+ */
+export const deals = pgTable(
+  "deals",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    number: serial("number").notNull(),
+    title: varchar("title", { length: 220 }).notNull(),
+    // Contato (lead ainda não é cliente)
+    contactName: varchar("contact_name", { length: 160 }).notNull(),
+    contactEmail: varchar("contact_email", { length: 255 }),
+    contactPhone: varchar("contact_phone", { length: 20 }),
+    contactCompany: varchar("contact_company", { length: 255 }),
+    contactPosition: varchar("contact_position", { length: 120 }),
+    /** Empresa cliente vinculada (existente ou criada na conversão). */
+    companyId: uuid("company_id").references(() => companies.id, {
+      onDelete: "set null",
+    }),
+    stageId: uuid("stage_id").references(() => dealStages.id, {
+      onDelete: "set null",
+    }),
+    source: dealSourceEnum("source").notNull().default("outro"),
+    /** Valor estimado em centavos. */
+    valueCents: integer("value_cents").notNull().default(0),
+    /** Valor mensal recorrente (plano) em vez de venda única. */
+    recurring: boolean("recurring").notNull().default(false),
+    serviceId: uuid("service_id").references(() => services.id, {
+      onDelete: "set null",
+    }),
+    ownerId: uuid("owner_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    expectedCloseDate: date("expected_close_date"),
+    /** Próximo contato agendado (follow-up). */
+    nextContactAt: timestamp("next_contact_at", { withTimezone: true }),
+    notes: text("notes"),
+    lostReason: text("lost_reason"),
+    quoteId: uuid("quote_id").references(() => quotes.id, {
+      onDelete: "set null",
+    }),
+    /** Ordem do cartão dentro da coluna do kanban. */
+    position: integer("position").notNull().default(0),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("deals_number_key").on(t.number),
+    index("deals_stage_idx").on(t.stageId, t.position),
+    index("deals_owner_idx").on(t.ownerId),
+    index("deals_company_idx").on(t.companyId),
+    index("deals_next_contact_idx").on(t.nextContactAt),
+  ],
+);
+
 // ─────────────────────────── Links temporários ───────────────────────────
 
 export const projectLinks = pgTable(
@@ -1536,4 +1632,7 @@ export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type AppSetting = typeof appSettings.$inferSelect;
 export type SavedView = typeof savedViews.$inferSelect;
+export type DealStage = typeof dealStages.$inferSelect;
+export type Deal = typeof deals.$inferSelect;
+export type NewDeal = typeof deals.$inferInsert;
 export type NewSavedView = typeof savedViews.$inferInsert;

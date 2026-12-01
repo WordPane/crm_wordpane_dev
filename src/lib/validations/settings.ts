@@ -10,6 +10,8 @@ export const statusFormSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida (use #RRGGBB)."),
   isFinal: z.boolean(),
+  /** Só etapas do funil: encerra como venda ganha (com isFinal). */
+  isWon: z.boolean().optional(),
   active: z.boolean(),
 });
 

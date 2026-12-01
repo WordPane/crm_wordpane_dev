@@ -2,7 +2,14 @@ import { asc, sql } from "drizzle-orm";
 
 import { requireSuperAdmin, type SessionUser } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
-import { projects, projectStatuses, tasks, taskStatuses } from "@/lib/db/schema";
+import {
+  dealStages,
+  deals,
+  projects,
+  projectStatuses,
+  tasks,
+  taskStatuses,
+} from "@/lib/db/schema";
 
 export type StatusWithUsage = {
   id: string;
@@ -10,6 +17,8 @@ export type StatusWithUsage = {
   color: string;
   position: number;
   isFinal: boolean;
+  /** Só etapas do funil de vendas. */
+  isWon?: boolean;
   active: boolean;
   usageCount: number;
 };
@@ -56,6 +65,30 @@ export async function listTaskStatusesWithUsage(
       })
       .from(tasks)
       .groupBy(tasks.statusId),
+  ]);
+
+  const counts = new Map(usage.map((u) => [u.statusId, u.count]));
+  return rows.map((r) => ({ ...r, usageCount: counts.get(r.id) ?? 0 }));
+}
+
+/** Etapas do funil + nº de oportunidades em cada (somente super_admin). */
+export async function listDealStagesWithUsage(
+  user: SessionUser,
+): Promise<StatusWithUsage[]> {
+  requireSuperAdmin(user);
+
+  const [rows, usage] = await Promise.all([
+    db
+      .select()
+      .from(dealStages)
+      .orderBy(asc(dealStages.position), asc(dealStages.name)),
+    db
+      .select({
+        statusId: deals.stageId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(deals)
+      .groupBy(deals.stageId),
   ]);
 
   const counts = new Map(usage.map((u) => [u.statusId, u.count]));

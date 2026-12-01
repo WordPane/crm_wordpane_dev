@@ -5,7 +5,11 @@ import { AsaasSettingsForm } from "@/components/settings/asaas-settings-form";
 import { BrandSettingsForm } from "@/components/settings/brand-settings-form";
 import { EmailSettingsForm } from "@/components/settings/email-settings-form";
 import { IssuerSettingsForm } from "@/components/settings/issuer-settings-form";
-import { StatusManager } from "@/components/settings/status-manager";
+import {
+  DEAL_STAGE_LIST,
+  StatusList,
+  StatusManager,
+} from "@/components/settings/status-manager";
 import { TemplateManager } from "@/components/settings/template-manager";
 import { requireUser } from "@/lib/access/permissions";
 import { getMaskedAsaasSettings } from "@/lib/asaas/settings";
@@ -13,6 +17,7 @@ import { getBranding } from "@/lib/brand/settings";
 import { getMaskedEmailSettings } from "@/lib/email/settings";
 import { getIssuer } from "@/lib/issuer";
 import {
+  listDealStagesWithUsage,
   listProjectStatusesWithUsage,
   listTaskStatusesWithUsage,
 } from "@/lib/queries/settings";
@@ -24,7 +29,7 @@ export default async function SettingsPage() {
   const user = await requireUser();
   if (user.role !== "super_admin") redirect("/admin/dashboard");
 
-  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates] =
+  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages] =
     await Promise.all([
       listProjectStatusesWithUsage(user),
       listTaskStatusesWithUsage(user),
@@ -33,6 +38,7 @@ export default async function SettingsPage() {
       getIssuer(),
       getBranding(),
       listProjectTemplates(user),
+      listDealStagesWithUsage(user),
     ]);
 
   return (
@@ -61,6 +67,8 @@ export default async function SettingsPage() {
         projectStatuses={projectStatuses}
         taskStatuses={taskStatuses}
       />
+
+      <StatusList config={DEAL_STAGE_LIST} statuses={dealStages} />
 
       <TemplateManager templates={templates} />
     </div>

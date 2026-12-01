@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { requireSuperAdmin, requireUser } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
 import {
+  dealStages,
+  deals,
   projects,
   projectStatuses,
   tasks,
@@ -14,17 +16,39 @@ import {
 import { statusFormSchema } from "@/lib/validations/settings";
 import { actionError, type ActionResult } from "@/server/actions/utils";
 
-export type StatusKind = "project" | "task";
+export type StatusKind = "project" | "task" | "deal";
 
 const tables = {
-  project: { statuses: projectStatuses, refs: projects, label: "projeto" },
-  task: { statuses: taskStatuses, refs: tasks, label: "tarefa" },
+  project: {
+    statuses: projectStatuses,
+    refs: projects,
+    refColumn: projects.statusId,
+    usage: "projeto(s)",
+  },
+  task: {
+    statuses: taskStatuses,
+    refs: tasks,
+    refColumn: tasks.statusId,
+    usage: "tarefa(s)",
+  },
+  deal: {
+    statuses: dealStages,
+    refs: deals,
+    refColumn: deals.stageId,
+    usage: "oportunidade(s)",
+  },
 } as const;
+
+/** "Venda ganha" só existe nas etapas do funil. */
+function wonField(kind: StatusKind, isWon: boolean | undefined) {
+  return kind === "deal" ? { isWon: !!isWon } : {};
+}
 
 function revalidateSettings() {
   revalidatePath("/admin/configuracoes");
   revalidatePath("/admin/projetos");
   revalidatePath("/admin/tarefas");
+  revalidatePath("/admin/vendas");
 }
 
 export async function createStatus(
@@ -47,6 +71,7 @@ export async function createStatus(
       isFinal: data.isFinal,
       active: data.active,
       position: max.value + 1,
+      ...wonField(kind, data.isWon),
     });
 
     revalidateSettings();
@@ -76,6 +101,7 @@ export async function updateStatus(
         color: data.color,
         isFinal: data.isFinal,
         active: data.active,
+        ...wonField(kind, data.isWon),
       })
       .where(eq(t.statuses.id, id));
 
@@ -100,13 +126,11 @@ export async function deleteStatus(
     const [usage] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(t.refs)
-      .where(eq(t.refs.statusId, id));
+      .where(eq(t.refColumn, id));
 
     if (usage.count > 0) {
       return {
-        error: `Este status está em uso por ${usage.count} ${
-          kind === "project" ? "projeto(s)" : "tarefa(s)"
-        } e não pode ser excluído. Desative-o ou reatribua os itens antes.`,
+        error: `Este status está em uso por ${usage.count} ${t.usage} e não pode ser excluído. Desative-o ou reatribua os itens antes.`,
       };
     }
 
