@@ -26,7 +26,7 @@ import {
   type TaskChecklistItem,
 } from "@/lib/db/schema";
 import type { StatusInfo } from "@/lib/queries/projects";
-import { openTaskCondition } from "@/lib/queries/operational-filters";
+import { blockedTaskDependencyCount, completedTaskCondition, openTaskCondition } from "@/lib/queries/operational-filters";
 
 export type TaskListItem = {
   id: string;
@@ -145,12 +145,7 @@ export async function listTasks(
         from ${timeEntries}
         where ${timeEntries.taskId} = ${tasks.id} and ${timeEntries.endedAt} is not null
       )`,
-      blockedByCount: sql<number>`(
-        select count(*)::int
-        from ${taskDependencies}
-        inner join ${tasks} as dep_tasks on ${taskDependencies.dependsOnTaskId} = dep_tasks.id
-        where ${taskDependencies.taskId} = ${tasks.id} and dep_tasks.completed_at is null
-      )`,
+      blockedByCount: blockedTaskDependencyCount,
     })
     .from(tasks)
     .innerJoin(projects, eq(tasks.projectId, projects.id))
@@ -368,10 +363,11 @@ export async function listTaskDependencies(taskId: string) {
     .select({
       id: tasks.id,
       title: tasks.title,
-      completedAt: tasks.completedAt,
+      completed: completedTaskCondition,
     })
     .from(taskDependencies)
     .innerJoin(tasks, eq(taskDependencies.dependsOnTaskId, tasks.id))
+    .leftJoin(taskStatuses, eq(taskStatuses.id, tasks.statusId))
     .where(eq(taskDependencies.taskId, taskId));
 }
 
@@ -381,10 +377,11 @@ export async function listTaskDependents(taskId: string) {
     .select({
       id: tasks.id,
       title: tasks.title,
-      completedAt: tasks.completedAt,
+      completed: completedTaskCondition,
     })
     .from(taskDependencies)
     .innerJoin(tasks, eq(taskDependencies.taskId, tasks.id))
+    .leftJoin(taskStatuses, eq(taskStatuses.id, tasks.statusId))
     .where(eq(taskDependencies.dependsOnTaskId, taskId));
 }
 
@@ -397,8 +394,9 @@ export async function getBlockingTasks(taskId: string) {
     })
     .from(taskDependencies)
     .innerJoin(tasks, eq(taskDependencies.dependsOnTaskId, tasks.id))
+    .leftJoin(taskStatuses, eq(taskStatuses.id, tasks.statusId))
     .where(
-      and(eq(taskDependencies.taskId, taskId), isNull(tasks.completedAt))!,
+      and(eq(taskDependencies.taskId, taskId), openTaskCondition),
     );
 }
 
@@ -419,7 +417,6 @@ export async function listProjectTasksForDependencies(
     .select({
       id: tasks.id,
       title: tasks.title,
-      completedAt: tasks.completedAt,
     })
     .from(tasks)
     .where(

@@ -30,7 +30,7 @@ import {
   nullIfEmpty,
   type ActionResult,
 } from "@/server/actions/utils";
-import { applyProjectTemplate } from "@/server/actions/templates";
+import { materializeProjectTemplate } from "@/lib/project-templates";
 
 /** Projeto existente + acesso garantido (empresa atribuída ou membro do projeto). */
 async function getScopedProject(user: SessionUser, projectId: string) {
@@ -50,7 +50,24 @@ function revalidateProject(projectId: string, companyId?: string) {
   if (companyId) revalidatePath(`/admin/clientes/${companyId}`);
 }
 
+/** Uma edição não deve atribuir uma data de hoje a uma conclusão histórica sem data. */
+function projectCompletionDate(statusId: string | null, updating = false) {
+  if (!statusId) return null;
+  const completedAt = updating
+    ? sql`case when exists (
+        select 1 from ${projectStatuses}
+        where ${projectStatuses.id} = ${projects.statusId} and ${projectStatuses.isFinal}
+      ) then ${projects.completedAt} else now() end`
+    : sql`now()`;
+  return sql`case when exists (
+    select 1 from ${projectStatuses}
+    where ${projectStatuses.id} = ${statusId} and ${projectStatuses.isFinal}
+  ) then ${completedAt} else null end`;
+}
+
 // ─────────────────────────── Projeto ───────────────────────────
+
+class TemplateApplicationError extends Error {}
 
 export async function createProject(input: unknown): Promise<ActionResult> {
   try {
@@ -59,9 +76,9 @@ export async function createProject(input: unknown): Promise<ActionResult> {
     const data = projectFormSchema.parse(input);
     await assertCompanyAccess(user, data.companyId);
 
-    // Sem status informado → primeiro status ativo pela ordem
+    // Apenas quando omitido: uma escolha explícita de “Sem status” vem como string vazia.
     let statusId = data.statusId || null;
-    if (!statusId) {
+    if (data.statusId === undefined) {
       const [first] = await db
         .select({ id: projectStatuses.id })
         .from(projectStatuses)
@@ -71,40 +88,46 @@ export async function createProject(input: unknown): Promise<ActionResult> {
       statusId = first?.id ?? null;
     }
 
-    const [created] = await db
-      .insert(projects)
-      .values({
-        name: data.name,
+    const created = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(projects)
+        .values({
+          name: data.name,
+          companyId: data.companyId,
+          type: data.type,
+          statusId,
+          completedAt: projectCompletionDate(statusId),
+          ownerId: data.ownerId || null,
+          startDate: data.startDate || null,
+          dueDate: data.dueDate || null,
+          priority: data.priority,
+          description: nullIfEmpty(data.description),
+          createdBy: user.id,
+        })
+        .returning({ id: projects.id });
+
+      await logActivity({
+        actorId: user.id,
         companyId: data.companyId,
-        type: data.type,
-        statusId,
-        ownerId: data.ownerId || null,
-        startDate: data.startDate || null,
-        dueDate: data.dueDate || null,
-        priority: data.priority,
-        description: nullIfEmpty(data.description),
-        createdBy: user.id,
-      })
-      .returning({ id: projects.id });
+        projectId: created.id,
+        entityType: "project",
+        entityId: created.id,
+        action: "project.created",
+        metadata: { title: data.name },
+      }, tx);
 
-    await logActivity({
-      actorId: user.id,
-      companyId: data.companyId,
-      projectId: created.id,
-      entityType: "project",
-      entityId: created.id,
-      action: "project.created",
-      metadata: { title: data.name },
+      if (data.templateId) {
+        const result = await materializeProjectTemplate(created.id, data.templateId, user.id, tx);
+        if (!result.ok) throw new TemplateApplicationError(result.error);
+      }
+
+      return created;
     });
-
-    // Modelo selecionado: etapas e tarefas já nascem prontas
-    if (data.templateId) {
-      await applyProjectTemplate(created.id, data.templateId);
-    }
 
     revalidateProject(created.id, data.companyId);
     return { success: true, id: created.id };
   } catch (error) {
+    if (error instanceof TemplateApplicationError) return { error: error.message };
     return actionError(error);
   }
 }
@@ -128,6 +151,7 @@ export async function updateProject(
         companyId: data.companyId,
         type: data.type,
         statusId: data.statusId || null,
+        completedAt: projectCompletionDate(data.statusId || null, true),
         ownerId: data.ownerId || null,
         startDate: data.startDate || null,
         dueDate: data.dueDate || null,
@@ -187,7 +211,7 @@ export async function updateProjectStatus(
       .update(projects)
       .set({
         statusId,
-        completedAt: status.isFinal ? new Date() : null,
+        completedAt: projectCompletionDate(statusId, true),
         updatedAt: new Date(),
       })
       .where(eq(projects.id, id));

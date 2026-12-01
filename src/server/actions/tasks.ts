@@ -1,6 +1,6 @@
 "use server";
 
-import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -11,6 +11,7 @@ import {
   type SessionUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
+import { openTaskCondition } from "@/lib/queries/operational-filters";
 import { db } from "@/lib/db";
 import {
   activities,
@@ -545,8 +546,9 @@ export async function bulkUpdateTasks(input: unknown): Promise<ActionResult> {
     if (status?.isFinal) {
       const [blocker] = await db.select({ title: tasks.title }).from(taskDependencies)
         .innerJoin(tasks, eq(taskDependencies.dependsOnTaskId, tasks.id))
+        .leftJoin(taskStatuses, eq(taskStatuses.id, tasks.statusId))
         .where(and(inArray(taskDependencies.taskId, data.taskIds),
-          notInArray(tasks.id, data.taskIds), isNull(tasks.completedAt))).limit(1);
+          notInArray(tasks.id, data.taskIds), openTaskCondition)).limit(1);
       if (blocker) return { error: `Conclua a dependência "${blocker.title}" antes de finalizar as tarefas.` };
     }
 

@@ -165,6 +165,7 @@ export default async function TaskDetailPage({
               taskId={task.id}
               title={task.title}
               description={task.description ?? ""}
+              priority={task.priority}
               dueDate={task.dueDate ?? ""}
             />
             <TaskDeleteButton
@@ -274,14 +275,14 @@ export default async function TaskDetailPage({
                       <span
                         className={cn(
                           "size-2 rounded-full",
-                          dep.completedAt ? "bg-emerald-400" : "bg-amber-400",
+                          dep.completed ? "bg-emerald-400" : "bg-amber-400",
                         )}
                       />
                       <Link
                         href={`/admin/tarefas/${dep.id}`}
                         className={cn(
                           "text-sm hover:text-primary",
-                          dep.completedAt &&
+                          dep.completed &&
                             "text-muted-foreground line-through",
                         )}
                       >

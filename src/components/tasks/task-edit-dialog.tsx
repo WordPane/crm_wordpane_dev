@@ -3,7 +3,7 @@
 import { Loader2, Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -17,40 +17,30 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import type { Task } from "@/lib/db/schema";
+import { priorities, priorityLabels } from "@/lib/validations/project";
 import { updateTask } from "@/server/actions/tasks";
 
-/** Edição rápida de título, descrição e prazo da tarefa. */
-export function TaskEditDialog({
-  taskId,
-  title,
-  description,
-  dueDate,
-}: {
-  taskId: string;
+type TaskDetails = {
   title: string;
   description: string;
-  /** yyyy-MM-DD ("" = sem prazo). */
   dueDate: string;
-}) {
+  priority: Task["priority"];
+};
+export function TaskEditDialog({
+  taskId,
+  ...details
+}: TaskDetails & { taskId: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const form = useForm<{
-    title: string;
-    description: string;
-    dueDate: string;
-  }>({
-    defaultValues: { title, description, dueDate },
-  });
+  const form = useForm<TaskDetails>({ defaultValues: details });
 
-  function onSubmit(values: {
-    title: string;
-    description: string;
-    dueDate: string;
-  }) {
+  function onSubmit(values: TaskDetails) {
     setError(null);
     if (!values.title.trim()) {
       setError("Título é obrigatório.");
@@ -70,7 +60,11 @@ export function TaskEditDialog({
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" onClick={() => {
+        form.reset(details);
+        setError(null);
+        setOpen(true);
+      }}>
         <Pencil />
         Editar
       </Button>
@@ -79,7 +73,7 @@ export function TaskEditDialog({
           <DialogHeader>
             <DialogTitle>Editar tarefa</DialogTitle>
             <DialogDescription>
-              Atualize o título, a descrição e o prazo da tarefa.
+              Atualize o título, a descrição, a prioridade e o prazo da tarefa.
             </DialogDescription>
           </DialogHeader>
 
@@ -94,6 +88,27 @@ export function TaskEditDialog({
                 id="te-description"
                 rows={5}
                 {...form.register("description")}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="te-priority">Prioridade</Label>
+              <Controller
+                control={form.control}
+                name="priority"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="te-priority" aria-label="Prioridade" className="w-full">
+                      <SelectValue>{priorityLabels[field.value]}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {priorities.map((priority) => (
+                        <SelectItem key={priority} value={priority}>
+                          {priorityLabels[priority]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               />
             </div>
             <div className="space-y-1.5">

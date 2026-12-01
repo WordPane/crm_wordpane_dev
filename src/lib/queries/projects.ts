@@ -7,14 +7,13 @@ import {
   type SessionUser,
 } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
-import { completedTaskCondition } from "@/lib/queries/operational-filters";
+import { blockedTaskDependencyCount, completedTaskCondition } from "@/lib/queries/operational-filters";
 import {
   companies,
   milestones,
   projectMembers,
   projects,
   projectStatuses,
-  taskDependencies,
   taskRecurrenceRules,
   taskStatuses,
   tasks,
@@ -269,12 +268,7 @@ export async function getProject(
         statusIsFinal: taskStatuses.isFinal,
         ownerId: tasks.ownerId,
         ownerName: users.name,
-        blockedByCount: sql<number>`(
-          select count(*)::int
-          from ${taskDependencies}
-          inner join ${tasks} as dep_tasks on ${taskDependencies.dependsOnTaskId} = dep_tasks.id
-          where ${taskDependencies.taskId} = ${tasks.id} and dep_tasks.completed_at is null
-        )`,
+        blockedByCount: blockedTaskDependencyCount,
       })
       .from(tasks)
       .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))

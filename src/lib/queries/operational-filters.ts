@@ -1,7 +1,7 @@
 import { and, asc, desc, gte, inArray, isNull, lt, not, sql } from "drizzle-orm";
 
 import { SQL_TODAY } from "@/lib/db/business-date";
-import { charges, demands, tasks, taskStatuses } from "@/lib/db/schema";
+import { charges, demands, taskDependencies, tasks, taskStatuses } from "@/lib/db/schema";
 import { slaHours } from "@/lib/demand-sla";
 import type { DemandQueueFilter } from "@/lib/validations/demand";
 import type { ChargePortfolioFilter } from "@/lib/validations/finance";
@@ -16,6 +16,16 @@ export const firstResponseOrder = [asc(firstResponseDeadline), desc(demands.prio
 // Com LEFT JOIN em taskStatuses, tarefas sem status e sem data continuam abertas.
 export const completedTaskCondition = sql<boolean>`(${tasks.completedAt} is not null or ${taskStatuses.isFinal} is true)`;
 export const openTaskCondition = not(completedTaskCondition);
+
+export const blockedTaskDependencyCount = sql<number>`(
+  select count(*)::int from ${taskDependencies}
+  where ${taskDependencies.taskId} = ${tasks.id}
+    and ${taskDependencies.dependsOnTaskId} in (
+      select ${tasks.id} from ${tasks}
+      left join ${taskStatuses} on ${taskStatuses.id} = ${tasks.statusId}
+      where ${openTaskCondition}
+    )
+)`;
 
 /** Mesmas filas na home, nas listagens e nos arquivos exportados. */
 export function demandQueueCondition(queue: DemandQueueFilter) {

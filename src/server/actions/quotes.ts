@@ -71,6 +71,18 @@ function computeTotals(
   };
 }
 
+function quoteItemRows(quoteId: string, items: QuotePayload["items"]) {
+  return items.map((item, position) => ({
+    quoteId,
+    serviceId: item.serviceId || null,
+    description: item.description,
+    quantity: String(item.quantity),
+    unitPriceCents: item.unitPriceCents,
+    totalCents: Math.round(item.quantity * item.unitPriceCents),
+    position,
+  }));
+}
+
 export async function createQuote(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
@@ -81,33 +93,25 @@ export async function createQuote(input: unknown): Promise<ActionResult> {
     const totals = computeTotals(data);
     if ("error" in totals) return totals;
 
-    const [quote] = await db
-      .insert(quotes)
-      .values({
-        companyId: data.companyId,
-        title: data.title,
-        notes: data.notes || null,
-        scope: data.scope || null,
-        validUntil: data.validUntil || null,
-        discountCents: totals.discountCents,
-        discountType: data.discountType,
-        discountPercentBps: data.discountPercentBps,
-        totalCents: totals.totalCents,
-        createdBy: user.id,
-      })
-      .returning({ id: quotes.id, number: quotes.number });
-
-    await db.insert(quoteItems).values(
-      data.items.map((item, index) => ({
-        quoteId: quote.id,
-        serviceId: item.serviceId || null,
-        description: item.description,
-        quantity: String(item.quantity),
-        unitPriceCents: item.unitPriceCents,
-        totalCents: Math.round(item.quantity * item.unitPriceCents),
-        position: index,
-      })),
-    );
+    const quote = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(quotes)
+        .values({
+          companyId: data.companyId,
+          title: data.title,
+          notes: data.notes || null,
+          scope: data.scope || null,
+          validUntil: data.validUntil || null,
+          discountCents: totals.discountCents,
+          discountType: data.discountType,
+          discountPercentBps: data.discountPercentBps,
+          totalCents: totals.totalCents,
+          createdBy: user.id,
+        })
+        .returning({ id: quotes.id, number: quotes.number });
+      await tx.insert(quoteItems).values(quoteItemRows(created.id, data.items));
+      return created;
+    });
 
     await logActivity({
       actorId: user.id,
@@ -336,35 +340,33 @@ export async function updateQuote(
     const totals = computeTotals(data);
     if ("error" in totals) return totals;
 
-    await db
-      .update(quotes)
-      .set({
-        companyId: data.companyId,
-        title: data.title,
-        notes: data.notes || null,
-        scope: data.scope || null,
-        validUntil: data.validUntil || null,
-        discountCents: totals.discountCents,
-        discountType: data.discountType,
-        discountPercentBps: data.discountPercentBps,
-        totalCents: totals.totalCents,
-        updatedAt: new Date(),
-      })
-      .where(eq(quotes.id, quoteId));
-
-    // Substitui os itens pelos do formulário
-    await db.delete(quoteItems).where(eq(quoteItems.quoteId, quoteId));
-    await db.insert(quoteItems).values(
-      data.items.map((item, index) => ({
-        quoteId,
-        serviceId: item.serviceId || null,
-        description: item.description,
-        quantity: String(item.quantity),
-        unitPriceCents: item.unitPriceCents,
-        totalCents: Math.round(item.quantity * item.unitPriceCents),
-        position: index,
-      })),
-    );
+    const saved = await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(quotes)
+        .set({
+          companyId: data.companyId,
+          title: data.title,
+          notes: data.notes || null,
+          scope: data.scope || null,
+          validUntil: data.validUntil || null,
+          discountCents: totals.discountCents,
+          discountType: data.discountType,
+          discountPercentBps: data.discountPercentBps,
+          totalCents: totals.totalCents,
+          updatedAt: new Date(),
+        })
+        .where(and(
+          eq(quotes.id, quoteId),
+          eq(quotes.companyId, quote.companyId),
+          inArray(quotes.status, ["draft", "requested"]),
+        ))
+        .returning({ id: quotes.id });
+      if (!updated) return false;
+      await tx.delete(quoteItems).where(eq(quoteItems.quoteId, quoteId));
+      await tx.insert(quoteItems).values(quoteItemRows(quoteId, data.items));
+      return true;
+    });
+    if (!saved) return { error: "O orçamento foi alterado. Atualize a página antes de editar." };
 
     revalidateQuote(quoteId, data.companyId);
     return { success: true, id: quoteId };

@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -92,6 +92,12 @@ export function ProjectForm(props: ProjectFormProps) {
           },
   });
   const { errors } = form.formState;
+  const { resetField } = form;
+  const savedStatus = props.mode === "edit" ? (props.defaultValues.statusId ?? "") : null;
+  useEffect(() => {
+    // O menu do cabeçalho também altera o status. Mantenha os demais campos em edição.
+    if (savedStatus !== null) resetField("statusId", { defaultValue: savedStatus });
+  }, [resetField, savedStatus]);
 
   function onSubmit(values: ProjectFormValues) {
     setError(null);

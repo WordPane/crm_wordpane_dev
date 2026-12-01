@@ -24,7 +24,7 @@ import {
 type DependencyTask = {
   id: string;
   title: string;
-  completedAt: Date | null;
+  completed: boolean;
 };
 
 /** Gerenciamento de dependências entre tarefas do mesmo projeto. */
@@ -35,13 +35,13 @@ export function TaskDependencies({
 }: {
   taskId: string;
   dependencies: DependencyTask[];
-  availableTasks: DependencyTask[];
+  availableTasks: Pick<DependencyTask, "id" | "title">[];
 }) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string>("");
   const [pending, startTransition] = useTransition();
 
-  const blockingCount = dependencies.filter((d) => !d.completedAt).length;
+  const blockingCount = dependencies.filter((d) => !d.completed).length;
 
   function run(
     action: Promise<{ success: true; id?: string } | { error: string }>,
@@ -88,7 +88,7 @@ export function TaskDependencies({
               <span
                 className={cn(
                   "size-2 shrink-0 rounded-full",
-                  dep.completedAt ? "bg-emerald-400" : "bg-amber-400",
+                  dep.completed ? "bg-emerald-400" : "bg-amber-400",
                 )}
                 aria-hidden="true"
               />
@@ -96,7 +96,7 @@ export function TaskDependencies({
                 href={`/admin/tarefas/${dep.id}`}
                 className={cn(
                   "flex-1 text-sm hover:text-primary",
-                  dep.completedAt && "text-muted-foreground line-through",
+                  dep.completed && "text-muted-foreground line-through",
                 )}
               >
                 {dep.title}
