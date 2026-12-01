@@ -8,6 +8,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -1159,6 +1160,44 @@ export type LeadMeta = {
 };
 
 /**
+ * Pessoas de contato de um cliente (não fazem login — os usuários do
+ * portal ficam em `users`). Uma empresa pode ter vários contatos.
+ */
+export const contacts = pgTable(
+  "contacts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 160 }).notNull(),
+    email: varchar("email", { length: 255 }),
+    phone: varchar("phone", { length: 20 }),
+    position: varchar("position", { length: 120 }),
+    /** Contato principal da empresa (um por empresa). */
+    isPrimary: boolean("is_primary").notNull().default(false),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("contacts_company_idx").on(t.companyId)],
+);
+
+/** Etiquetas livres para organizar oportunidades e clientes. */
+export const tags = pgTable("tags", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 40 }).notNull().unique(),
+  color: varchar("color", { length: 20 }).notNull().default("#64748b"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
  * Etapas do funil de vendas (configuráveis em Configurações).
  * isFinal = encerra a oportunidade; isWon (com isFinal) = venda ganha,
  * isFinal sem isWon = perdida.
@@ -1170,6 +1209,8 @@ export const dealStages = pgTable("deal_stages", {
   position: integer("position").notNull().default(0),
   isFinal: boolean("is_final").notNull().default(false),
   isWon: boolean("is_won").notNull().default(false),
+  /** Chance de fechar (%) de uma oportunidade nesta etapa — previsão ponderada. */
+  probability: integer("probability").notNull().default(0),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
@@ -1194,6 +1235,10 @@ export const deals = pgTable(
     contactPosition: varchar("contact_position", { length: 120 }),
     /** Empresa cliente vinculada (existente ou criada na conversão). */
     companyId: uuid("company_id").references(() => companies.id, {
+      onDelete: "set null",
+    }),
+    /** Pessoa de contato do cliente vinculada (quando há empresa). */
+    contactId: uuid("contact_id").references(() => contacts.id, {
       onDelete: "set null",
     }),
     stageId: uuid("stage_id").references(() => dealStages.id, {
@@ -1245,6 +1290,38 @@ export const deals = pgTable(
     index("deals_owner_idx").on(t.ownerId),
     index("deals_company_idx").on(t.companyId),
     index("deals_next_contact_idx").on(t.nextContactAt),
+  ],
+);
+
+export const dealTags = pgTable(
+  "deal_tags",
+  {
+    dealId: uuid("deal_id")
+      .notNull()
+      .references(() => deals.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.dealId, t.tagId] }),
+    index("deal_tags_tag_idx").on(t.tagId),
+  ],
+);
+
+export const companyTags = pgTable(
+  "company_tags",
+  {
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.companyId, t.tagId] }),
+    index("company_tags_tag_idx").on(t.tagId),
   ],
 );
 
@@ -1706,4 +1783,6 @@ export type DealStage = typeof dealStages.$inferSelect;
 export type Deal = typeof deals.$inferSelect;
 export type NewDeal = typeof deals.$inferInsert;
 export type Meeting = typeof meetings.$inferSelect;
+export type Contact = typeof contacts.$inferSelect;
+export type Tag = typeof tags.$inferSelect;
 export type NewSavedView = typeof savedViews.$inferInsert;

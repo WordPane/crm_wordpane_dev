@@ -25,6 +25,7 @@ import {
   companies,
   dealStages,
   deals,
+  meetings,
   quotes,
   services,
   users,
@@ -32,7 +33,9 @@ import {
   type DealStage,
   type LeadMeta,
 } from "@/lib/db/schema";
+import { scoreLead, type LeadScore } from "@/lib/deals/score";
 import type { ActivityItem } from "@/lib/queries/activities";
+import { tagsByDeal, type TagItem } from "@/lib/queries/tags";
 
 /**
  * Funil de vendas. Super admin vê todas as oportunidades; admin vê as
@@ -67,7 +70,7 @@ export async function assertDealAccess(
 
 export type DealStageOption = Pick<
   DealStage,
-  "id" | "name" | "color" | "position" | "isFinal" | "isWon"
+  "id" | "name" | "color" | "position" | "isFinal" | "isWon" | "probability"
 >;
 
 /** Etapas ativas do funil, na ordem configurada. */
@@ -80,6 +83,7 @@ export async function listDealStages(): Promise<DealStageOption[]> {
       position: dealStages.position,
       isFinal: dealStages.isFinal,
       isWon: dealStages.isWon,
+      probability: dealStages.probability,
     })
     .from(dealStages)
     .where(eq(dealStages.active, true))
@@ -96,6 +100,7 @@ export type DealListItem = {
   contactEmail: string | null;
   companyId: string | null;
   companyName: string | null;
+  contactId: string | null;
   stageId: string | null;
   source: Deal["source"];
   valueCents: number;
@@ -104,17 +109,54 @@ export type DealListItem = {
   ownerName: string | null;
   expectedCloseDate: string | null;
   nextContactAt: Date | null;
+  lastContactAt: Date | null;
   position: number;
   closedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  tags: TagItem[];
+  /** Pontuação do lead (null quando a oportunidade já foi encerrada). */
+  score: LeadScore | null;
 };
 
 export type DealFilters = {
   q?: string;
   ownerId?: string;
   source?: Deal["source"];
+  companyId?: string;
 };
+
+/** Há reunião agendada daqui para a frente com este lead. */
+const hasUpcomingMeeting = sql<boolean>`exists (select 1 from ${meetings} where ${meetings.dealId} = ${deals.id} and ${meetings.status} = 'agendada' and ${meetings.startsAt} > now())`;
+
+type ScoreFields = Omit<DealListItem, "tags" | "score"> & {
+  hasUpcomingMeeting: boolean;
+  stageProbability: number | null;
+  stageIsFinal: boolean | null;
+};
+
+/** Junta etiquetas e pontuação às linhas da consulta. */
+async function enrichDeals<T extends ScoreFields>(
+  rows: T[],
+): Promise<(Omit<T, "hasUpcomingMeeting" | "stageProbability" | "stageIsFinal"> & Pick<DealListItem, "tags" | "score">)[]> {
+  const tagMap = await tagsByDeal(rows.map((r) => r.id));
+  const now = Date.now();
+  return rows.map(({ hasUpcomingMeeting, stageProbability, stageIsFinal, ...row }) => ({
+    ...row,
+    tags: tagMap.get(row.id) ?? [],
+    score:
+      row.closedAt || stageIsFinal
+        ? null
+        : scoreLead(
+            {
+              ...row,
+              hasUpcomingMeeting,
+              stageProbability: stageProbability ?? 0,
+            },
+            now,
+          ),
+  }));
+}
 
 const companyName = sql<string | null>`coalesce(${companies.nomeFantasia}, ${companies.razaoSocial})`;
 
@@ -128,6 +170,7 @@ export async function listDeals(
   if (scope) conditions.push(scope);
   if (filters.ownerId) conditions.push(eq(deals.ownerId, filters.ownerId));
   if (filters.source) conditions.push(eq(deals.source, filters.source));
+  if (filters.companyId) conditions.push(eq(deals.companyId, filters.companyId));
   if (filters.q) {
     const term = `%${filters.q}%`;
     conditions.push(
@@ -154,6 +197,7 @@ export async function listDeals(
       contactEmail: deals.contactEmail,
       companyId: deals.companyId,
       companyName,
+      contactId: deals.contactId,
       stageId: deals.stageId,
       source: deals.source,
       valueCents: deals.valueCents,
@@ -162,20 +206,25 @@ export async function listDeals(
       ownerName: users.name,
       expectedCloseDate: deals.expectedCloseDate,
       nextContactAt: deals.nextContactAt,
+      lastContactAt: deals.lastContactAt,
       position: deals.position,
       closedAt: deals.closedAt,
       createdAt: deals.createdAt,
       updatedAt: deals.updatedAt,
+      hasUpcomingMeeting,
+      stageProbability: dealStages.probability,
+      stageIsFinal: dealStages.isFinal,
     })
     .from(deals)
     .leftJoin(companies, eq(deals.companyId, companies.id))
     .leftJoin(users, eq(deals.ownerId, users.id))
+    .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(asc(deals.position), desc(deals.createdAt));
+    .orderBy(asc(deals.position), desc(deals.createdAt))
+    .then(enrichDeals);
 }
 
 export type DealDetail = DealListItem & {
-  lastContactAt: Date | null;
   leadMeta: LeadMeta | null;
   contactPosition: string | null;
   notes: string | null;
@@ -210,6 +259,7 @@ export async function getDeal(
       contactPosition: deals.contactPosition,
       companyId: deals.companyId,
       companyName,
+      contactId: deals.contactId,
       stageId: deals.stageId,
       source: deals.source,
       valueCents: deals.valueCents,
@@ -238,6 +288,8 @@ export async function getDeal(
       stagePosition: dealStages.position,
       stageIsFinal: dealStages.isFinal,
       stageIsWon: dealStages.isWon,
+      stageProbability: dealStages.probability,
+      hasUpcomingMeeting,
     })
     .from(deals)
     .leftJoin(companies, eq(deals.companyId, companies.id))
@@ -250,14 +302,14 @@ export async function getDeal(
     .limit(1);
 
   if (!row) return null;
+  const [enriched] = await enrichDeals([row]);
   const {
     stageName,
     stageColor,
     stagePosition,
-    stageIsFinal,
     stageIsWon,
     ...rest
-  } = row;
+  } = enriched;
   return {
     ...rest,
     stage:
@@ -267,8 +319,9 @@ export async function getDeal(
             name: stageName,
             color: stageColor!,
             position: stagePosition!,
-            isFinal: stageIsFinal!,
+            isFinal: row.stageIsFinal!,
             isWon: stageIsWon!,
+            probability: row.stageProbability ?? 0,
           }
         : null,
   };
@@ -277,6 +330,8 @@ export async function getDeal(
 export type DealSummary = {
   openCount: number;
   openValueCents: number;
+  /** Valor em aberto × chance de fechar da etapa. */
+  weightedValueCents: number;
   wonMonthCount: number;
   wonMonthValueCents: number;
   /** Ganhas ÷ (ganhas + perdidas) nos últimos 90 dias; null sem dados. */
@@ -306,6 +361,7 @@ export async function getDealSummary(user: SessionUser): Promise<DealSummary> {
       .select({
         count: sql<number>`count(*)::int`,
         value: sql<number>`coalesce(sum(${deals.valueCents}), 0)::int`,
+        weighted: sql<number>`coalesce(round(sum(${deals.valueCents} * coalesce(${dealStages.probability}, 0) / 100.0)), 0)::int`,
       })
       .from(deals)
       .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
@@ -357,6 +413,7 @@ export async function getDealSummary(user: SessionUser): Promise<DealSummary> {
   return {
     openCount: open.count,
     openValueCents: open.value,
+    weightedValueCents: open.weighted,
     wonMonthCount: wonMonth.count,
     wonMonthValueCents: wonMonth.value,
     conversionRate: closed90.total > 0 ? closed90.won / closed90.total : null,
@@ -364,6 +421,53 @@ export async function getDealSummary(user: SessionUser): Promise<DealSummary> {
     newLast7Days: recent.total,
     newFromSiteLast7Days: recent.site,
   };
+}
+
+export type ForecastBucket = {
+  /** "atrasadas", "sem_data" ou o mês no formato AAAA-MM. */
+  key: string;
+  count: number;
+  valueCents: number;
+  weightedValueCents: number;
+};
+
+/**
+ * Previsão de vendas: oportunidades abertas agrupadas pela data prevista
+ * de fechamento (previsão vencida, próximos 3 meses e sem data).
+ */
+export async function getDealForecast(user: SessionUser): Promise<ForecastBucket[]> {
+  const scope = await dealScope(user);
+  const openCondition = or(isNull(deals.stageId), eq(dealStages.isFinal, false))!;
+  const bucket = sql<string>`case
+    when ${deals.expectedCloseDate} is null then 'sem_data'
+    when ${deals.expectedCloseDate} < current_date then 'atrasadas'
+    else to_char(${deals.expectedCloseDate}, 'YYYY-MM') end`;
+
+  const rows = await db
+    .select({
+      key: bucket,
+      count: sql<number>`count(*)::int`,
+      valueCents: sql<number>`coalesce(sum(${deals.valueCents}), 0)::int`,
+      weightedValueCents: sql<number>`coalesce(round(sum(${deals.valueCents} * coalesce(${dealStages.probability}, 0) / 100.0)), 0)::int`,
+    })
+    .from(deals)
+    .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
+    .where(scope ? and(scope, openCondition) : openCondition)
+    .groupBy(bucket);
+
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const now = new Date();
+  const months = [0, 1, 2].map((offset) => {
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const empty = (key: string): ForecastBucket => ({
+    key,
+    count: 0,
+    valueCents: 0,
+    weightedValueCents: 0,
+  });
+  return ["atrasadas", ...months, "sem_data"].map((key) => byKey.get(key) ?? empty(key));
 }
 
 /** Empresas visíveis para vincular a uma oportunidade. */

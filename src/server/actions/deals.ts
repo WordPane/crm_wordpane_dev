@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -15,6 +15,7 @@ import { db } from "@/lib/db";
 import {
   adminCompanyAssignments,
   companies,
+  contacts,
   dealStages,
   deals,
   quoteItems,
@@ -57,6 +58,56 @@ async function getStage(stageId: string) {
   return stage;
 }
 
+/**
+ * Contato do cliente para a oportunidade: o escolhido no formulário ou,
+ * quando o lead já tem empresa, um contato com o mesmo e-mail/nome — que
+ * é criado se ainda não existir. Assim a empresa acumula seus contatos.
+ */
+async function resolveDealContact(data: DealFormValues): Promise<string | null> {
+  if (!data.companyId) return null;
+  if (data.contactId) {
+    const [row] = await db
+      .select({ companyId: contacts.companyId })
+      .from(contacts)
+      .where(eq(contacts.id, data.contactId))
+      .limit(1);
+    if (!row || row.companyId !== data.companyId) {
+      throw new ForbiddenError("O contato escolhido não pertence a este cliente.");
+    }
+    return data.contactId;
+  }
+
+  const email = data.contactEmail ? normalizeEmail(data.contactEmail) : null;
+  const match: SQL[] = [sql`lower(${contacts.name}) = lower(${data.contactName})`];
+  if (email) match.push(eq(contacts.email, email));
+  const [found] = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.companyId, data.companyId), or(...match)))
+    .limit(1);
+  if (found) return found.id;
+
+  const [first] = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(eq(contacts.companyId, data.companyId))
+    .limit(1);
+  const [created] = await db
+    .insert(contacts)
+    .values({
+      companyId: data.companyId,
+      name: data.contactName,
+      email,
+      phone: nullIfEmpty(data.contactPhone),
+      position: nullIfEmpty(data.contactPosition),
+      isPrimary: !first,
+    })
+    .returning({ id: contacts.id });
+  revalidatePath("/admin/contatos");
+  revalidatePath(`/admin/clientes/${data.companyId}`);
+  return created.id;
+}
+
 function toColumns(data: DealFormValues) {
   return {
     title: data.title,
@@ -93,10 +144,12 @@ export async function createDeal(input: unknown): Promise<ActionResult> {
       .where(eq(deals.stageId, stage.id));
 
     const values = toColumns(data);
+    const contactId = await resolveDealContact(data);
     const [created] = await db
       .insert(deals)
       .values({
         ...values,
+        contactId,
         ownerId: values.ownerId ?? user.id,
         position: min.value - 1,
         closedAt: stage.isFinal ? new Date() : null,
@@ -137,11 +190,13 @@ export async function updateDeal(
       .limit(1);
     const stage = await getStage(data.stageId);
     const stageChanged = current?.stageId !== stage.id;
+    const contactId = await resolveDealContact(data);
 
     await db
       .update(deals)
       .set({
         ...toColumns(data),
+        contactId,
         ...(stageChanged
           ? { closedAt: stage.isFinal ? new Date() : null }
           : {}),
@@ -352,9 +407,22 @@ async function ensureDealCompany(
       .values({ adminId: user.id, companyId: company.id });
   }
 
+  // O contato do lead vira o contato principal do novo cliente
+  const [contact] = await db
+    .insert(contacts)
+    .values({
+      companyId: company.id,
+      name: deal.contactName,
+      email: deal.contactEmail,
+      phone: deal.contactPhone,
+      position: deal.contactPosition,
+      isPrimary: true,
+    })
+    .returning({ id: contacts.id });
+
   await db
     .update(deals)
-    .set({ companyId: company.id, updatedAt: new Date() })
+    .set({ companyId: company.id, contactId: contact.id, updatedAt: new Date() })
     .where(eq(deals.id, dealId));
 
   await logActivity({
@@ -375,6 +443,7 @@ async function ensureDealCompany(
   });
 
   revalidatePath("/admin/clientes");
+  revalidatePath("/admin/contatos");
   return company.id;
 }
 

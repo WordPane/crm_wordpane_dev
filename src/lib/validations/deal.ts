@@ -59,6 +59,8 @@ export const dealFormSchema = z.object({
   contactCompany: optionalText(255),
   contactPosition: optionalText(120),
   companyId: optionalUuid,
+  /** Contato do cliente escolhido (preenche os campos de contato). */
+  contactId: optionalUuid,
   stageId: z.uuid("Selecione a etapa."),
   source: z.enum(dealSources),
   value: z
@@ -92,6 +94,7 @@ export const emptyDealValues: DealFormValues = {
   contactCompany: "",
   contactPosition: "",
   companyId: "",
+  contactId: "",
   stageId: "",
   source: "outro",
   value: "",

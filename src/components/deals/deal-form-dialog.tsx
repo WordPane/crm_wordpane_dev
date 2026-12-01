@@ -5,7 +5,7 @@ import { format } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Controller, useForm, type Control } from "react-hook-form";
+import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,9 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { maskPhone } from "@/lib/format";
+import type { ContactOption } from "@/lib/queries/contacts";
 import type { DealDetail, DealStageOption } from "@/lib/queries/deals";
+import type { TagItem } from "@/lib/queries/tags";
 import { cn } from "@/lib/utils";
 import {
   dealFormSchema,
@@ -47,6 +49,9 @@ export type DealFormOptions = {
   owners: Option[];
   companies: Option[];
   services: Option[];
+  /** Contatos dos clientes (para escolher quando há cliente vinculado). */
+  contacts: ContactOption[];
+  tags: TagItem[];
 };
 
 const NONE = "__none__";
@@ -69,6 +74,7 @@ export function dealToFormValues(deal: DealDetail): DealFormValues {
     contactCompany: deal.contactCompany ?? "",
     contactPosition: deal.contactPosition ?? "",
     companyId: deal.companyId ?? "",
+    contactId: deal.contactId ?? "",
     stageId: deal.stageId ?? "",
     source: deal.source,
     value: centsToInput(deal.valueCents),
@@ -119,12 +125,15 @@ function OptionSelect({
   options,
   emptyLabel,
   ariaLabel,
+  onChange,
 }: {
   control: Control<DealFormValues>;
   name: "companyId" | "serviceId" | "ownerId";
   options: Option[];
   emptyLabel: string;
   ariaLabel: string;
+  /** Efeito extra ao trocar (ex.: limpar o contato ao trocar de cliente). */
+  onChange?: (value: string) => void;
 }) {
   return (
     <Controller
@@ -133,7 +142,11 @@ function OptionSelect({
       render={({ field }) => (
         <Select
           value={field.value || NONE}
-          onValueChange={(v) => field.onChange(!v || v === NONE ? "" : v)}
+          onValueChange={(v) => {
+            const next = !v || v === NONE ? "" : v;
+            field.onChange(next);
+            onChange?.(next);
+          }}
         >
           <SelectTrigger className="w-full" aria-label={ariaLabel}>
             <SelectValue>
@@ -198,6 +211,19 @@ export function DealFormDialog({
     },
   });
   const { errors } = form.formState;
+  const companyId = useWatch({ control: form.control, name: "companyId" });
+  const companyContacts = options.contacts.filter((c) => c.companyId === companyId);
+
+  /** Escolher um contato do cliente preenche os campos de contato. */
+  function pickContact(contactId: string) {
+    form.setValue("contactId", contactId);
+    const contact = options.contacts.find((c) => c.id === contactId);
+    if (!contact) return;
+    form.setValue("contactName", contact.name, { shouldValidate: true });
+    form.setValue("contactEmail", contact.email ?? "");
+    form.setValue("contactPhone", contact.phone ?? "");
+    form.setValue("contactPosition", contact.position ?? "");
+  }
 
   function onSubmit(values: DealFormValues) {
     setError(null);
@@ -251,6 +277,58 @@ export function DealFormDialog({
 
           <fieldset className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-3 text-sm font-semibold">Contato</legend>
+            <Field label="Cliente já cadastrado">
+              <OptionSelect
+                control={form.control}
+                name="companyId"
+                options={options.companies}
+                emptyLabel="Ainda não é cliente"
+                ariaLabel="Cliente vinculado"
+                onChange={() => form.setValue("contactId", "")}
+              />
+            </Field>
+            {companyId ? (
+              <Field label="Contato do cliente">
+                <Controller
+                  control={form.control}
+                  name="contactId"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value || NONE}
+                      onValueChange={(v) =>
+                        !v || v === NONE ? field.onChange("") : pickContact(v)
+                      }
+                    >
+                      <SelectTrigger className="w-full" aria-label="Contato do cliente">
+                        <SelectValue>
+                          {(value: string | null) =>
+                            !value || value === NONE
+                              ? companyContacts.length === 0
+                                ? "Novo contato (salvo no cliente)"
+                                : "Outra pessoa (novo contato)"
+                              : (companyContacts.find((c) => c.id === value)?.name ??
+                                "Contato")
+                          }
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Outra pessoa (novo contato)</SelectItem>
+                        {companyContacts.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                            {c.position && (
+                              <span className="text-muted-foreground"> · {c.position}</span>
+                            )}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </Field>
+            ) : (
+              <div className="hidden sm:block" />
+            )}
             <Field
               label="Nome *"
               htmlFor="df-contact"
@@ -302,15 +380,6 @@ export function DealFormDialog({
             </Field>
             <Field label="Cargo" htmlFor="df-position">
               <Input id="df-position" {...form.register("contactPosition")} />
-            </Field>
-            <Field label="Cliente já cadastrado">
-              <OptionSelect
-                control={form.control}
-                name="companyId"
-                options={options.companies}
-                emptyLabel="Ainda não é cliente"
-                ariaLabel="Cliente vinculado"
-              />
             </Field>
           </fieldset>
 

@@ -2,15 +2,19 @@ import { CalendarClock, Percent, Trophy, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 
 import { DealBoard } from "@/components/deals/deal-board";
+import { DealForecast } from "@/components/deals/deal-forecast";
 import { StatCard, StatGrid, type StatCardProps } from "@/components/stat-card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { listContactOptions } from "@/lib/queries/contacts";
 import {
+  getDealForecast,
   getDealSummary,
   listDealCompanyOptions,
   listDeals,
   listDealServiceOptions,
   listDealStages,
 } from "@/lib/queries/deals";
+import { listTags } from "@/lib/queries/tags";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import { formatCurrency } from "@/lib/utils/format";
 
@@ -20,7 +24,7 @@ export default async function SalesPage() {
   const user = await requireUser();
   requireTeam(user);
 
-  const [deals, stages, summary, owners, companies, services] =
+  const [deals, stages, summary, owners, companies, services, contacts, tags, forecast] =
     await Promise.all([
       listDeals(user),
       listDealStages(),
@@ -28,13 +32,16 @@ export default async function SalesPage() {
       listTeamSelectOptions(user),
       listDealCompanyOptions(user),
       listDealServiceOptions(),
+      listContactOptions(user),
+      listTags(),
+      getDealForecast(user),
     ]);
 
   const cards: StatCardProps[] = [
     {
       label: "Em negociação",
       value: formatCurrency(summary.openValueCents),
-      hint: `${summary.openCount} ${summary.openCount === 1 ? "oportunidade aberta" : "oportunidades abertas"}`,
+      hint: `${summary.openCount} ${summary.openCount === 1 ? "aberta" : "abertas"} · ponderado ${formatCurrency(summary.weightedValueCents)}`,
       icon: Wallet,
     },
     {
@@ -81,9 +88,11 @@ export default async function SalesPage() {
         ))}
       </StatGrid>
 
+      <DealForecast buckets={forecast} />
+
       <DealBoard
         deals={deals}
-        options={{ stages, owners, companies, services }}
+        options={{ stages, owners, companies, services, contacts, tags }}
         currentUserId={user.id}
       />
     </div>

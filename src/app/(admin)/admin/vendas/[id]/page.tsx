@@ -10,11 +10,14 @@ import {
   DealContactForm,
   DealStageTrack,
 } from "@/components/deals/deal-detail-actions";
+import { DealTagPicker } from "@/components/deals/deal-tag-picker";
+import { LeadScoreDetail } from "@/components/deals/lead-score";
 import { MeetingList } from "@/components/meetings/meeting-list";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { whatsappHref } from "@/lib/format";
+import { listContactOptions } from "@/lib/queries/contacts";
 import {
   getDeal,
   listDealActivities,
@@ -23,6 +26,7 @@ import {
   listDealStages,
 } from "@/lib/queries/deals";
 import { listDealMeetings } from "@/lib/queries/meetings";
+import { listTags } from "@/lib/queries/tags";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import type { LeadMeta } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
@@ -58,13 +62,15 @@ export default async function DealDetailPage({
   const deal = await getDeal(user, id);
   if (!deal) notFound();
 
-  const [activities, stages, owners, companies, services, meetings] = await Promise.all([
+  const [activities, stages, owners, companies, services, meetings, contacts, tags] = await Promise.all([
     listDealActivities(user, id),
     listDealStages(),
     listTeamSelectOptions(user),
     listDealCompanyOptions(user),
     listDealServiceOptions(),
     listDealMeetings(id),
+    listContactOptions(user),
+    listTags(),
   ]);
 
   const wa = whatsappHref(deal.contactPhone);
@@ -100,10 +106,11 @@ export default async function DealDetailPage({
                 {deal.recurring && "/mês"}
               </span>
             </p>
+            <DealTagPicker dealId={deal.id} value={deal.tags} allTags={tags} />
           </div>
           <DealHeaderActions
             deal={deal}
-            options={{ stages, owners, companies, services }}
+            options={{ stages, owners, companies, services, contacts, tags }}
             currentUserId={user.id}
             canDelete={user.role === "super_admin" || deal.createdById === user.id}
           />
@@ -136,6 +143,17 @@ export default async function DealDetailPage({
         </div>
 
         <div className="space-y-6">
+          {deal.score && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Pontuação do lead</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <LeadScoreDetail score={deal.score} />
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle>Contato</CardTitle>
@@ -198,6 +216,18 @@ export default async function DealDetailPage({
                     <span className="text-muted-foreground">Ainda não</span>
                   )}
                 </Info>
+                <Info label="Contatos do cliente">
+                  {deal.companyId ? (
+                    <Link
+                      href={`/admin/clientes/${deal.companyId}?tab=contatos`}
+                      className="hover:text-primary"
+                    >
+                      Ver todos
+                    </Link>
+                  ) : (
+                    <span className="text-muted-foreground">Ainda não</span>
+                  )}
+                </Info>
               </dl>
             </CardContent>
           </Card>
@@ -232,6 +262,17 @@ export default async function DealDetailPage({
                     {deal.nextContactAt ? formatDateTime(deal.nextContactAt) : "—"}
                   </span>
                 </Info>
+                {deal.stage && !deal.stage.isFinal && (
+                  <Info label="Chance de fechar">
+                    {deal.stage.probability}%
+                    <span className="block text-xs text-muted-foreground tabular-nums">
+                      ponderado{" "}
+                      {formatCurrency(
+                        Math.round((deal.valueCents * deal.stage.probability) / 100),
+                      )}
+                    </span>
+                  </Info>
+                )}
                 <Info label="Previsão de fechamento">
                   {deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : "—"}
                 </Info>
