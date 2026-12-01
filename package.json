@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "build:migrate": "esbuild scripts/migrate.ts --bundle --platform=node --target=node20 --external:pg-native --outfile=build/migrate.cjs",
     "db:seed": "tsx --conditions=react-server src/lib/db/seed.ts",
     "db:seed:minimal": "tsx --conditions=react-server src/lib/db/seed-minimal.ts",
     "setup": "tsx scripts/setup.ts",
