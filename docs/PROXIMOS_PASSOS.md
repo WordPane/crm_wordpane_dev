@@ -55,6 +55,12 @@ O SLA usa horas corridas. Os pares de prazos para primeira resposta e solução 
 - Em **Tarefas → Filtrar por responsável → Minhas tarefas**, a lista, o quadro e o calendário mostram as atribuições pessoais. **Mostrar concluídas** inclui o histórico. Na **Agenda**, selecione **Minhas tarefas** no filtro de tipo para conferir seus prazos em aberto.
 - Uma série recorrente guarda a própria seleção de responsáveis. Alterar a série afeta as próximas ocorrências. Editar uma ocorrência afeta apenas aquela tarefa.
 
+### Acompanhamento operacional
+
+- Em **Projetos → Etapas**, use **Solicitar retorno do cliente** para informar o que precisa ser enviado ou aprovado, escolher um usuário do portal e indicar o prazo. O destinatário responde na etapa pelo portal. A resposta muda a etapa para **Em revisão**. O painel do responsável destaca respostas para revisar e prazos vencidos.
+- Em **Financeiro → Horas a faturar**, revise as horas finalizadas e faturáveis de cada projeto, a tarifa e o valor estimado. Selecione os lançamentos desejados e confirme a emissão pelo Asaas. Às sextas-feiras, as pessoas do financeiro com pendências na carteira recebem um aviso conforme suas preferências de notificação.
+- Em **Clientes → Manutenção**, confira o saldo de cada plano. Quando sobra um crédito ou o saldo se esgota em uma categoria coberta, a pendência aparece no painel do responsável. O aviso interno é registrado uma vez por plano, categoria e ciclo. Quando o saldo é recomposto, a pendência sai do painel.
+
 ### Painéis da equipe e do cliente
 
 A **Visão geral** da equipe reúne negociações abertas, demandas, tarefas vencidas e contas a receber. A fila de atendimento prioriza o prazo de primeira resposta. A fila de entregas começa pelas tarefas de prazo mais antigo. A agenda mostra as reuniões e os retornos do responsável. O histórico financeiro cobre os últimos seis meses. Comentários, anexos e registros de atividade são consultados no módulo correspondente.

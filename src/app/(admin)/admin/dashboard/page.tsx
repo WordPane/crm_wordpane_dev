@@ -11,8 +11,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { PersonalActions } from "@/components/dashboard/personal-actions";
+import { PersonalActions, type DashboardAction } from "@/components/dashboard/personal-actions";
 import { listMyPersonalActions, countMyMeetingsWithoutActions } from "@/lib/queries/personal-actions";
+import { getPendingBillableMinutes } from "@/lib/queries/billable-hours";
+import { listMyLowMaintenanceBalances } from "@/lib/queries/maintenance-alerts";
+import { listMyPendingClientRequests } from "@/lib/queries/milestone-requests";
+import { formatMinutes } from "@/lib/validations/time";
 import { countMyOverdueQuoteFollowups } from "@/lib/queries/quote-followups";
 import { DashboardPriorities } from "@/components/dashboard/priorities";
 import { RevenueChart } from "@/components/dashboard/revenue-chart";
@@ -74,14 +78,34 @@ export default async function AdminDashboardPage() {
   const showTasks = hasTeamModule(user, "tarefas");
   const showDemands = hasTeamModule(user, "demandas");
   const showQuotes = hasTeamModule(user, "orcamentos");
-  const [dashboard, sales, schedule, myActions, withoutActions, overdueQuotes] = await Promise.all([
+  const showProjects = hasTeamModule(user, "projetos");
+  const showFinance = hasTeamModule(user, "financeiro");
+  const [dashboard, sales, schedule, myActions, withoutActions, overdueQuotes, requests, balances, minutes] = await Promise.all([
     getAdminDashboard(user),
     showSales ? getOpenDealSummary(user) : null,
     showAgenda ? getSalesToday(user) : [],
     listMyPersonalActions(user, { to: businessToday() }),
     showAgenda ? countMyMeetingsWithoutActions(user) : null,
     showQuotes ? countMyOverdueQuoteFollowups(user) : null,
+    showProjects ? listMyPendingClientRequests(user) : [],
+    showFinance && hasTeamModule(user, "clientes") ? listMyLowMaintenanceBalances(user) : [],
+    showFinance ? getPendingBillableMinutes(user) : 0,
   ]);
+  const items: DashboardAction[] = [
+    ...myActions.map(item => ({
+      ...item, id: item.kind + item.id, actionLabel: item.kind === "quote-followup" ? "Registrar retorno" : "Ver ação",
+    })),
+    ...requests.map(item => ({ ...item, id: "solicitacao-" + item.id })),
+    ...balances.map(item => ({
+      id: "saldo-" + item.planId + item.kind, title: item.title, context: item.companyName,
+      dueDate: null, href: item.href, actionLabel: "Ver plano",
+    })),
+  ];
+  items.sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.title.localeCompare(b.title, "pt-BR"));
+  if (minutes > 0) items.push({
+    id: "horas-faturaveis", title: "Horas a faturar", context: formatMinutes(minutes) + " em lançamentos finalizados",
+    dueDate: null, href: "/admin/financeiro/horas", actionLabel: "Conferir horas",
+  });
   const { finance } = dashboard;
   const date = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "full",
@@ -147,13 +171,13 @@ export default async function AdminDashboardPage() {
         )}
       </section>
 
-      {(showAgenda || showQuotes) && <PersonalActions items={myActions} meetingsWithoutActions={withoutActions} overdueQuotes={overdueQuotes} />}
+      {(showAgenda || showQuotes || showProjects || showFinance) && <PersonalActions items={items} meetingsWithoutActions={withoutActions} overdueQuotes={overdueQuotes} />}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         {(showTasks || showDemands) && <DashboardPriorities demands={dashboard.demandQueue} tasks={dashboard.taskQueue} showTasks={showTasks} showDemands={showDemands} />}
         {showAgenda && <SalesToday items={schedule} />}
       </div>
-      {!sales && !showQuotes && !showAgenda && !showTasks && !showDemands && !finance && (
+      {!sales && !showQuotes && !showAgenda && !showTasks && !showDemands && !showProjects && !showFinance && (
         <p className="text-muted-foreground">Use o menu lateral para acessar as áreas liberadas para sua conta.</p>
       )}
       {finance && <RevenueChart finance={finance} />}

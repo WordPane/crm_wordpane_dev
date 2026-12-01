@@ -17,6 +17,8 @@ import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
+import { MilestoneRequestDialog, MilestoneRequestHistory } from "@/components/projects/milestone-request";
+import type { ProjectRequestData } from "@/lib/queries/milestone-requests";
 import { MilestoneStatusChip } from "@/components/chips";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -83,15 +85,17 @@ export function MilestonesSection({
   projectId,
   milestones,
   teamUsers,
-  templates,
+  templates, requests,
 }: {
   projectId: string;
   milestones: MilestoneItem[];
   teamUsers: SelectOption[];
   templates: SelectOption[];
+  requests: ProjectRequestData;
 }) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [requestFor, setRequestFor] = useState<MilestoneItem | null>(null);
   const [editing, setEditing] = useState<MilestoneItem | null>(null);
   const [deleting, setDeleting] = useState<MilestoneItem | null>(null);
   const [applyOpen, setApplyOpen] = useState(false);
@@ -159,8 +163,9 @@ export function MilestonesSection({
             <Pencil />
             Editar
           </DropdownMenuItem>
+          {m.status !== "concluida" && m.status !== "aguardando_cliente" && <DropdownMenuItem onClick={() => setRequestFor(m)}><Flag />Solicitar retorno do cliente</DropdownMenuItem>}
           {milestoneStatuses
-            .filter((s) => s !== m.status)
+            .filter(s => s !== m.status && s !== "aguardando_cliente" && s !== "em_revisao")
             .map((s) => (
               <DropdownMenuItem
                 key={s}
@@ -279,6 +284,7 @@ export function MilestonesSection({
                             <span className="text-sm font-medium">{m.name}</span>
                             {milestoneMenu(m)}
                           </div>
+                          <MilestoneRequestHistory rows={requests.history.filter(r => r.milestoneId === m.id)} />
                           <p className="text-xs text-muted-foreground">
                             {m.ownerName ?? "Sem responsável"}
                             {" · "}
@@ -348,6 +354,7 @@ export function MilestonesSection({
                       <span className="font-medium">{m.name}</span>
                       <MilestoneStatusChip status={m.status} />
                     </div>
+                    <MilestoneRequestHistory rows={requests.history.filter(r => r.milestoneId === m.id)} />
                     <p className="text-xs text-muted-foreground">
                       {m.ownerName ?? "Sem responsável"}
                       {" · "}
@@ -373,6 +380,7 @@ export function MilestonesSection({
         )}
       </CardContent>
 
+      {requestFor && <MilestoneRequestDialog milestone={requestFor} contacts={requests.contacts} onClose={() => setRequestFor(null)} />}
       {dialogOpen && (
         <MilestoneDialog
           key={editing?.id ?? "new"}

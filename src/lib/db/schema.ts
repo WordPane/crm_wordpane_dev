@@ -56,6 +56,8 @@ export const priorityEnum = pgEnum("priority", [
   "urgente",
 ]);
 export const milestoneStatusEnum = pgEnum("milestone_status", [
+  "aguardando_cliente",
+  "em_revisao",
   "pendente",
   "em_andamento",
   "concluida",
@@ -389,6 +391,24 @@ export const milestones = pgTable(
   (t) => [index("milestones_project_idx").on(t.projectId)],
 );
 
+export const milestoneRequests = pgTable("milestone_requests", {
+  id: uuid("id").primaryKey(),
+  milestoneId: uuid("milestone_id").notNull().references(() => milestones.id, { onDelete: "cascade" }),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  recipientId: uuid("recipient_id").references(() => users.id, { onDelete: "set null" }),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  instruction: text("instruction").notNull(),
+  dueDate: date("due_date").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  response: text("response"),
+  respondedAt: timestamp("responded_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  remindedAt: timestamp("reminded_at", { withTimezone: true }),
+}, t => [
+  uniqueIndex("milestone_requests_active_idx").on(t.milestoneId).where(sql`${t.closedAt} is null`),
+  index("milestone_requests_due_idx").on(t.dueDate).where(sql`${t.closedAt} is null and ${t.respondedAt} is null and ${t.remindedAt} is null`),
+]);
+
 // ─────────────────────────── Tarefas ───────────────────────────
 
 export const tasks = pgTable(
@@ -565,6 +585,11 @@ export const taskChecklistItems = pgTable(
 );
 
 // ─────────────────────────── Horas trabalhadas ───────────────────────────
+
+export const weeklyBillingPreviewReceipts = pgTable("weekly_billing_preview_receipts", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  reviewDate: date("review_date").notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.reviewDate] })]);
 
 export const timeEntries = pgTable(
   "time_entries",
@@ -924,6 +949,12 @@ export const projectPlans = pgTable(
   },
   (t) => [index("project_plans_company_idx").on(t.companyId)],
 );
+
+export const maintenanceAlertReceipts = pgTable("maintenance_alert_receipts", {
+  projectPlanId: uuid("project_plan_id").notNull().references(() => projectPlans.id, { onDelete: "cascade" }),
+  periodStart: date("period_start").notNull(),
+  kind: varchar("kind", { length: 20 }).notNull(),
+}, (t) => [primaryKey({ columns: [t.projectPlanId, t.periodStart, t.kind] })]);
 
 /** Cobertura do plano: projetos da empresa que consomem o pool compartilhado. */
 export const projectPlanProjects = pgTable(

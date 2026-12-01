@@ -96,6 +96,21 @@ function nextPeriodStart(periodStart: string): string {
   return format(addMonths(date, 1), "yyyy-MM-dd");
 }
 
+function currentMonthlyPeriod(periodStart: string, today: string) {
+  let start = periodStart;
+  let iterations = 0;
+  while (nextPeriodStart(start) <= today) {
+    start = nextPeriodStart(start);
+    iterations += 1;
+    if (iterations > MAX_ROLLOVER_MONTHS) {
+      throw new Error(
+        `Rollover excedeu ${MAX_ROLLOVER_MONTHS} meses para o plano ${periodStart}.`,
+      );
+    }
+  }
+  return start;
+}
+
 /**
  * Avança o ciclo mensal e persiste se mudou. Plano avulso (one_time) ativo
  * avança UM ciclo e para no primeiro não pago (`pending_payment`) — nunca
@@ -128,16 +143,7 @@ async function applyRollover(
     return start;
   }
 
-  let iterations = 0;
-  while (nextPeriodStart(start) <= today) {
-    start = nextPeriodStart(start);
-    iterations += 1;
-    if (iterations > MAX_ROLLOVER_MONTHS) {
-      throw new Error(
-        `Rollover excedeu ${MAX_ROLLOVER_MONTHS} meses para o plano ${row.projectPlan.id}.`,
-      );
-    }
-  }
+  start = currentMonthlyPeriod(start, today);
   await tx
     .update(projectPlans)
     .set({ currentPeriodStart: start, updatedAt: new Date() })
@@ -392,6 +398,17 @@ async function buildBalance(
       page: monthlyLeft.page + packageCredits.page,
     },
   };
+}
+
+/** Projeta o saldo atual para os alertas sem modificar ciclos durante a leitura do painel. */
+export async function activePlanAlertBalance(row: PlanRow, today: string, connection: DB = db) {
+  const { projectPlan } = row;
+  if (projectPlan.status !== "active" || projectPlan.currentPeriodStart > today) return null;
+  if (projectPlan.billingMode === "one_time" && nextPeriodStart(projectPlan.currentPeriodStart) <= today) return null;
+  const currentPeriodStart = currentMonthlyPeriod(projectPlan.currentPeriodStart, today);
+  return buildBalance({ ...row, projectPlan: { ...projectPlan, currentPeriodStart } }, {
+    rollover: false, projectId: null,
+  }, connection);
 }
 
 /** Saldo do plano que cobre o projeto, sem guarda (uso interno/admin/portal).

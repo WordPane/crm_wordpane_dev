@@ -1,7 +1,7 @@
 "use server";
 
 import { requireTeamModule } from "@/lib/access/module-guard";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -15,6 +15,7 @@ import { logActivity } from "@/lib/activities";
 import { db } from "@/lib/db";
 import {
   milestones,
+  milestoneRequests,
   projectMembers,
   projects,
   projectStatuses,
@@ -455,15 +456,22 @@ export async function updateMilestoneStatus(
     const { milestone, project } = scoped;
     if (milestone.status === status) return { success: true };
 
+    if (!["pendente", "em_andamento", "concluida"].includes(status)) {
+      return { error: "Use a solicitação ao cliente para iniciar uma revisão." };
+    }
     const completing = status === "concluida";
-    await db
-      .update(milestones)
-      .set({
-        status,
-        completedAt: completing ? new Date() : null,
-        updatedAt: new Date(),
-      })
-      .where(eq(milestones.id, milestoneId));
+    const changed = await db.transaction(async tx => {
+      const [row] = await tx.update(milestones).set({
+        status, completedAt: completing ? new Date() : null, updatedAt: new Date(),
+      }).where(and(eq(milestones.id, milestoneId), eq(milestones.status, milestone.status))).returning({ id: milestones.id });
+      if (!row) return false;
+      await tx.update(milestoneRequests).set({ closedAt: new Date() })
+        .where(and(eq(milestoneRequests.milestoneId, milestoneId), isNull(milestoneRequests.closedAt)));
+      return true;
+    });
+    if (!changed) return { error: "A etapa foi alterada. Atualize a página." };
+    revalidatePath("/admin/dashboard");
+    revalidatePath(`/portal/projetos/${project.id}`);
 
     if (completing || milestone.status === "concluida") {
       await logActivity({

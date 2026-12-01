@@ -2,6 +2,8 @@
 
 import { Flag } from "lucide-react";
 
+import { MilestoneRequestHistory } from "@/components/projects/milestone-request";
+import type { ProjectRequestData } from "@/lib/queries/milestone-requests";
 import { MilestoneStatusChip } from "@/components/chips";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -19,9 +21,10 @@ import { formatDate } from "@/lib/utils/format";
 
 export function PortalProjectMilestonesSection({
   milestones,
-  tasksByMilestone,
+  tasksByMilestone, requests,
 }: {
   milestones: Milestone[];
+  requests: ProjectRequestData["history"];
   tasksByMilestone: Map<string | null, PortalTaskItem[]>;
 }) {
   const [showDone, setShowDone] = useViewPreference<"sim" | "nao">(
@@ -79,6 +82,7 @@ export function PortalProjectMilestonesSection({
                     {milestoneDone} de {milestoneTasks.length} tarefas
                   </span>
                 </div>
+                <MilestoneRequestHistory portal rows={requests.filter(r => r.milestoneId === milestone.id)} />
                 {milestone.description && (
                   <p className="mt-1 text-sm whitespace-pre-wrap text-muted-foreground">
                     {milestone.description}

@@ -64,6 +64,7 @@ export type TimeEntryValues = z.infer<typeof timeEntrySchema>;
 
 /** Cobrança gerada a partir das horas selecionadas. */
 export const chargeFromTimeSchema = z.object({
+  fromFinance: z.boolean().optional(),
   projectId: z.uuid("Projeto inválido."),
   entryIds: z.array(z.uuid()).min(1, "Selecione as horas a cobrar."),
   rate: z.string().trim().min(1, "Informe o valor da hora."),

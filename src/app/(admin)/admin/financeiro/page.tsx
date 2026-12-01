@@ -1,6 +1,6 @@
 import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
-import { Plus, Wallet } from "lucide-react";
+import { Clock, Plus, Wallet } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
@@ -84,6 +84,7 @@ export default async function FinancePage({
         description="Cobranças enviadas ao Asaas e serviços ativados."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" render={<Link href="/admin/financeiro/horas" />}><Clock />Horas a faturar</Button>
             <ExportCsvButton
               filename="cobrancas.csv"
               action={exportChargesCsv.bind(null, filters)}

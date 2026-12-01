@@ -1,3 +1,4 @@
+import { projectRequestData } from "@/lib/queries/milestone-requests";
 import type { Metadata } from "next";
 import { ArrowLeft, Calendar, ExternalLink, Link2 } from "lucide-react";
 import Link from "next/link";
@@ -84,13 +85,14 @@ export default async function PortalProjectDetailPage({
 
   // Saldo do plano de manutenção (se houver) — o acesso ao projeto já foi
   // validado acima por getPortalProject
-  const [planBalance, maintenancePackages, projectComments, mentionableUsers, mentionableTasks] =
+  const [planBalance, maintenancePackages, projectComments, mentionableUsers, mentionableTasks, projectRequests] =
     await Promise.all([
       computeProjectPlanBalance(project.id),
       listActiveMaintenancePackages(),
       listProjectComments(user, project.id),
       listMentionableUsers(project.id, project.companyId),
       listMentionableTasks(project.id),
+      projectRequestData(user, project),
     ]);
 
   const totalTasks = tasks.length;
@@ -222,6 +224,7 @@ export default async function PortalProjectDetailPage({
 
         <TabsContent value="etapas" className="pt-4">
           <PortalProjectMilestonesSection
+            requests={projectRequests.history}
             milestones={milestones}
             tasksByMilestone={tasksByMilestone}
           />

@@ -379,6 +379,27 @@
       "when": 1796128663328,
       "tag": "0053_quote_followups",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796128663329,
+      "tag": "0054_milestone_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796128663330,
+      "tag": "0055_weekly_billing_previews",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796128663331,
+      "tag": "0056_maintenance_alerts",
+      "breakpoints": true
     }
   ]
 }

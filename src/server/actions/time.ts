@@ -1,7 +1,8 @@
 "use server";
 
 import { closeRunningTimer } from "@/lib/close-running-timer";
-import { lockTeamPortfolio } from "@/lib/access/team-write";
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertPortfolioCompany, lockTeamPortfolio } from "@/lib/access/team-write";
 import { requireTeamModule } from "@/lib/access/module-guard";
 import { and, asc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -210,17 +211,7 @@ export async function createChargeFromTime(input: unknown): Promise<ActionResult
   try {
     const user = await requireUser();
     requireTeamModule(user, "financeiro");
-    requireTeamModule(user, "projetos");
     const data = chargeFromTimeSchema.parse(input);
-
-    const [project] = await db
-      .select()
-      .from(projects)
-      .where(eq(projects.id, data.projectId))
-      .limit(1);
-    if (!project) return { error: "Projeto não encontrado." };
-    await assertProjectAccess(user, project);
-
     const rateCents = parseCurrencyToCents(data.rate);
     if (rateCents === null || rateCents <= 0) {
       return { error: "Valor da hora inválido (ex.: 150,00)." };
@@ -229,6 +220,21 @@ export async function createChargeFromTime(input: unknown): Promise<ActionResult
     // Reserva as horas antes do POST externo. Seleções sobrepostas aguardam o
     // mesmo lock e reavaliam o vínculo após o commit da primeira requisição.
     const reservation = await db.transaction(async (tx) => {
+      const account = await lockTeamPortfolio(tx, user, "financeiro");
+      const [project] = await tx.select({ id: projects.id, companyId: projects.companyId, hourlyRateCents: projects.hourlyRateCents })
+        .from(projects).where(eq(projects.id, data.projectId)).for("share");
+      if (!project) return { error: "Projeto não encontrado." } as const;
+      if (data.fromFinance) {
+        assertPortfolioCompany(account, project.companyId);
+      } else {
+        if (!hasTeamModule(account, "projetos")) throw new ForbiddenError();
+        if (account.role !== "super_admin" && !account.companyIds.includes(project.companyId)) {
+          const [member] = account.mode === "legacy" ? await tx.select({ id: projectMembers.id }).from(projectMembers)
+            .where(and(eq(projectMembers.projectId, project.id), eq(projectMembers.userId, user.id))).for("share") : [];
+          if (!member) throw new ForbiddenError();
+        }
+      }
+
       const entries = await tx.select({ minutes: timeEntries.minutes }).from(timeEntries)
         .where(and(
           eq(timeEntries.projectId, project.id),
@@ -256,10 +262,11 @@ export async function createChargeFromTime(input: unknown): Promise<ActionResult
       }).returning();
       await tx.update(timeEntries).set({ chargeId: charge.id })
         .where(inArray(timeEntries.id, data.entryIds));
-      return { charge };
+      return { charge, project };
     });
     if ("error" in reservation && reservation.error) return { error: reservation.error };
 
+    const { project } = reservation;
     const chargeId = await submitReservedCharge(reservation.charge);
     if (project.hourlyRateCents !== rateCents) {
       await db
@@ -270,6 +277,8 @@ export async function createChargeFromTime(input: unknown): Promise<ActionResult
 
     revalidatePath(`/admin/projetos/${project.id}`);
     revalidatePath("/admin/financeiro");
+    revalidatePath("/admin/financeiro/horas");
+    revalidatePath("/admin/dashboard");
     revalidatePath("/portal/financeiro");
     revalidatePath(`/admin/clientes/${project.companyId}`);
     return { success: true, id: chargeId };

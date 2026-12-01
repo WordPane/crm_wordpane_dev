@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { SQL_TODAY } from "@/lib/db/business-date";
 import { charges, type Charge } from "@/lib/db/schema";
+import { notifyWeeklyBillingPreview } from "@/lib/finance/weekly-billing-preview";
 import { getChargeReminderSettings } from "@/lib/finance/reminder-settings";
 import { notifyChargeReminder, type ChargeReminderKind } from "@/lib/notifications";
 import { businessToday } from "@/lib/utils/format";
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
 
   const settings = await getChargeReminderSettings();
   if (!settings.enabled) {
-    return NextResponse.json({ ok: true, sent: 0, disabled: true });
+    return NextResponse.json({ ok: true, sent: 0, disabled: true, weeklyBillingPreviews: await notifyWeeklyBillingPreview() });
   }
 
   const today = businessToday();
@@ -86,5 +87,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, sent, checked: queue.length });
+  return NextResponse.json({ ok: true, sent, checked: queue.length, weeklyBillingPreviews: await notifyWeeklyBillingPreview(today) });
 }

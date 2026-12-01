@@ -124,6 +124,8 @@ export function PriorityChip({ priority }: { priority: Project["priority"] }) {
 }
 
 const milestoneStatusClasses: Record<Milestone["status"], string> = {
+  aguardando_cliente: "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
+  em_revisao: "border-violet-400/30 bg-violet-400/10 text-violet-700 dark:text-violet-300",
   pendente: "border-border bg-muted text-muted-foreground",
   em_andamento: "border-sky-400/30 bg-sky-400/10 text-sky-700 dark:text-sky-300",
   concluida: "",

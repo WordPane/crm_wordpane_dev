@@ -34,12 +34,16 @@ export const priorityLabels: Record<Project["priority"], string> = {
 export const milestoneStatuses = [
   "pendente",
   "em_andamento",
+  "aguardando_cliente",
+  "em_revisao",
   "concluida",
 ] as const;
 
 export const milestoneStatusLabels: Record<Milestone["status"], string> = {
   pendente: "Pendente",
   em_andamento: "Em andamento",
+  aguardando_cliente: "Aguardando cliente",
+  em_revisao: "Em revisão",
   concluida: "Concluída",
 };
 

@@ -11,6 +11,7 @@ import {
 } from "@/lib/db/schema";
 import { emitInvoiceForNewCharge } from "@/lib/invoices";
 import { clientUsersOfCompany, notifyUsers } from "@/lib/notifications";
+import { notifyLowMaintenanceBalances } from "@/lib/queries/maintenance-alerts";
 import { applyDuePlanRollovers } from "@/lib/queries/maintenance";
 import { businessToday, formatCurrency } from "@/lib/utils/format";
 
@@ -104,5 +105,7 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: failed === 0, billed, failed, checked: instances.length }, { status: failed ? 502 : 200 });
+  const lowQuota = await notifyLowMaintenanceBalances(today);
+  const ok = failed === 0 && lowQuota.failed === 0;
+  return NextResponse.json({ ok, billed, failed, checked: instances.length, lowQuota }, { status: ok ? 200 : 502 });
 }

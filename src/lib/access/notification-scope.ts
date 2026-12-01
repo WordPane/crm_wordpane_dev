@@ -9,6 +9,7 @@ export function notificationModules(href: string | null | undefined, type: strin
   const pathModule = teamModuleForPath(href ?? "");
   const modules = pathModule ? [pathModule] : [];
   if (type.startsWith("meeting.") && pathModule !== "agenda") modules.push("agenda");
+  if (type === "plan.low_quota" && pathModule !== "financeiro") modules.push("financeiro");
   return modules;
 }
 
@@ -35,7 +36,12 @@ export function visibleNotification() {
   const adminLink = sql`${notifications.href} LIKE '/admin/%'`;
   const moduleNames = sql.join(teamModuleIds.map(name => sql`${name}`), sql`,`);
   const current = sql<string | null>`crm_notice_company(${notifications.href})`;
-  return or(
+  const maintenanceAccess = or(sql`${notifications.type} <> 'plan.low_quota'`, eq(users.role, "super_admin"), and(
+    eq(users.role, "admin"),
+    or(isNull(users.allowedModules), sql`${users.allowedModules} @> array['clientes','financeiro']::text[]`),
+    companyInPortfolio(users.id, users.companyAccessMode, notifications.companyId),
+  ));
+  return and(maintenanceAccess, or(
     sql`${users.role} <> 'admin'`,
     and(
       or(isNull(users.allowedModules), and(
@@ -51,5 +57,5 @@ export function visibleNotification() {
         or(isNull(current), companyInPortfolio(users.id, users.companyAccessMode, current)),
       )),
     ),
-  );
+  ));
 }

@@ -381,6 +381,8 @@ async function getProjectCalendarEvents(
   ]);
 
   const milestoneStatusColors: Record<string, string> = {
+    aguardando_cliente: "#d97706",
+    em_revisao: "#8b5cf6",
     pendente: "#9ca3af",
     em_andamento: "#38bdf8",
     concluida: "var(--green)",

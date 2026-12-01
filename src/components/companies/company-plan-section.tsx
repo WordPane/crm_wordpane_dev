@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2, Pencil, Plus, ShieldCheck, Users, X } from "lucide-react";
+import { lowQuotaKinds, lowQuotaLabel } from "@/lib/maintenance/low-quota";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -175,6 +176,7 @@ export function CompanyPlanSection({
         {active.map((instance) => (
           <section
             key={instance.projectPlanId}
+            id={`plano-${instance.projectPlanId}`}
             className="space-y-4 rounded-xl p-4 ring-1 ring-border"
           >
             <div className="flex flex-wrap items-center gap-2">
@@ -192,6 +194,11 @@ export function CompanyPlanSection({
                   Aguardando pagamento
                 </span>
               )}
+              {lowQuotaKinds(instance).map(kind => (
+                <span key={kind} className="chip border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300">
+                  {lowQuotaLabel(kind, instance.available[kind])}
+                </span>
+              ))}
               <span className="chip ml-auto">
                 {formatCurrency(instance.plan.valueCents)}/mês
               </span>

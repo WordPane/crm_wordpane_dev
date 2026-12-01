@@ -1,3 +1,4 @@
+import { projectRequestData } from "@/lib/queries/milestone-requests";
 import { RelatedRecordLink } from "@/components/related-record-link";
 import { companyPageScope } from "@/lib/access/permissions";
 import { hasTeamModule } from "@/lib/access/team-modules";
@@ -112,6 +113,7 @@ export default async function ProjectDetailPage({
   const canOpenCompany = clientIds === null || clientIds.includes(company.id);
 
   const [
+    projectRequests,
     statuses,
     taskStatuses,
     teamUsers,
@@ -129,6 +131,7 @@ export default async function ProjectDetailPage({
     mentionableTasks,
     projectTime,
   ] = await Promise.all([
+    projectRequestData(user, project),
     listActiveProjectStatuses(user),
     listActiveTaskStatuses(user),
     listTeamSelectOptions(user),
@@ -317,6 +320,7 @@ export default async function ProjectDetailPage({
 
         <TabsContent value="etapas" className="pt-4">
           <MilestonesSection
+            requests={projectRequests}
             projectId={project.id}
             milestones={milestones}
             teamUsers={teamUsers}
