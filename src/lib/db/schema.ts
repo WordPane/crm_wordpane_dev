@@ -3,6 +3,7 @@ import {
   boolean,
   customType,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -18,6 +19,8 @@ import {
   varchar,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+
+import { DEFAULT_PIPELINE_ID } from "@/lib/deals/pipelines";
 
 // ─────────────────────────── Enums ───────────────────────────
 
@@ -1462,6 +1465,12 @@ export const tags = pgTable("tags", {
     .defaultNow(),
 });
 
+export const dealPipelines = pgTable("deal_pipelines", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 80 }).notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /**
  * Etapas do funil de vendas (configuráveis em Configurações).
  * isFinal = encerra a oportunidade; isWon (com isFinal) = venda ganha,
@@ -1469,7 +1478,8 @@ export const tags = pgTable("tags", {
  */
 export const dealStages = pgTable("deal_stages", {
   id: uuid("id").defaultRandom().primaryKey(),
-  name: varchar("name", { length: 80 }).notNull().unique(),
+  pipelineId: uuid("pipeline_id").notNull().default(DEFAULT_PIPELINE_ID).references(() => dealPipelines.id),
+  name: varchar("name", { length: 80 }).notNull(),
   color: varchar("color", { length: 20 }).notNull().default("#00d164"),
   position: integer("position").notNull().default(0),
   isFinal: boolean("is_final").notNull().default(false),
@@ -1480,7 +1490,10 @@ export const dealStages = pgTable("deal_stages", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (t) => [
+  uniqueIndex("deal_stages_pipeline_name_idx").on(t.pipelineId, t.name),
+  uniqueIndex("deal_stages_pipeline_stage_idx").on(t.pipelineId, t.id),
+]);
 
 /**
  * Oportunidade de venda (lead no funil). Pode existir sem empresa
@@ -1506,6 +1519,7 @@ export const deals = pgTable(
     contactId: uuid("contact_id").references(() => contacts.id, {
       onDelete: "set null",
     }),
+    pipelineId: uuid("pipeline_id").notNull().default(DEFAULT_PIPELINE_ID).references(() => dealPipelines.id),
     stageId: uuid("stage_id").references(() => dealStages.id, {
       onDelete: "set null",
     }),
@@ -1551,6 +1565,8 @@ export const deals = pgTable(
   },
   (t) => [
     uniqueIndex("deals_number_key").on(t.number),
+    index("deals_pipeline_idx").on(t.pipelineId),
+    foreignKey({ name: "deals_pipeline_stage_fk", columns: [t.pipelineId, t.stageId], foreignColumns: [dealStages.pipelineId, dealStages.id] }),
     index("deals_stage_idx").on(t.stageId, t.position),
     index("deals_owner_idx").on(t.ownerId),
     index("deals_company_idx").on(t.companyId),
@@ -1739,6 +1755,19 @@ export const appSettings = pgTable("app_settings", {
     .notNull()
     .defaultNow(),
 });
+
+export const automationRuns = pgTable("automation_runs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  kind: text("kind").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  found: integer("found").notNull().default(0),
+  failures: integer("failures").notNull().default(0),
+  notices: jsonb("notices").$type<{
+    userId: string;
+    channel: "crm" | "email";
+    status: "sent" | "failed";
+  }[]>().notNull().default([]),
+}, (t) => [index("automation_runs_started_idx").on(t.startedAt)]);
 
 // ─────────────────────────── Recuperação de senha ───────────────────────────
 

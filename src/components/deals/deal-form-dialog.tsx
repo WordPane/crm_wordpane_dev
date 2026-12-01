@@ -46,6 +46,9 @@ export type Option = { id: string; name: string };
 
 export type DealFormOptions = {
   stages: DealStageOption[];
+  pipeline: Option;
+  pipelines?: Option[];
+  editingStages?: DealStageOption[];
   owners: Option[];
   companies: Option[];
   services: Option[];
@@ -191,13 +194,17 @@ export function DealFormDialog({
   const isEdit = !!deal;
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const openStages = options.stages.filter((s) => !s.isFinal);
+  const [pipelineId, setPipelineId] = useState(options.pipeline.id);
+  const availableStages = options.editingStages ?? options.stages;
+  const stages = availableStages.filter(stage => stage.pipelineId === pipelineId);
+  const initialStage = stages.find(stage => !stage.isFinal)?.id ?? stages[0]?.id ?? "";
+  const pipelines = options.pipelines ?? [options.pipeline];
 
   const initial: DealFormValues = deal
-    ? dealToFormValues(deal)
+    ? { ...dealToFormValues(deal), stageId: deal.stageId ?? initialStage }
     : {
         ...emptyDealValues,
-        stageId: defaultStageId ?? openStages[0]?.id ?? options.stages[0]?.id ?? "",
+        stageId: defaultStageId ?? initialStage,
         ownerId: options.owners.some((o) => o.id === currentUserId)
           ? currentUserId
           : "",
@@ -385,6 +392,19 @@ export function DealFormDialog({
 
           <fieldset className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-3 text-sm font-semibold">Negociação</legend>
+            <Field label="Funil" htmlFor="df-pipeline">
+              {pipelines.length > 1 ? <select id="df-pipeline" value={pipelineId}
+                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                onChange={event => {
+                  const next = event.target.value;
+                  setPipelineId(next);
+                  form.setValue("stageId", availableStages.find(stage => stage.pipelineId === next && !stage.isFinal)?.id ?? "", {
+                    shouldValidate: true,
+                  });
+                }}>
+                {pipelines.map(pipeline => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}
+              </select> : <Input id="df-pipeline" value={options.pipeline.name} readOnly />}
+            </Field>
             <Field label="Etapa *" error={errors.stageId?.message}>
               <Controller
                 control={form.control}
@@ -397,13 +417,13 @@ export function DealFormDialog({
                     <SelectTrigger className="w-full" aria-label="Etapa">
                       <SelectValue>
                         {(value: string | null) =>
-                          options.stages.find((s) => s.id === value)?.name ??
+                          stages.find((s) => s.id === value)?.name ??
                           "Selecione"
                         }
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {options.stages.map((s) => (
+                      {stages.map((s) => (
                         <SelectItem key={s.id} value={s.id}>
                           {s.name}
                         </SelectItem>

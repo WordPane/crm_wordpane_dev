@@ -1,0 +1,34 @@
+.table {
+  table-layout: auto;
+}
+
+.table :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
+.table [data-row-menu] {
+  width: 3rem;
+  text-align: right;
+}
+
+.mobileDetails {
+  display: none;
+}
+
+@container crm-table (width >= 42rem) and (width < 56rem) {
+  .compact tbody > tr > td[data-secondary-field] {
+    flex-basis: min(100%, 10rem);
+  }
+}
+
+@container crm-table (width < 42rem) {
+  .compact tbody > tr > td[data-secondary-field] {
+    display: none;
+  }
+
+  .compact .mobileDetails {
+    display: block;
+    grid-column: 1 / -1;
+    flex: 1 1 100%;
+  }
+}

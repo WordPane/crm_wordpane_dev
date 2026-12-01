@@ -90,10 +90,12 @@ export function DealBoard({
   deals,
   options,
   currentUserId,
+  pipelineNav,
 }: {
   deals: DealListItem[];
   options: DealFormOptions;
   currentUserId: string;
+  pipelineNav: React.ReactNode;
 }) {
   const router = useRouter();
   const { stages } = options;
@@ -154,6 +156,7 @@ export function DealBoard({
   });
 
   const stageById = new Map(stages.map((s) => [s.id, s]));
+  const withoutActiveStage = visible.filter(deal => !deal.stageId || !stageById.has(deal.stageId));
   const peekDeal = peekId ? (optimisticDeals.find((d) => d.id === peekId) ?? null) : null;
   const columns = stages.map((stage) => {
     const items = visible
@@ -209,101 +212,114 @@ export function DealBoard({
 
   return (
     <div className="min-w-0 max-w-full space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar contato, empresa, título…"
-            className="pl-8"
-            aria-label="Buscar oportunidades"
-          />
-        </div>
+      <div className="z-20 space-y-2 rounded-lg bg-background py-2 lg:sticky lg:top-14">
+        {pipelineNav}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar contato, empresa, título…"
+              className="pl-8"
+              aria-label="Buscar oportunidades"
+            />
+          </div>
 
-        <Select
-          value={ownerFilter}
-          onValueChange={(v) => setOwnerFilter(v ?? ALL)}
-        >
-          <SelectTrigger className="w-44" aria-label="Filtrar por responsável">
-            <SelectValue>
-              {(value: string | null) => {
-                if (!value || value === ALL) return "Todos os responsáveis";
-                if (value === "minhas") return "Só as minhas";
-                return (
-                  options.owners.find((o) => o.id === value)?.name ?? "Responsável"
-                );
-              }}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Todos os responsáveis</SelectItem>
-            <SelectItem value="minhas">Só as minhas</SelectItem>
-            {options.owners.map((o) => (
-              <SelectItem key={o.id} value={o.id}>
-                {o.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={sourceFilter}
-          onValueChange={(v) => setSourceFilter(v ?? ALL)}
-        >
-          <SelectTrigger className="w-44" aria-label="Filtrar por origem">
-            <SelectValue>
-              {(value: string | null) =>
-                !value || value === ALL
-                  ? "Todas as origens"
-                  : dealSourceLabels[value as DealListItem["source"]]
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Todas as origens</SelectItem>
-            {dealSources.map((s) => (
-              <SelectItem key={s} value={s}>
-                {dealSourceLabels[s]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {options.tags.length > 0 && (
-          <Select value={tagFilter} onValueChange={(v) => setTagFilter(v ?? ALL)}>
-            <SelectTrigger className="w-40" aria-label="Filtrar por etiqueta">
+          <Select
+            value={ownerFilter}
+            onValueChange={(v) => setOwnerFilter(v ?? ALL)}
+          >
+            <SelectTrigger className="w-44 max-w-full" aria-label="Filtrar por responsável">
               <SelectValue>
-                {(value: string | null) =>
-                  !value || value === ALL
-                    ? "Todas as etiquetas"
-                    : (options.tags.find((t) => t.id === value)?.name ?? "Etiqueta")
-                }
+                {(value: string | null) => {
+                  if (!value || value === ALL) return "Todos os responsáveis";
+                  if (value === "minhas") return "Só as minhas";
+                  return (
+                    options.owners.find((o) => o.id === value)?.name ?? "Responsável"
+                  );
+                }}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Todas as etiquetas</SelectItem>
-              {options.tags.map((t) => (
-                <SelectItem key={t.id} value={t.id}>
-                  <span
-                    className="size-2 rounded-full"
-                    style={{ backgroundColor: t.color }}
-                  />
-                  {t.name}
+              <SelectItem value={ALL}>Todos os responsáveis</SelectItem>
+              <SelectItem value="minhas">Só as minhas</SelectItem>
+              {options.owners.map((o) => (
+                <SelectItem key={o.id} value={o.id}>
+                  {o.name}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-        )}
 
-        <ViewToggle value={view} onChange={setView} />
+          <Select
+            value={sourceFilter}
+            onValueChange={(v) => setSourceFilter(v ?? ALL)}
+          >
+            <SelectTrigger className="w-44 max-w-full" aria-label="Filtrar por origem">
+              <SelectValue>
+                {(value: string | null) =>
+                  !value || value === ALL
+                    ? "Todas as origens"
+                    : dealSourceLabels[value as DealListItem["source"]]
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Todas as origens</SelectItem>
+              {dealSources.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {dealSourceLabels[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
-        <Button className="sm:ml-auto" onClick={() => setDialogStage("")}>
-          <Plus />
-          Nova oportunidade
-        </Button>
+          {options.tags.length > 0 && (
+            <Select value={tagFilter} onValueChange={(v) => setTagFilter(v ?? ALL)}>
+              <SelectTrigger className="w-40" aria-label="Filtrar por etiqueta">
+                <SelectValue>
+                  {(value: string | null) =>
+                    !value || value === ALL
+                      ? "Todas as etiquetas"
+                      : (options.tags.find((t) => t.id === value)?.name ?? "Etiqueta")
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Todas as etiquetas</SelectItem>
+                {options.tags.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: t.color }}
+                    />
+                    {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          <ViewToggle value={view} onChange={setView} />
+
+          <Button className="sm:ml-auto" onClick={() => setDialogStage("")}>
+            <Plus />
+            Nova oportunidade
+          </Button>
+        </div>
       </div>
 
+      {view === "kanban" && withoutActiveStage.length > 0 && (
+        <details className="rounded-lg border bg-card p-3">
+          <summary className="cursor-pointer text-sm font-semibold">Oportunidades sem etapa ativa ({withoutActiveStage.length})</summary>
+          <ul className="mt-2 divide-y">
+            {withoutActiveStage.map(deal => <li key={deal.id} className="py-2">
+              <Link className="text-sm text-primary hover:underline" href={`/admin/vendas/${deal.id}`}>{deal.title}</Link>
+            </li>)}
+          </ul>
+        </details>
+      )}
       {stages.length === 0 ? (
         <EmptyState
           title="Nenhuma etapa configurada"
@@ -614,7 +630,7 @@ function DealCardBody({
             {formatDateTime(deal.nextContactAt)}
           </span>
         ) : (
-          <span>{dealSourceLabels[deal.source]}</span>
+          <span>{deal.closedAt ? "Encerrada" : "Sem retorno agendado"}</span>
         )}
         <span className="truncate">{deal.ownerName ?? "Sem responsável"}</span>
       </div>

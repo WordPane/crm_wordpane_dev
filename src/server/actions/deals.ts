@@ -65,12 +65,8 @@ function revalidateDeals(id?: string) {
   revalidatePath("/admin/agenda");
 }
 
-async function getStage(stageId: string) {
-  const [stage] = await db
-    .select()
-    .from(dealStages)
-    .where(eq(dealStages.id, stageId))
-    .limit(1);
+async function getStage(stageId: string, tx: DealTransaction) {
+  const [stage] = await tx.select().from(dealStages).where(eq(dealStages.id, stageId)).for("share");
   if (!stage) throw new ForbiddenError("Etapa do funil não encontrada.");
   return stage;
 }
@@ -157,19 +153,20 @@ export async function createDeal(input: unknown): Promise<ActionResult> {
     const user = await requireUser();
     requireTeamModule(user, "vendas");
     const data = dealFormSchema.parse(input);
-    const stage = await getStage(data.stageId);
     const values = toColumns(data);
-    const created = await db.transaction(async tx => {
+    const { created, stage } = await db.transaction(async tx => {
       const actor = await lockTeamPortfolio(tx, user, "vendas");
+      const stage = await getStage(data.stageId, tx);
+      if (!stage.active) throw new ForbiddenError("Selecione uma etapa ativa do funil.");
       if (data.companyId) assertPortfolioCompany(actor, data.companyId);
       const contactId = await resolveDealContact(tx, actor, data);
       const [min] = await tx.select({ value: sql<number>`coalesce(min(${deals.position}), 0)` })
         .from(deals).where(eq(deals.stageId, stage.id));
       const [created] = await tx.insert(deals).values({
-        ...values, contactId, ownerId: values.ownerId ?? actor.id,
+        ...values, pipelineId: stage.pipelineId, contactId, ownerId: values.ownerId ?? actor.id,
         position: min.value - 1, closedAt: stage.isFinal ? new Date() : null, createdBy: actor.id,
       }).returning({ id: deals.id });
-      return created;
+      return { created, stage };
     });
 
     await logActivity({
@@ -200,22 +197,23 @@ export async function updateDeal(
     const user = await requireUser();
     requireTeamModule(user, "vendas");
     const data = dealFormSchema.parse(input);
-    const stage = await getStage(data.stageId);
-    const stageChanged = await db.transaction(async tx => {
+    const { changed: stageChanged, stage } = await db.transaction(async tx => {
       const actor = await lockTeamPortfolio(tx, user, "vendas");
       if (data.companyId) assertPortfolioCompany(actor, data.companyId);
       const current = await lockedDeal(tx, actor, id);
+      const stage = await getStage(data.stageId, tx);
+      if (!stage.active && current.stageId !== stage.id) throw new ForbiddenError("Selecione uma etapa ativa do funil.");
       if (current.quoteId && current.companyId !== (data.companyId || null)) {
         throw new ForbiddenError("A oportunidade já possui um orçamento. Mantenha a empresa do orçamento.");
       }
       const changed = current.stageId !== stage.id;
       const contactId = await resolveDealContact(tx, actor, data, current);
       await tx.update(deals).set({
-        ...toColumns(data), contactId,
+        ...toColumns(data), pipelineId: stage.pipelineId, contactId,
         ...(changed ? { closedAt: stage.isFinal ? new Date() : null } : {}),
         updatedAt: new Date(),
       }).where(eq(deals.id, id));
-      return changed;
+      return { changed, stage };
     });
 
     await logActivity({
@@ -250,15 +248,14 @@ export async function moveDeal(
   try {
     const user = await requireUser();
     requireTeamModule(user, "vendas");
-    const stage = await getStage(stageId);
-    const isLost = stage.isFinal && !stage.isWon;
-    const reason = isLost
-      ? dealLostSchema.parse({ reason: lostReason ?? "" }).reason
-      : null;
-
     await db.transaction(async tx => {
       const actor = await lockTeamPortfolio(tx, user, "vendas");
       const current = await lockedDeal(tx, actor, id);
+      const stage = await getStage(stageId, tx);
+      if (!stage.active) throw new ForbiddenError("Selecione uma etapa ativa do funil.");
+      const isLost = stage.isFinal && !stage.isWon;
+      const reason = isLost ? dealLostSchema.parse({ reason: lostReason ?? "" }).reason : null;
+      if (current.pipelineId !== stage.pipelineId) throw new ForbiddenError("Edite a oportunidade para escolher outro funil.");
       const [oldStage] = current.stageId ? await tx.select({ name: dealStages.name }).from(dealStages)
         .where(eq(dealStages.id, current.stageId)) : [];
       const [min] = await tx

@@ -76,7 +76,7 @@ export async function listTaskStatusesWithUsage(
 /** Etapas do funil + nº de oportunidades em cada (somente super_admin). */
 export async function listDealStagesWithUsage(
   user: SessionUser,
-): Promise<StatusWithUsage[]> {
+): Promise<(StatusWithUsage & { pipelineId: string })[]> {
   requireSuperAdmin(user);
 
   const [rows, usage] = await Promise.all([

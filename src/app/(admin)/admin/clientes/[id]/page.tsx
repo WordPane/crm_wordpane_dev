@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 
 import { CompanyStatusChip, StatusColorChip } from "@/components/chips";
 import { CompanyForm } from "@/components/companies/company-form";
+import { getAutomationSettings } from "@/lib/automations/settings";
 import { CompanyPlanSection } from "@/components/companies/company-plan-section";
 import { CompanyUsersSection } from "@/components/companies/company-users-section";
 import { CompanyTagPicker } from "@/components/companies/company-tag-picker";
@@ -31,7 +32,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RecordSummary } from "@/components/records/record-summary";
+import { RecordTabs } from "@/components/records/record-tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import {
   ForbiddenError,
   requireUser,
@@ -51,7 +54,7 @@ import {
 } from "@/lib/queries/maintenance";
 import { listProjects } from "@/lib/queries/projects";
 import { listTags, tagsByCompany } from "@/lib/queries/tags";
-import { formatCurrency, formatDate } from "@/lib/utils/format";
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils/format";
 import { companyToFormValues } from "@/lib/validations/company";
 
 export const metadata: Metadata = { title: "Detalhes do cliente" };
@@ -120,7 +123,24 @@ export default async function CompanyDetailPage({
       listTags(),
       tagsByCompany([id]),
     ]);
+  const lowQuotaThreshold = allowedTabs.manutencao ? (await getAutomationSettings()).maintenanceThreshold : 0;
   const stageById = new Map(stages.map((s) => [s.id, s]));
+  const nextContact = companyDeals
+    .filter(deal => deal.nextContactAt && !stageById.get(deal.stageId ?? "")?.isFinal)
+    .sort((left, right) => left.nextContactAt!.getTime() - right.nextContactAt!.getTime())[0];
+  const nextProject = companyProjects
+    .filter(project => !project.status?.isFinal && !project.completedAt && project.dueDate)
+    .sort((left, right) => left.dueDate!.localeCompare(right.dueDate!))[0];
+  const contact = contacts.find(person => person.isPrimary) ?? companyUsers.find(person => person.isCompanyAdmin && person.status === "active");
+  const tabs = [
+    { id: "dados", label: "Dados" },
+    { id: "contatos", label: "Contatos", badge: contacts.length },
+    { id: "vendas", label: "Oportunidades", badge: companyDeals.length, secondary: true },
+    { id: "usuarios", label: "Usuários do portal", secondary: true },
+    { id: "projetos", label: "Projetos" },
+    { id: "demandas", label: "Demandas", secondary: true },
+    { id: "manutencao", label: "Manutenção", secondary: true },
+  ].filter(section => allowedTabs[section.id as TabValue]);
 
   return (
     <div className="min-w-0 space-y-6 wrap-anywhere">
@@ -160,24 +180,21 @@ export default async function CompanyDetailPage({
         </Button>
       </div>
 
-      {/* ─── Tabs ─── */}
-      <Tabs key={tabValue ?? ""} defaultValue={activeTab} className="min-w-0">
-        <TabsList layout="wrap" aria-label="Seções do cliente">
-          <TabsTrigger value="dados">Dados</TabsTrigger>
-          {allowedTabs.contatos && (<TabsTrigger value="contatos">
-            Contatos
-            <span className="text-xs text-muted-foreground tabular-nums">{contacts.length}</span>
-          </TabsTrigger>)}
-          {allowedTabs.vendas && (<TabsTrigger value="vendas">
-            Oportunidades
-            <span className="text-xs text-muted-foreground tabular-nums">{companyDeals.length}</span>
-          </TabsTrigger>)}
-          <TabsTrigger value="usuarios">Usuários do portal</TabsTrigger>
-          {allowedTabs.projetos && (<TabsTrigger value="projetos">Projetos</TabsTrigger>)}
-          {allowedTabs.demandas && (<TabsTrigger value="demandas">Demandas</TabsTrigger>)}
-          {allowedTabs.manutencao && (<TabsTrigger value="manutencao">Manutenção</TabsTrigger>)}
-        </TabsList>
-
+      <RecordSummary fields={[
+        { label: "Contato principal", value: contact?.name || company.email || company.whatsapp || "—" },
+        { label: "Local", value: [company.cidade, company.estado].filter(Boolean).join(" / ") || "—" },
+        ...(allowedTabs.projetos ? [{
+          label: "Próxima entrega", value: nextProject ? <Link className="hover:text-primary" href={`/admin/projetos/${nextProject.id}`}>
+            {formatDate(nextProject.dueDate)} · {nextProject.name}
+          </Link> : "—",
+        }] : []),
+        ...(allowedTabs.vendas ? [{
+          label: "Próximo retorno", value: nextContact ? <Link className="hover:text-primary" href={`/admin/vendas/${nextContact.id}`}>
+            {formatDateTime(nextContact.nextContactAt)} · {nextContact.title}
+          </Link> : "—",
+        }] : []),
+      ]} />
+      <RecordTabs key={tabValue ?? ""} initialTab={activeTab} tabs={tabs} label="Seções do cliente">
         <TabsContent value="dados" className="pt-4">
           <Card>
             <CardHeader>
@@ -413,6 +430,7 @@ export default async function CompanyDetailPage({
           <CompanyPlanSection
             companyId={company.id}
             instances={planInstances}
+            lowQuotaThreshold={lowQuotaThreshold}
             companyProjects={companyProjects.map((p) => ({
               id: p.id,
               name: p.name,
@@ -421,7 +439,7 @@ export default async function CompanyDetailPage({
             packages={maintenancePackages}
           />
         </TabsContent>)}
-      </Tabs>
+      </RecordTabs>
     </div>
   );
 }

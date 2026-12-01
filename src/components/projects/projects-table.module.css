@@ -7,9 +7,6 @@
     overflow-wrap: normal;
   }
 
-  .projectTable td[data-project-column="status"]:has(:global(.chip)) {
-    min-width: 10.75rem;
-  }
 }
 
 @container crm-table (width < 56rem) {

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { SQL_TODAY } from "@/lib/db/business-date";
 import { deals, dealStages, meetings } from "@/lib/db/schema";
 import { emailNotificationRecipients, queueNotifications, type NotificationInput } from "@/lib/notifications";
+import { auditDueQuoteFollowups } from "@/lib/queries/quote-followups";
 import { formatDateTime } from "@/lib/utils/format";
 
 const TZ = "America/Sao_Paulo";
@@ -153,5 +154,6 @@ export async function GET(request: Request) {
     sent,
     followUps: followUps.length,
     meetings: todayMeetings.length,
+    quoteFollowupsDue: await auditDueQuoteFollowups(),
   });
 }

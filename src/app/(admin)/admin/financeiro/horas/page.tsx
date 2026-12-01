@@ -30,7 +30,10 @@ export default async function BillableHoursPage({ searchParams }: { searchParams
   }
   return <div className="space-y-6">
     <PageHeader title="Horas a faturar" description="Lançamentos faturáveis já finalizados que aguardam cobrança."
-      actions={<Button variant="outline" render={<Link href="/admin/financeiro" />}><ArrowLeft />Financeiro</Button>} />
+      actions={<>
+        <Button variant="outline" render={<Link href="/admin/financeiro" />}><ArrowLeft />Financeiro</Button>
+        <Button variant="outline" render={<Link href="/admin/financeiro/relatorios/horas" />}>Relatório de horas</Button>
+      </>} />
     {rows.length === 0 && <Card><EmptyState icon={Clock}><p>Nenhuma hora pendente de faturamento na sua carteira.</p></EmptyState></Card>}
     {[...groups.entries()].map(([companyId, group]) => <Card key={companyId}>
       <CardHeader><CardTitle>{group[0].companyName}</CardTitle></CardHeader>

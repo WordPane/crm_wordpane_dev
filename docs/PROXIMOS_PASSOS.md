@@ -61,6 +61,13 @@ O SLA usa horas corridas. Os pares de prazos para primeira resposta e solução 
 - Em **Financeiro → Horas a faturar**, revise as horas finalizadas e faturáveis de cada projeto, a tarifa e o valor estimado. Selecione os lançamentos desejados e confirme a emissão pelo Asaas. Às sextas-feiras, as pessoas do financeiro com pendências na carteira recebem um aviso conforme suas preferências de notificação.
 - Em **Clientes → Manutenção**, confira o saldo de cada plano. Quando sobra um crédito ou o saldo se esgota em uma categoria coberta, a pendência aparece no painel do responsável. O aviso interno é registrado uma vez por plano, categoria e ciclo. Quando o saldo é recomposto, a pendência sai do painel.
 
+### Clientes, Projetos, Vendas e relatórios
+
+- Use o seletor de colunas em **Clientes** e **Projetos** para ajustar a lista. As fichas mostram um resumo e mantêm os dados operacionais nas abas correspondentes.
+- Em **Vendas**, alterne entre **Projetos sob medida** e **Manutenção**. As oportunidades e etapas existentes seguem no funil padrão. Um superadministrador pode criar funis e personalizar as etapas em **Configurações → Vendas**.
+- Em **Financeiro → Relatório de horas**, filtre por período e cliente. O relatório usa a data de início dos lançamentos finalizados e separa horas trabalhadas, faturáveis, a faturar, faturadas e de cortesia. O módulo Financeiro e a carteira do usuário determinam os resultados.
+- Em **Configurações → Automações**, um superadministrador pode alterar o prazo inicial de retorno, o dia do aviso de horas e o saldo que dispara avisos de manutenção. Consulte o histórico das rotinas para ver volumes processados, destinatários e falhas.
+
 ### Painéis da equipe e do cliente
 
 A **Visão geral** da equipe reúne negociações abertas, demandas, tarefas vencidas e contas a receber. A fila de atendimento prioriza o prazo de primeira resposta. A fila de entregas começa pelas tarefas de prazo mais antigo. A agenda mostra as reuniões e os retornos do responsável. O histórico financeiro cobre os últimos seis meses. Comentários, anexos e registros de atividade são consultados no módulo correspondente.
@@ -126,9 +133,7 @@ A ordem sugerida vai do maior impacto para o menor.
   data no portal).
 - [ ] **Metas de vendas** por usuário/mês, com progresso no dashboard.
 
-**Proposta para múltiplos funis.** Hoje o CRM tem um conjunto de etapas compartilhado. Quando duas frentes usam as mesmas etapas, etiquetas e o filtro do quadro permitem acompanhá-las separadamente. Para processos com etapas próprias, como venda de projetos sob medida e contratação de manutenção, faz sentido ter um seletor de funil.
-
-A implantação proposta começa com um funil padrão que receba as etapas e oportunidades atuais, preservando seus identificadores, histórico e vínculos com orçamentos. Cada novo funil teria suas etapas, probabilidades e destinos de ganho e perda. A captação de leads precisaria de um funil de destino e de uma regra de duplicidade por funil. O quadro, a previsão, os indicadores e os lembretes manteriam o escopo de acesso do usuário. A próxima decisão é quais processos comerciais realmente precisam de etapas diferentes.
+- [x] **Múltiplos funis:** o quadro, os indicadores e a previsão acompanham o funil selecionado. A captação direciona o lead para a etapa configurada e verifica duplicidade dentro do funil de destino.
 
 ### 4.4 Financeiro
 - [x] **Cobrança recorrente** para planos de manutenção, integrada ao Asaas
@@ -138,8 +143,7 @@ A implantação proposta começa com um funil padrão que receba as etapas e opo
 - [ ] **DRE simplificada** (receitas por categoria menos despesas por categoria).
 
 ### 4.5 Extras e qualidade de vida
-- [ ] **Relatórios de horas** por pessoa, projeto e cliente (os dados já estão
-  em `time_entries`).
+- [x] **Relatório de horas** por projeto e cliente, com filtros de período.
 - [x] **Calendário unificado** (tarefas, reuniões, vencimentos de cobrança) na
   Agenda.
 - [x] **Permissões da equipe** por membro, com seleção de módulos e carteira de clientes com exceções.

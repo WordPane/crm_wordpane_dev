@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { Building2, FolderKanban, LifeBuoy, Plug, Target, Wallet } from "lucide-react";
+import { Building2, FolderKanban, LifeBuoy, Plug, Target, Wallet, Workflow } from "lucide-react";
 
+import { AutomationSettingsCard } from "@/components/settings/automation-settings-card";
+import { AutomationHistory } from "@/components/settings/automation-history";
+import { getAutomationSettings } from "@/lib/automations/settings";
+import { listAutomationRuns } from "@/lib/automations/history";
 import { PageHeader } from "@/components/page-header";
 import { AsaasSettingsForm } from "@/components/settings/asaas-settings-form";
 import { BrandSettingsForm } from "@/components/settings/brand-settings-form";
@@ -11,11 +15,9 @@ import { EmailSettingsForm } from "@/components/settings/email-settings-form";
 import { ExpenseCategoryManager } from "@/components/settings/expense-category-manager";
 import { IssuerSettingsForm } from "@/components/settings/issuer-settings-form";
 import { LeadCaptureSettingsCard } from "@/components/settings/lead-capture-settings";
-import {
-  DEAL_STAGE_LIST,
-  StatusList,
-  StatusManager,
-} from "@/components/settings/status-manager";
+import { StatusManager } from "@/components/settings/status-manager";
+import { DealPipelineManager } from "@/components/settings/deal-pipeline-manager";
+import { listDealPipelines } from "@/lib/queries/deals";
 import { DemandCloseSettings } from "@/components/support/demand-close-settings";
 import { getAutoCloseDays } from "@/lib/queries/demand-automation";
 import { ReplyTemplateManager } from "@/components/settings/reply-template-manager";
@@ -51,7 +53,7 @@ export default async function SettingsPage({
   const user = await requireUser();
   if (user.role !== "super_admin") redirect("/admin/dashboard");
 
-  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, leadCapture, owners, tags, reminderSettings, expenseCategories, replyTemplates, closeDays] =
+  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, dealPipelines, leadCapture, owners, tags, reminderSettings, expenseCategories, replyTemplates, closeDays] =
     await Promise.all([
       listProjectStatusesWithUsage(user),
       listTaskStatusesWithUsage(user),
@@ -61,6 +63,7 @@ export default async function SettingsPage({
       getBranding(),
       listProjectTemplates(user),
       listDealStagesWithUsage(user),
+      listDealPipelines(),
       getLeadCaptureSettings(),
       listTeamSelectOptions(user),
       listTagsWithUsage(),
@@ -70,6 +73,8 @@ export default async function SettingsPage({
       getAutoCloseDays(),
     ]);
 
+  const [automations, runs] = await Promise.all([getAutomationSettings(), listAutomationRuns(user)]);
+
   // URL pública usada nos códigos de integração do site
   const h = await headers();
   const appUrl =
@@ -78,7 +83,7 @@ export default async function SettingsPage({
 
   const stageOptions = dealStages
     .filter((s) => s.active && !s.isFinal)
-    .map((s) => ({ id: s.id, name: s.name }));
+    .map((stage) => ({ id: stage.id, name: `${dealPipelines.find(pipeline => pipeline.id === stage.pipelineId)?.name ?? "Funil"} · ${stage.name}` }));
 
   const tabs: SettingsTab[] = [
     {
@@ -102,7 +107,7 @@ export default async function SettingsPage({
         "Etapas do funil com a chance de fechar em cada uma, etiquetas e a entrada automática de leads pelo formulário do seu site.",
       content: (
         <>
-          <StatusList config={DEAL_STAGE_LIST} statuses={dealStages} />
+          <DealPipelineManager pipelines={dealPipelines} stages={dealStages} />
           <TagManager tags={tags} />
           <LeadCaptureSettingsCard
             settings={leadCapture}
@@ -146,6 +151,13 @@ export default async function SettingsPage({
       description:
         "Respostas prontas para a conversa das demandas. Os artigos de ajuda ficam em Base de conhecimento.",
       content: <><DemandCloseSettings days={closeDays} /><ReplyTemplateManager templates={replyTemplates} /></>,
+    },
+    {
+      value: "automacoes",
+      label: "Automações",
+      icon: <Workflow />,
+      description: "Ajuste os prazos e consulte as últimas execuções das rotinas.",
+      content: <><AutomationSettingsCard settings={automations} /><AutomationHistory runs={runs} /></>,
     },
     {
       value: "integracoes",

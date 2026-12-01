@@ -102,6 +102,7 @@ export async function queueNotifications(
   connection: Pick<DB, "select" | "insert">,
   userIds: string[],
   n: NotificationInput,
+  trackInApp?: (ids: string[]) => void,
 ): Promise<string[]> {
   const ids = [...new Set(userIds)].filter(Boolean);
   if (ids.length === 0) return [];
@@ -135,6 +136,7 @@ export async function queueNotifications(
     );
   }
 
+  trackInApp?.(inAppIds);
   return emailIds;
 }
 
@@ -159,20 +161,20 @@ export async function notifyUsersSafe(
 export async function emailNotificationRecipients(
   ids: string[],
   n: NotificationInput,
-): Promise<void> {
-  if (ids.length === 0) return;
+): Promise<{ userId: string; status: "sent" | "failed" }[]> {
+  if (ids.length === 0) return [];
   try {
     const settings = await getEmailSettings();
     if (!settings) {
       console.warn("Notificações por e-mail ignoradas: SMTP não configurado.");
-      return;
+      return ids.map(userId => ({ userId, status: "failed" }));
     }
 
     const recipients = await db
-      .select({ email: users.email, name: users.name })
+      .select({ id: users.id, email: users.email })
       .from(users)
       .where(and(inArray(users.id, ids), eq(users.status, "active"), eligibleRecipient(n.href, n.type, n.companyId), taskRecipientScope(n)));
-    if (recipients.length === 0) return;
+    if (recipients.length === 0) return [];
 
     // URLs relativas ("/portal/...") viram absolutas com a appUrl configurada
     const resolveUrl = (url: string) =>
@@ -215,8 +217,13 @@ export async function emailNotificationRecipients(
         );
       }
     });
+    return results.map((result, index) => ({
+      userId: recipients[index].id,
+      status: result.status === "fulfilled" && result.value.ok ? "sent" : "failed",
+    }));
   } catch (error) {
     console.error("Falha ao enviar notificações por e-mail:", error);
+    return ids.map(userId => ({ userId, status: "failed" }));
   }
 }
 

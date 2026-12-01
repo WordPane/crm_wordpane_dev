@@ -27,6 +27,7 @@ import {
   listDealCompanyOptions,
   listDealServiceOptions,
   listDealStages,
+  listDealPipelines,
 } from "@/lib/queries/deals";
 import { listDealMeetings } from "@/lib/queries/meetings";
 import { listTags } from "@/lib/queries/tags";
@@ -68,9 +69,10 @@ export default async function DealDetailPage({
   const canClients = hasTeamModule(user, "clientes");
   const canContacts = hasTeamModule(user, "contatos");
   const canAgenda = hasTeamModule(user, "agenda");
-  const [activities, stages, owners, companies, services, meetings, contacts, tags] = await Promise.all([
+  const [activities, allStages, pipelines, owners, companies, services, meetings, contacts, tags] = await Promise.all([
     listDealActivities(user, id),
     listDealStages(),
+    listDealPipelines(),
     listTeamSelectOptions(user),
     listDealCompanyOptions(user),
     listDealServiceOptions(),
@@ -90,11 +92,16 @@ export default async function DealDetailPage({
     !deal.stage?.isFinal &&
     new Date(deal.nextContactAt) < new Date();
 
+  const pipeline = pipelines.find(item => item.id === deal.pipelineId)!;
+  const stages = allStages.filter(stage => stage.pipelineId === deal.pipelineId);
+  const editingStages = deal.stage && !allStages.some(stage => stage.id === deal.stage?.id)
+    ? [...allStages, deal.stage] : allStages;
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="space-y-3">
         <Link
-          href="/admin/vendas"
+          href={`/admin/vendas?funil=${deal.pipelineId}`}
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
@@ -120,7 +127,7 @@ export default async function DealDetailPage({
           </div>
           <DealHeaderActions
             deal={deal}
-            options={{ stages, owners, companies, services, contacts, tags }}
+            options={{ pipeline, pipelines, editingStages, stages, owners, companies, services, contacts, tags }}
             currentUserId={user.id}
             canOpenCompany={canOpenCompany}
             canConvert={canClients && canContacts}

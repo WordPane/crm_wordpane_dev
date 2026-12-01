@@ -112,12 +112,14 @@ export function CompanyPlanSection({
   companyProjects,
   plans,
   packages,
+  lowQuotaThreshold,
 }: {
   companyId: string;
   instances: ProjectPlanBalance[];
   companyProjects: { id: string; name: string }[];
   plans: CatalogPlan[];
   packages: CatalogPackage[];
+  lowQuotaThreshold: number;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -194,7 +196,7 @@ export function CompanyPlanSection({
                   Aguardando pagamento
                 </span>
               )}
-              {lowQuotaKinds(instance).map(kind => (
+              {lowQuotaKinds(instance, lowQuotaThreshold).map(kind => (
                 <span key={kind} className="chip border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300">
                   {lowQuotaLabel(kind, instance.available[kind])}
                 </span>

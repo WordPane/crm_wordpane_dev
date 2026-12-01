@@ -26,9 +26,10 @@ export function CompanySearch({
     if (next === current) return;
 
     const timeout = setTimeout(() => {
-      router.replace(next ? `${pathname}?q=${encodeURIComponent(next)}` : pathname, {
-        scroll: false,
-      });
+      const params = new URLSearchParams(window.location.search);
+      if (next) params.set("q", next);
+      else params.delete("q");
+      router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false });
     }, 350);
     return () => clearTimeout(timeout);
   }, [value, pathname, router]);

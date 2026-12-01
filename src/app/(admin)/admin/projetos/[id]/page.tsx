@@ -4,7 +4,7 @@ import { companyPageScope } from "@/lib/access/permissions";
 import { hasTeamModule } from "@/lib/access/team-modules";
 import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
-import { ArrowLeft, Building2, Calendar } from "lucide-react";
+import { ArrowLeft, Building2 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -29,8 +29,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ProjectTabsPersist } from "@/components/projects/project-tabs-persist";
+import { RecordSummary } from "@/components/records/record-summary";
+import { RecordTabs } from "@/components/records/record-tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import {
   ForbiddenError,
   requireUser,
@@ -155,8 +156,24 @@ export default async function ProjectDetailPage({
   const percent =
     totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
+  const pendingRequest = projectRequests.history.find(request => !request.closedAt && request.response);
+  const awaitingClient = projectRequests.history.find(request => !request.closedAt && !request.response);
+  const upcomingMilestone = milestones.filter(m => m.status !== "concluida" && m.dueDate)
+    .sort((left, right) => left.dueDate!.localeCompare(right.dueDate!))[0];
+  const tabs = [
+    { id: "visao", label: "Visão geral" },
+    { id: "etapas", label: "Etapas" },
+    { id: "tarefas", label: "Tarefas" },
+    { id: "horas", label: "Horas", badge: projectTime?.summary.unbilledMinutes ? formatMinutes(projectTime.summary.unbilledMinutes) : undefined, secondary: true },
+    { id: "timeline", label: "Timeline", secondary: true },
+    { id: "arquivos", label: "Arquivos", secondary: true },
+    { id: "links", label: "Links", secondary: true },
+    { id: "conversa", label: "Conversa" },
+  ].filter(section => allowedTabs.includes(section.id as TabValue));
+  const action = pendingRequest ?? awaitingClient;
+
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* ─── Header ─── */}
       <div className="space-y-3">
         <Link
@@ -184,34 +201,20 @@ export default async function ProjectDetailPage({
             {company.name}
           </RelatedRecordLink>
           <span>{projectTypeLabels[project.type]}</span>
-          <span>Responsável: {owner?.name ?? "—"}</span>
-          <span className="inline-flex items-center gap-1.5">
-            <Calendar className="size-4" />
-            {formatDate(project.startDate)} → {formatDate(project.dueDate)}
-          </span>
         </div>
       </div>
-
-      {/* ─── Tabs ─── */}
-      <ProjectTabsPersist allowedTabs={allowedTabs} initialTab={activeTab} hasExplicitTab={hasExplicitTab}>
-        <TabsList layout="wrap" aria-label="Seções do projeto">
-          <TabsTrigger value="visao">Visão geral</TabsTrigger>
-          <TabsTrigger value="etapas">Etapas</TabsTrigger>
-          {canTasks && (<TabsTrigger value="tarefas">Tarefas</TabsTrigger>)}
-          {projectTime && (<TabsTrigger value="horas">
-            Horas
-            {projectTime.summary.unbilledMinutes > 0 && (
-              <span className="ml-1 rounded-full bg-primary/15 px-1.5 text-[0.65rem] font-semibold text-primary tabular-nums">
-                {formatMinutes(projectTime.summary.unbilledMinutes)}
-              </span>
-            )}
-          </TabsTrigger>)}
-          <TabsTrigger value="timeline">Timeline</TabsTrigger>
-          <TabsTrigger value="arquivos">Arquivos</TabsTrigger>
-          <TabsTrigger value="links">Links</TabsTrigger>
-          <TabsTrigger value="conversa">Conversa</TabsTrigger>
-        </TabsList>
-
+      <RecordSummary fields={[
+        { label: "Responsável", value: owner?.name ?? "—" },
+        { label: "Prazo do projeto", value: formatDate(project.dueDate) },
+        ...(canTasks ? [{ label: "Progresso", value: `${percent}% · ${doneTasks}/${totalTasks} tarefas` }] : []),
+        { label: "Próxima ação", value: action ? <Link className="hover:text-primary" href={`?tab=etapas#pedido-${action.id}`}>
+          {action.response ? "Revisar resposta do cliente" : `Aguardando cliente até ${formatDate(action.dueDate)}`}
+        </Link> : upcomingMilestone ? <Link className="hover:text-primary" href="?tab=etapas">
+          {upcomingMilestone.name} · {formatDate(upcomingMilestone.dueDate)}
+        </Link> : "—" },
+      ]} />
+      <RecordTabs key={tabValue ?? ""} tabs={tabs} initialTab={activeTab} hasExplicitTab={hasExplicitTab}
+        preferenceKey="view:project-tab" label="Seções do projeto">
         <TabsContent value="visao" className="space-y-6 pt-4">
           <div className="grid gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
@@ -430,7 +433,7 @@ export default async function ProjectDetailPage({
             </CardContent>
           </Card>
         </TabsContent>
-      </ProjectTabsPersist>
+      </RecordTabs>
     </div>
   );
 }

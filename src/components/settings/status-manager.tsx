@@ -104,9 +104,11 @@ export function StatusManager({
 export function StatusList({
   config,
   statuses,
+  pipelineId,
 }: {
   config: ListConfig;
   statuses: StatusWithUsage[];
+  pipelineId?: string;
 }) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -280,6 +282,7 @@ export function StatusList({
       {dialogOpen && (
         <StatusDialog
           key={editing?.id ?? "new"}
+          pipelineId={pipelineId}
           kind={config.kind}
           status={editing}
           open={dialogOpen}
@@ -310,11 +313,13 @@ export function StatusList({
 function StatusDialog({
   kind,
   status,
+  pipelineId,
   open,
   onOpenChange,
 }: {
   kind: StatusKind;
   status: StatusWithUsage | null;
+  pipelineId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -341,7 +346,7 @@ function StatusDialog({
     startTransition(async () => {
       const result = isEdit
         ? await updateStatus(kind, status.id, values)
-        : await createStatus(kind, values);
+        : await createStatus(kind, values, pipelineId);
 
       if ("error" in result) {
         setError(result.error);

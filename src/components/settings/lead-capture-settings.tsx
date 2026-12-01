@@ -188,7 +188,7 @@ export function LeadCaptureSettingsCard({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Etapa de entrada</Label>
+              <Label>Funil e etapa de entrada</Label>
               <Controller
                 control={form.control}
                 name="stageId"
@@ -201,12 +201,12 @@ export function LeadCaptureSettingsCard({
                       <SelectValue>
                         {(value: string | null) =>
                           stages.find((s) => s.id === value)?.name ??
-                          "Primeira etapa do funil"
+                          "Primeira etapa do funil padrão"
                         }
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={NONE}>Primeira etapa do funil</SelectItem>
+                      <SelectItem value={NONE}>Primeira etapa do funil padrão</SelectItem>
                       {stages.map((s) => (
                         <SelectItem key={s.id} value={s.id}>
                           {s.name}

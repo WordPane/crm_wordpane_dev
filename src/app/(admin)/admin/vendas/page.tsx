@@ -1,6 +1,8 @@
 import { hasTeamModule } from "@/lib/access/team-modules";
 import { assertModulePage } from "@/lib/access/module-guard";
 import { CalendarClock, Percent, Trophy, Wallet } from "lucide-react";
+import Link from "next/link";
+import { DEFAULT_PIPELINE_ID } from "@/lib/deals/pipelines";
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
@@ -16,6 +18,7 @@ import {
   listDeals,
   listDealServiceOptions,
   listDealStages,
+  listDealPipelines,
 } from "@/lib/queries/deals";
 import { listTags } from "@/lib/queries/tags";
 import { listTeamSelectOptions } from "@/lib/queries/team";
@@ -23,21 +26,25 @@ import { formatCurrency } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Vendas" };
 
-export default async function SalesPage() {
+export default async function SalesPage({ searchParams }: { searchParams: Promise<{ funil?: string }> }) {
   const user = await requireUser();
   assertModulePage(user, "vendas");
 
+  const [pipelines, params] = await Promise.all([listDealPipelines(), searchParams]);
+  const pipeline = pipelines.find(item => item.id === params.funil)
+    ?? pipelines.find(item => item.id === DEFAULT_PIPELINE_ID);
+  if (!pipeline) throw new Error("Funil padrão não encontrado.");
   const [deals, stages, summary, owners, companies, services, contacts, tags, forecast] =
     await Promise.all([
-      listDeals(user),
-      listDealStages(),
-      getDealSummary(user),
+      listDeals(user, { pipelineId: pipeline.id }),
+      listDealStages(pipeline.id),
+      getDealSummary(user, pipeline.id),
       listTeamSelectOptions(user),
       listDealCompanyOptions(user),
       listDealServiceOptions(),
       hasTeamModule(user, "contatos") ? listContactOptions(user) : [],
       listTags(),
-      getDealForecast(user),
+      getDealForecast(user, pipeline.id),
     ]);
 
   const cards: StatCardProps[] = [
@@ -79,7 +86,7 @@ export default async function SalesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Vendas"
-        description="Arraste as oportunidades entre as etapas do funil."
+        description={`Funil ${pipeline.name} · Arraste as oportunidades entre as etapas.`}
       />
 
       <StatGrid>
@@ -92,8 +99,19 @@ export default async function SalesPage() {
 
       <DealBoard
         deals={deals}
-        options={{ stages, owners, companies, services, contacts, tags }}
+        options={{ pipeline, stages, owners, companies, services, contacts, tags }}
         currentUserId={user.id}
+        pipelineNav={(
+          <nav aria-label="Funis de vendas" className="flex flex-wrap gap-2">
+            {pipelines.map(item => <Link key={item.id} href={`/admin/vendas?funil=${item.id}`}
+              aria-current={item.id === pipeline.id ? "page" : undefined}
+              className={item.id === pipeline.id
+                ? "rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground"
+                : "rounded-lg border bg-card px-3 py-2 text-sm font-medium hover:bg-muted"}>
+              {item.name}
+            </Link>)}
+          </nav>
+        )}
       />
     </div>
   );

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requireSuperAdmin, requireUser } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
 import {
+  dealPipelines,
   dealStages,
   deals,
   projects,
@@ -13,6 +14,8 @@ import {
   tasks,
   taskStatuses,
 } from "@/lib/db/schema";
+import { DEFAULT_PIPELINE_ID } from "@/lib/deals/pipelines";
+import { z } from "zod";
 import { statusFormSchema } from "@/lib/validations/settings";
 import { actionError, type ActionResult } from "@/server/actions/utils";
 
@@ -62,6 +65,7 @@ function revalidateSettings() {
 export async function createStatus(
   kind: StatusKind,
   input: unknown,
+  pipelineId = DEFAULT_PIPELINE_ID,
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
@@ -71,7 +75,8 @@ export async function createStatus(
 
     const [max] = await db
       .select({ value: sql<number>`coalesce(max(${t.statuses.position}), -1)` })
-      .from(t.statuses);
+      .from(t.statuses)
+      .where(kind === "deal" ? eq(dealStages.pipelineId, z.uuid().parse(pipelineId)) : undefined);
 
     await db.insert(t.statuses).values({
       name: data.name,
@@ -79,6 +84,7 @@ export async function createStatus(
       isFinal: data.isFinal,
       active: data.active,
       position: max.value + 1,
+      ...(kind === "deal" ? { pipelineId } : {}),
       ...wonField(
         kind,
         data.isWon,
@@ -171,9 +177,12 @@ export async function moveStatus(
     requireSuperAdmin(user);
     const t = tables[kind];
 
+    const [stage] = kind === "deal" ? await db.select({ pipelineId: dealStages.pipelineId }).from(dealStages).where(eq(dealStages.id, id)) : [];
+    if (kind === "deal" && !stage) return { error: "Etapa do funil não encontrada." };
     const all = await db
       .select({ id: t.statuses.id, position: t.statuses.position })
       .from(t.statuses)
+      .where(stage ? eq(dealStages.pipelineId, stage.pipelineId) : undefined)
       .orderBy(asc(t.statuses.position), asc(t.statuses.name));
 
     const index = all.findIndex((s) => s.id === id);
@@ -199,5 +208,27 @@ export async function moveStatus(
     return { success: true };
   } catch (error) {
     return actionError(error);
+  }
+}
+
+
+export async function createDealPipeline(input: unknown): Promise<ActionResult> {
+  try {
+    requireSuperAdmin(await requireUser());
+    const name = z.string().trim().min(1, "Informe o nome do funil.").max(80).parse(input);
+    const id = await db.transaction(async tx => {
+      const [pipeline] = await tx.insert(dealPipelines).values({ name }).returning({ id: dealPipelines.id });
+      await tx.insert(dealStages).values([
+        { pipelineId: pipeline.id, name: "Novo", color: "#3b82f6", position: 0, probability: 10 },
+        { pipelineId: pipeline.id, name: "Negociação", color: "#f59e0b", position: 1, probability: 50 },
+        { pipelineId: pipeline.id, name: "Ganho", color: "#22c55e", position: 2, probability: 100, isFinal: true, isWon: true },
+        { pipelineId: pipeline.id, name: "Perdido", color: "#ef4444", position: 3, isFinal: true },
+      ]);
+      return pipeline.id;
+    });
+    revalidateSettings();
+    return { success: true, id };
+  } catch (error) {
+    return actionError(error, { uniqueMessage: "Já existe um funil com este nome." });
   }
 }

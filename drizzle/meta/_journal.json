@@ -400,6 +400,20 @@
       "when": 1796128663331,
       "tag": "0056_maintenance_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796128663332,
+      "tag": "0057_deal_pipelines",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796128663333,
+      "tag": "0058_automation_center",
+      "breakpoints": true
     }
   ]
 }

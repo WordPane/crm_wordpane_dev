@@ -1,5 +1,8 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { dealStages } from "@/lib/db/schema";
 import { revalidatePath } from "next/cache";
 
 import { requireSuperAdmin, requireUser } from "@/lib/access/permissions";
@@ -21,6 +24,11 @@ export async function updateLeadCaptureSettings(
     const user = await requireUser();
     requireSuperAdmin(user);
     const data = leadCaptureSettingsSchema.parse(input);
+    if (data.stageId) {
+      const [stage] = await db.select({ id: dealStages.id }).from(dealStages)
+        .where(and(eq(dealStages.id, data.stageId), eq(dealStages.active, true), eq(dealStages.isFinal, false)));
+      if (!stage) return { error: "Selecione uma etapa ativa e aberta para receber leads." };
+    }
     const current = await getLeadCaptureSettings();
     await saveLeadCaptureSettings({
       ...current,

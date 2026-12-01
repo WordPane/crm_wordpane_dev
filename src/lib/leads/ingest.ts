@@ -1,5 +1,6 @@
 import "server-only";
 
+import { DEFAULT_PIPELINE_ID } from "@/lib/deals/pipelines";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 
 import { logActivity } from "@/lib/activities";
@@ -72,6 +73,17 @@ export async function ingestLead(
     channel,
   };
 
+  const [configuredStage] = settings.stageId ? await db
+    .select({ id: dealStages.id, name: dealStages.name, pipelineId: dealStages.pipelineId })
+    .from(dealStages).where(and(eq(dealStages.id, settings.stageId), eq(dealStages.active, true), eq(dealStages.isFinal, false)))
+    .limit(1) : [];
+  const [initialStage] = configuredStage ? [] : await db
+    .select({ id: dealStages.id, name: dealStages.name, pipelineId: dealStages.pipelineId })
+    .from(dealStages).where(and(eq(dealStages.pipelineId, DEFAULT_PIPELINE_ID), eq(dealStages.active, true), eq(dealStages.isFinal, false)))
+    .orderBy(asc(dealStages.position), asc(dealStages.id)).limit(1);
+  const stage = configuredStage ?? initialStage;
+  const pipelineId = stage?.pipelineId ?? DEFAULT_PIPELINE_ID;
+
   // ─── Já existe oportunidade aberta deste contato? ───
   const matchConditions = [
     ...(email ? [eq(deals.contactEmail, email)] : []),
@@ -91,6 +103,7 @@ export async function ingestLead(
         .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
         .where(
           and(
+            eq(deals.pipelineId, pipelineId),
             or(...matchConditions),
             or(isNull(deals.stageId), eq(dealStages.isFinal, false)),
           ),
@@ -139,19 +152,6 @@ export async function ingestLead(
   }
 
   // ─── Nova oportunidade ───
-  const [stage] = settings.stageId
-    ? await db
-        .select({ id: dealStages.id, name: dealStages.name })
-        .from(dealStages)
-        .where(and(eq(dealStages.id, settings.stageId), eq(dealStages.active, true)))
-        .limit(1)
-    : await db
-        .select({ id: dealStages.id, name: dealStages.name })
-        .from(dealStages)
-        .where(and(eq(dealStages.isFinal, false), eq(dealStages.active, true)))
-        .orderBy(asc(dealStages.position))
-        .limit(1);
-
   // Serviço citado no formulário → vínculo com o catálogo (nome exato)
   const serviceName = clean(input.service);
   const [service] = serviceName
@@ -185,6 +185,7 @@ export async function ingestLead(
       contactEmail: email,
       contactPhone: phone,
       contactCompany: company ?? null,
+      pipelineId,
       stageId: stage?.id ?? null,
       source: "site",
       serviceId: service?.id ?? null,

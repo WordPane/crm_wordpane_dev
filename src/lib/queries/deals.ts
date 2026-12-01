@@ -27,6 +27,7 @@ import { db } from "@/lib/db";
 import {
   activities,
   companies,
+  dealPipelines,
   dealStages,
   deals,
   meetings,
@@ -70,14 +71,20 @@ export async function assertDealAccess(
 
 export type DealStageOption = Pick<
   DealStage,
-  "id" | "name" | "color" | "position" | "isFinal" | "isWon" | "probability"
+  "id" | "pipelineId" | "name" | "color" | "position" | "isFinal" | "isWon" | "probability"
 >;
 
+export async function listDealPipelines() {
+  return db.select({ id: dealPipelines.id, name: dealPipelines.name }).from(dealPipelines)
+    .orderBy(asc(dealPipelines.createdAt), asc(dealPipelines.id));
+}
+
 /** Etapas ativas do funil, na ordem configurada. */
-export async function listDealStages(): Promise<DealStageOption[]> {
+export async function listDealStages(pipelineId?: string): Promise<DealStageOption[]> {
   return db
     .select({
       id: dealStages.id,
+      pipelineId: dealStages.pipelineId,
       name: dealStages.name,
       color: dealStages.color,
       position: dealStages.position,
@@ -86,7 +93,7 @@ export async function listDealStages(): Promise<DealStageOption[]> {
       probability: dealStages.probability,
     })
     .from(dealStages)
-    .where(eq(dealStages.active, true))
+    .where(and(eq(dealStages.active, true), pipelineId ? eq(dealStages.pipelineId, pipelineId) : undefined))
     .orderBy(asc(dealStages.position), asc(dealStages.name));
 }
 
@@ -102,6 +109,7 @@ export type DealListItem = {
   companyName: string | null;
   contactId: string | null;
   stageId: string | null;
+  pipelineId: string;
   source: Deal["source"];
   valueCents: number;
   recurring: boolean;
@@ -120,6 +128,7 @@ export type DealListItem = {
 };
 
 export type DealFilters = {
+  pipelineId?: string;
   q?: string;
   ownerId?: string;
   source?: Deal["source"];
@@ -173,6 +182,7 @@ export async function listDeals(
   const scope = await dealScope(user);
   const conditions: SQL[] = [];
   if (scope) conditions.push(scope);
+  if (filters.pipelineId) conditions.push(eq(deals.pipelineId, filters.pipelineId));
   if (filters.ownerId) conditions.push(eq(deals.ownerId, filters.ownerId));
   if (filters.source) conditions.push(eq(deals.source, filters.source));
   if (filters.companyId) conditions.push(eq(deals.companyId, filters.companyId));
@@ -204,6 +214,7 @@ export async function listDeals(
       companyName,
       contactId: deals.contactId,
       stageId: deals.stageId,
+      pipelineId: deals.pipelineId,
       source: deals.source,
       valueCents: deals.valueCents,
       recurring: deals.recurring,
@@ -267,6 +278,7 @@ export async function getDeal(
       companyName,
       contactId: deals.contactId,
       stageId: deals.stageId,
+      pipelineId: deals.pipelineId,
       source: deals.source,
       valueCents: deals.valueCents,
       recurring: deals.recurring,
@@ -323,6 +335,7 @@ export async function getDeal(
       row.stageId && stageName
         ? {
             id: row.stageId,
+            pipelineId: row.pipelineId,
             name: stageName,
             color: stageColor!,
             position: stagePosition!,
@@ -373,8 +386,8 @@ export async function getOpenDealSummary(user: SessionUser) {
 }
 
 /** Indicadores do topo do funil. */
-export async function getDealSummary(user: SessionUser): Promise<DealSummary> {
-  const scope = await dealScope(user);
+export async function getDealSummary(user: SessionUser, pipelineId?: string): Promise<DealSummary> {
+  const scope = and(await dealScope(user), pipelineId ? eq(deals.pipelineId, pipelineId) : undefined);
   const where = (extra: SQL) => (scope ? and(scope, extra) : extra);
 
   const now = new Date();
@@ -453,8 +466,8 @@ export type ForecastBucket = {
  * Previsão de vendas: oportunidades abertas agrupadas pela data prevista
  * de fechamento (previsão vencida, próximos 3 meses e sem data).
  */
-export async function getDealForecast(user: SessionUser): Promise<ForecastBucket[]> {
-  const scope = await dealScope(user);
+export async function getDealForecast(user: SessionUser, pipelineId?: string): Promise<ForecastBucket[]> {
+  const scope = and(await dealScope(user), pipelineId ? eq(deals.pipelineId, pipelineId) : undefined);
   const bucket = sql<string>`case
     when ${deals.expectedCloseDate} is null then 'sem_data'
     when ${deals.expectedCloseDate} < current_date then 'atrasadas'

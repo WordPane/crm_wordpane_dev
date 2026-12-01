@@ -1,16 +1,11 @@
 "use client";
 
-import { Columns3, RotateCcw } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 
 import { ProjectsTable } from "@/components/projects/projects-table";
 import { SavedViews } from "@/components/tasks/saved-views";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent,
-  DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { ColumnMenu, ListTools } from "@/components/records/list-tools";
 import {
   decodeProjectColumns, encodeProjectColumns, PROJECT_COLUMNS, type ProjectColumnId,
 } from "@/lib/project-columns";
@@ -57,42 +52,26 @@ export function ProjectsList({ items, userId, portal = false, savedViews, filter
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        {savedViews && <SavedViews entity="projetos" views={savedViews} extraFilters={{ colunas: selection }} />}
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="outline" size="sm" className="ml-auto"><Columns3 />Colunas</Button>}
-          />
-          <DropdownMenuContent align="end" aria-label="Colunas de projetos" className="w-52">
-            <DropdownMenuCheckboxItem checked disabled>Projeto (fixa)</DropdownMenuCheckboxItem>
-            {available.map(({ id, label }) => (
-              <DropdownMenuCheckboxItem
-                key={id}
-                checked={selected.includes(id)}
-                onCheckedChange={(checked) => toggleColumn(id, checked)}
-                closeOnClick={false}
-              >
-                {label}
-              </DropdownMenuCheckboxItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabled={selection === defaultColumns}
-              onClick={() => changeColumns(available.map(({ id }) => id))}
-            >
-              <RotateCcw />Restaurar padrão
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-
-      {filters}
+      <ListTools
+        filters={filters}
+        columns={<ColumnMenu
+          available={available}
+          selected={selected}
+          title="Colunas de projetos"
+          required="Projeto"
+          isDefault={selection === defaultColumns}
+          onToggle={toggleColumn}
+          onReset={() => changeColumns(available.map(({ id }) => id))}
+        />}
+      />
+      {savedViews && <SavedViews entity="projetos" views={savedViews} extraFilters={{ colunas: selection }} />}
       {items.length ? (
         <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
           <ProjectsTable
             items={items}
             visibleColumns={selected}
             showCompany={!portal}
+            compact={!portal}
             hrefBase={portal ? "/portal/projetos" : "/admin/projetos"}
           />
         </div>
