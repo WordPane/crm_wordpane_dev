@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Demand } from "@/lib/db/schema";
+import { assigneeIdsSchema } from "@/lib/validations/task";
 import { priorities } from "@/lib/validations/project";
 
 export const demandQueueOptions = [
@@ -80,6 +81,7 @@ export const convertDemandSchema = z.object({
   projectId: z.uuid("Selecione o projeto."),
   milestoneId: optionalId,
   ownerId: optionalId,
+  assigneeIds: assigneeIdsSchema,
 });
 
 export type ConvertDemandValues = z.infer<typeof convertDemandSchema>;

@@ -1,3 +1,4 @@
+import { ruleAssigneeList, taskAssigneeList } from "@/lib/tasks/assignees";
 import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import {
@@ -195,8 +196,7 @@ export type ProjectTaskItem = {
   milestoneId: string | null;
   origin: Task["origin"];
   status: StatusInfo | null;
-  ownerId: string | null;
-  ownerName: string | null;
+  assignees: { id: string; name: string }[];
   blockedByCount: number;
 };
 
@@ -208,7 +208,7 @@ export type ProjectDetail = {
   members: ProjectMemberItem[];
   milestones: MilestoneItem[];
   tasks: ProjectTaskItem[];
-  recurrences: { id: string; title: string; frequency: string; endDate: string | null }[];
+  recurrences: { id: string; title: string; frequency: string; endDate: string | null; assignees: { id: string; name: string }[] }[];
 };
 
 /** Projeto completo — lança ForbiddenError quando fora do escopo. */
@@ -266,13 +266,11 @@ export async function getProject(
         statusName: taskStatuses.name,
         statusColor: taskStatuses.color,
         statusIsFinal: taskStatuses.isFinal,
-        ownerId: tasks.ownerId,
-        ownerName: users.name,
+        assignees: taskAssigneeList,
         blockedByCount: blockedTaskDependencyCount,
       })
       .from(tasks)
       .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
-      .leftJoin(users, eq(tasks.ownerId, users.id))
       .where(eq(tasks.projectId, id))
       .orderBy(asc(tasks.createdAt)),
     db.select({
@@ -280,6 +278,7 @@ export async function getProject(
       title: taskRecurrenceRules.title,
       frequency: taskRecurrenceRules.frequency,
       endDate: taskRecurrenceRules.endDate,
+      assignees: ruleAssigneeList,
     }).from(taskRecurrenceRules)
       .where(and(eq(taskRecurrenceRules.projectId, id), eq(taskRecurrenceRules.active, true)))
       .orderBy(asc(taskRecurrenceRules.title)),
@@ -332,8 +331,7 @@ export async function getProject(
             isFinal: t.statusIsFinal!,
           }
         : null,
-      ownerId: t.ownerId,
-      ownerName: t.ownerName,
+      assignees: t.assignees,
       blockedByCount: t.blockedByCount,
     })),
   };

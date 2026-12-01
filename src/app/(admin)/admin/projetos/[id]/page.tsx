@@ -52,6 +52,7 @@ import {
 } from "@/lib/queries/maintenance";
 import { getProject, listActiveProjectStatuses } from "@/lib/queries/projects";
 import { listActiveTaskStatuses } from "@/lib/queries/tasks";
+import { listEligibleTaskAssignees } from "@/lib/tasks/assignees";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import { listProjectTemplateOptions } from "@/lib/queries/templates";
 import { getProjectTime } from "@/lib/queries/time";
@@ -114,6 +115,7 @@ export default async function ProjectDetailPage({
     statuses,
     taskStatuses,
     teamUsers,
+    taskAssigneeOptions,
     companies,
     projectActivities,
     projectAttachments,
@@ -130,6 +132,7 @@ export default async function ProjectDetailPage({
     listActiveProjectStatuses(user),
     listActiveTaskStatuses(user),
     listTeamSelectOptions(user),
+    canTasks ? listEligibleTaskAssignees(project.id) : [],
     listCompanies(user),
     listProjectActivities(user, project.id),
     listProjectAttachments(user, project.id),
@@ -328,7 +331,7 @@ export default async function ProjectDetailPage({
             tasks={tasks}
             recurrences={detail.recurrences}
             statuses={taskStatuses}
-            teamUsers={teamUsers}
+            teamUsers={taskAssigneeOptions}
             currentUserId={user.id}
           />
         </TabsContent>)}

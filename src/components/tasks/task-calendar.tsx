@@ -13,12 +13,14 @@ import { isOverdue } from "@/lib/utils/format";
 /** Calendário mensal das tarefas filtradas (por prazo). */
 export function TaskCalendar({
   items,
+  mine = false,
   month,
   prevHref,
   nextHref,
   todayHref,
 }: {
   items: TaskListItem[];
+  mine?: boolean;
   /** Primeiro dia do mês exibido. */
   month: Date;
   prevHref: string;
@@ -75,7 +77,7 @@ export function TaskCalendar({
       <CalendarMonth
         events={events}
         reference={month}
-        filtersQuery="tipo=task"
+        filtersQuery={mine ? "tipo=minhas-tarefas" : "tipo=task"}
         basePath="/admin/agenda"
       />
     </div>

@@ -46,6 +46,7 @@ export type CalendarEventFilters = {
   projectId?: string;
   /** Tipos exibidos (vazio/ausente = todos). */
   types?: CalendarEventType[];
+  mineOnlyTasks?: boolean;
 };
 
 export type CalendarSummary = {

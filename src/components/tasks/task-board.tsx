@@ -270,10 +270,10 @@ function CardBody({
             {formatMinutes(task.trackedMinutes)}
           </span>
         )}
-        {task.ownerName && (
+        {task.assignees.length > 0 && (
           <span className="inline-flex min-w-0 items-center gap-1">
             <UserRound className="size-3.5" />
-            <span className="truncate">{task.ownerName}</span>
+            <span className="min-w-0 wrap-anywhere">{task.assignees.map((person) => person.name).join(", ")}</span>
           </span>
         )}
       </div>

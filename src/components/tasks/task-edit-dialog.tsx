@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
+import { TaskAssigneeSelect } from "@/components/tasks/task-assignees";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,15 +31,21 @@ type TaskDetails = {
   priority: Task["priority"];
 };
 export function TaskEditDialog({
-  taskId,
-  ...details
-}: TaskDetails & { taskId: string }) {
+  taskId, assignees, assigneeOptions, ...details
+}: TaskDetails & {
+  taskId: string;
+  assignees: { id: string; name: string }[];
+  assigneeOptions: { id: string; name: string }[];
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const form = useForm<TaskDetails>({ defaultValues: details });
+  const [assignmentDraft, setAssignmentDraft] = useState<string[] | null>(null);
+  const [originalAssignees, setOriginalAssignees] = useState(assignees);
+  const savedIds = originalAssignees.map(person => person.id);
 
   function onSubmit(values: TaskDetails) {
     setError(null);
@@ -47,7 +54,9 @@ export function TaskEditDialog({
       return;
     }
     startTransition(async () => {
-      const result = await updateTask(taskId, values);
+      const changed = assignmentDraft !== null &&
+        (assignmentDraft.length !== savedIds.length || assignmentDraft.some(id => !savedIds.includes(id)));
+      const result = await updateTask(taskId, changed ? { ...values, assigneeIds: assignmentDraft, expectedAssigneeIds: savedIds } : values);
       if ("error" in result) {
         setError(result.error);
         return;
@@ -62,6 +71,8 @@ export function TaskEditDialog({
     <>
       <Button variant="outline" size="sm" onClick={() => {
         form.reset(details);
+        setAssignmentDraft(null);
+        setOriginalAssignees(assignees);
         setError(null);
         setOpen(true);
       }}>
@@ -69,11 +80,11 @@ export function TaskEditDialog({
         Editar
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Editar tarefa</DialogTitle>
             <DialogDescription>
-              Atualize o título, a descrição, a prioridade e o prazo da tarefa.
+              Atualize os dados da tarefa e os responsáveis pela entrega.
             </DialogDescription>
           </DialogHeader>
 
@@ -90,6 +101,8 @@ export function TaskEditDialog({
                 {...form.register("description")}
               />
             </div>
+            <TaskAssigneeSelect value={assignmentDraft ?? savedIds} options={assigneeOptions}
+              assigned={originalAssignees} onChange={setAssignmentDraft} disabled={pending} />
             <div className="space-y-1.5">
               <Label htmlFor="te-priority">Prioridade</Label>
               <Controller

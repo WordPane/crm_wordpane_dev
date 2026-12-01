@@ -11,6 +11,7 @@ import {
   type SessionUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
+import { lockTaskProject, validateTaskAssignees, insertExtraTaskAssignees } from "@/lib/tasks/assignees";
 import { isDemandClosed } from "@/lib/demand-sla";
 import { db } from "@/lib/db";
 import {
@@ -42,7 +43,7 @@ import {
   demandStatusUpdateSchema,
   demandUpdateSchema,
 } from "@/lib/validations/demand";
-import { clientUsersOfCompany, emailNotificationRecipients, notifyTaskAssigned, notifyUsers, queueNotifications, teamUsersOfCompany } from "@/lib/notifications";
+import { clientUsersOfCompany, emailNotificationRecipients, queueTaskAssignment, deliverTaskAssignment, notifyUsers, queueNotifications, teamUsersOfCompany } from "@/lib/notifications";
 import { actionError, type ActionResult } from "@/server/actions/utils";
 
 /** Demanda existente + acesso garantido à empresa dela. */
@@ -197,25 +198,33 @@ export async function convertDemandToTask(
       .orderBy(asc(taskStatuses.position))
       .limit(1);
 
+    const ids = [...new Set(data.assigneeIds ?? (data.ownerId ? [data.ownerId] : []))];
     const created = await db.transaction(async (tx) => {
+      const target = await lockTaskProject(tx, user, project.id);
       const [current] = await tx.select().from(demands).where(eq(demands.id, demandId)).for("update");
-      if (!current || current.taskId) return null;
+      if (!current || current.taskId || current.companyId !== target.companyId) return null;
+      await validateTaskAssignees(tx, target, ids);
       const [task] = await tx.insert(tasks).values({
         projectId: project.id,
         milestoneId: data.milestoneId || null,
         title: current.title,
         description: current.description,
-        ownerId: data.ownerId || null,
+        ownerId: ids[0] ?? null,
         priority: current.priority,
         statusId: firstStatus?.id ?? null,
         origin: "demanda_cliente",
         createdBy: user.id,
       }).returning({ id: tasks.id });
+      await insertExtraTaskAssignees(tx, task.id, ids);
       await tx.update(attachments).set({ taskId: task.id, demandId: null }).where(eq(attachments.demandId, demandId));
       await tx.update(demands).set({ taskId: task.id, status: "em_andamento", resolvedAt: null, closeWarningAt: null,
         ...(isDemandClosed(current.status) && { resolutionStartedAt: new Date(), resolutionAlerted: false, satisfaction: null }),
         updatedAt: new Date() }).where(eq(demands.id, demandId));
-      return task;
+      const notice = await queueTaskAssignment(tx, {
+        actorId: user.id, actorName: user.name, taskId: task.id, taskTitle: current.title,
+        projectId: target.id, projectName: target.name, addedOwnerIds: ids,
+      });
+      return { id: task.id, notice };
     });
     if (!created) return { error: "A demanda já foi convertida ou removida." };
 
@@ -243,15 +252,8 @@ export async function convertDemandToTask(
       href: `/portal/projetos/${project.id}/tarefas/${created.id}`,
     });
 
-    await notifyTaskAssigned({
-      actorId: user.id,
-      actorName: user.name,
-      ownerId: data.ownerId || null,
-      taskId: created.id,
-      taskTitle: demand.title,
-      projectId: project.id,
-      projectName: project.name,
-    });
+    await deliverTaskAssignment(created.notice);
+    revalidatePath("/admin/agenda");
 
     revalidateDemand(demand.companyId, demandId);
     revalidatePath(`/portal/projetos/${project.id}`);

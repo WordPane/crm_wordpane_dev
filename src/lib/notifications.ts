@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, or, sql } from "drizzle-orm";
 
 import { companyInPortfolio } from "@/lib/access/company-portfolio";
 import { eligibleRecipient } from "@/lib/access/notification-scope";
@@ -8,12 +8,15 @@ import { db, type DB } from "@/lib/db";
 import {
   charges,
   notifications,
+  projects,
+  tasks,
   users,
   type Charge,
   type NotificationCategory,
   type NotificationSettings,
 } from "@/lib/db/schema";
 import { sendEmail, type SendEmailQrCode } from "@/lib/email/mailer";
+import { eligibleTaskAssignee, taskAssignedTo } from "@/lib/tasks/assignees";
 import { getEmailSettings } from "@/lib/email/settings";
 import type {
   EmailTemplateCta,
@@ -27,6 +30,8 @@ import {
 } from "@/lib/utils/format";
 
 export type NotificationInput = {
+  /** A atribuição e o acesso ao projeto são conferidos antes de gravar e de enviar o aviso. */
+  assignedTaskId?: string;
   /** Para avisos cujo destino é uma listagem ou agenda, sem identificador da empresa na URL. */
   companyId?: string | null;
   /** Chave do evento (ex.: comment, demand.created, quote.sent, quote.requested, project.created). */
@@ -72,6 +77,17 @@ function channelsForUser(
   };
 }
 
+function taskRecipientScope(notice: NotificationInput) {
+  if (!notice.assignedTaskId) return undefined;
+  return exists(db.select({ id: tasks.id }).from(tasks)
+    .innerJoin(projects, eq(projects.id, tasks.projectId))
+    .where(and(
+      eq(tasks.id, notice.assignedTaskId),
+      taskAssignedTo(users.id),
+      eligibleTaskAssignee(projects.id, projects.companyId),
+    )));
+}
+
 /** Insere notificações em lote (deduplica destinatários, ignora lista vazia). */
 export async function notifyUsers(
   userIds: string[],
@@ -94,7 +110,7 @@ export async function queueNotifications(
   const userRows = await connection
     .select({ id: users.id, settings: users.notificationSettings })
     .from(users)
-    .where(and(inArray(users.id, ids), eq(users.status, "active"), eligibleRecipient(n.href, n.type, n.companyId)));
+    .where(and(inArray(users.id, ids), eq(users.status, "active"), eligibleRecipient(n.href, n.type, n.companyId), taskRecipientScope(n)));
 
   const inAppIds: string[] = [];
   const emailIds: string[] = [];
@@ -155,7 +171,7 @@ export async function emailNotificationRecipients(
     const recipients = await db
       .select({ email: users.email, name: users.name })
       .from(users)
-      .where(and(inArray(users.id, ids), eq(users.status, "active"), eligibleRecipient(n.href, n.type, n.companyId)));
+      .where(and(inArray(users.id, ids), eq(users.status, "active"), eligibleRecipient(n.href, n.type, n.companyId), taskRecipientScope(n)));
     if (recipients.length === 0) return;
 
     // URLs relativas ("/portal/...") viram absolutas com a appUrl configurada
@@ -286,90 +302,48 @@ export async function clientUsersOfCompany(
   return rows.map((r) => r.id);
 }
 
-function taskLink(taskId: string, title: string): string {
-  return `<a href="/admin/tarefas/${taskId}" target="_blank">${title}</a>`;
+export type QueuedTaskNotice = { emailIds: string[]; notice: NotificationInput };
+
+export async function deliverTaskAssignment(job: QueuedTaskNotice | null): Promise<void> {
+  if (job) await emailNotificationRecipients(job.emailIds, job.notice);
 }
 
-function projectLink(projectName: string, projectId: string): string {
-  return `<a href="/admin/projetos/${projectId}" target="_blank">${projectName}</a>`;
-}
-
-/**
- * Avisa o responsável sobre tarefa com prazo próximo (amanhã).
- */
-export async function notifyTaskDueSoon(input: {
-  userId: string;
-  taskId: string;
-  taskTitle: string;
-  projectId: string;
-  projectName: string;
-  dueDate: string;
-}): Promise<void> {
-  await notifyUsers([input.userId], {
-    type: "task.due_soon",
-    title: `Prazo próximo: "${input.taskTitle}"`,
-    body: `A tarefa ${taskLink(input.taskId, input.taskTitle)} vence amanhã (${input.dueDate}) no projeto ${projectLink(input.projectName, input.projectId)}.`,
-    bodyIsHtml: true,
-    href: `/admin/tarefas/${input.taskId}`,
-    rows: [
-      { label: "Projeto", value: input.projectName },
-      { label: "Tarefa", value: input.taskTitle },
-      { label: "Prazo", value: input.dueDate },
-    ],
-  });
-}
-
-/**
- * Avisa o responsável sobre tarefa vencida.
- */
-export async function notifyTaskOverdue(input: {
-  userId: string;
-  taskId: string;
-  taskTitle: string;
-  projectId: string;
-  projectName: string;
-  dueDate: string;
-}): Promise<void> {
-  await notifyUsers([input.userId], {
-    type: "task.overdue",
-    title: `Tarefa vencida: "${input.taskTitle}"`,
-    body: `A tarefa ${taskLink(input.taskId, input.taskTitle)} venceu em ${input.dueDate} no projeto ${projectLink(input.projectName, input.projectId)}.`,
-    bodyIsHtml: true,
-    href: `/admin/tarefas/${input.taskId}`,
-    rows: [
-      { label: "Projeto", value: input.projectName },
-      { label: "Tarefa", value: input.taskTitle },
-      { label: "Vencimento", value: input.dueDate },
-    ],
-  });
-}
-
-/**
- * Avisa o novo responsável por uma tarefa (notificação interna + e-mail).
- * Não dispara quando não há responsável ou quando o autor atribui a si mesmo.
- */
-export async function notifyTaskAssigned(input: {
-  actorId: string;
+type TaskAssignmentInput = {
+  actorId: string | null;
   actorName: string;
-  ownerId: string | null;
+  addedOwnerIds: string[];
+  occurrenceCount?: number;
   taskId: string;
   taskTitle: string;
   projectId: string;
   projectName: string;
-}): Promise<void> {
-  if (!input.ownerId || input.ownerId === input.actorId) return;
-  await notifyUsers([input.ownerId], {
+};
+
+export async function queueTaskAssignment(
+  connection: Pick<DB, "select" | "insert">,
+  input: TaskAssignmentInput,
+): Promise<QueuedTaskNotice | null> {
+  const recipients = input.addedOwnerIds.filter(id => id !== input.actorId);
+  if (!recipients.length) return null;
+  const batchCount = input.occurrenceCount ?? 1;
+  const notice: NotificationInput = {
+    assignedTaskId: input.taskId,
     type: "task.assigned",
-    title: `Tarefa atribuída a você: "${input.taskTitle}"`,
-    body: `${input.actorName} atribuiu a tarefa ${taskLink(input.taskId, input.taskTitle)} para você no projeto ${projectLink(input.projectName, input.projectId)}.`,
-    bodyIsHtml: true,
+    title: batchCount > 1
+      ? `${batchCount} ocorrências de "${input.taskTitle}" atribuídas a você`
+      : `Tarefa atribuída a você: "${input.taskTitle}"`,
+    body: batchCount > 1
+      ? `A série "${input.taskTitle}" gerou ${batchCount} tarefas no projeto ${input.projectName}. Abra a ocorrência mais recente para consultar os detalhes.`
+      : `${input.actorName} atribuiu a tarefa "${input.taskTitle}" a você no projeto ${input.projectName}.`,
     href: `/admin/tarefas/${input.taskId}`,
     rows: [
       { label: "Projeto", value: input.projectName },
       { label: "Tarefa", value: input.taskTitle },
       { label: "Atribuída por", value: input.actorName },
     ],
-  });
+  };
+  const emailIds = await queueNotifications(connection, recipients, notice);
+  return { emailIds, notice };
 }
 
 /** Rótulo amigável do meio de pagamento (linhas do e-mail). */

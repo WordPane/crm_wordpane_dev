@@ -1,4 +1,4 @@
-import { and, asc, between, eq, ilike, inArray, isNull, lt, not, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, between, eq, ilike, inArray, lt, not, or, sql, type SQL } from "drizzle-orm";
 
 import {
   assertProjectAccess,
@@ -6,7 +6,7 @@ import {
   visibleProjectScope,
   type SessionUser,
 } from "@/lib/access/permissions";
-import { db } from "@/lib/db";
+import { db, type DB } from "@/lib/db";
 import {
   SQL_THIS_MONTH_END,
   SQL_THIS_WEEK_END,
@@ -28,6 +28,8 @@ import {
 import type { StatusInfo } from "@/lib/queries/projects";
 import { blockedTaskDependencyCount, completedTaskCondition, openTaskCondition } from "@/lib/queries/operational-filters";
 
+import { taskAssignedTo, taskAssigneeList, taskHasAssignees } from "@/lib/tasks/assignees";
+
 export type TaskListItem = {
   id: string;
   title: string;
@@ -39,8 +41,7 @@ export type TaskListItem = {
   companyId: string;
   companyName: string;
   status: StatusInfo | null;
-  ownerId: string | null;
-  ownerName: string | null;
+  assignees: { id: string; name: string }[];
   blockedByCount: number;
   /** Subtarefas concluídas / total. */
   checklistDone: number;
@@ -58,6 +59,7 @@ export type TaskListFilters = {
   projectId?: string;
   hideCompleted?: boolean;
   unassigned?: boolean;
+  mine?: boolean;
   /** Filtro de prazo — sempre restrito a tarefas abertas. */
   due?: TaskDueFilter;
   /** Busca por título ou descrição da tarefa. */
@@ -90,7 +92,8 @@ export async function listTasks(
   if (filters.statusId) conditions.push(eq(tasks.statusId, filters.statusId));
   if (filters.priority) conditions.push(eq(tasks.priority, filters.priority));
   if (filters.projectId) conditions.push(eq(tasks.projectId, filters.projectId));
-  if (filters.unassigned) conditions.push(isNull(tasks.ownerId));
+  if (filters.unassigned) conditions.push(not(taskHasAssignees()));
+  if (filters.mine) conditions.push(taskAssignedTo(user.id));
   if (filters.hideCompleted || filters.due) conditions.push(openTaskCondition);
   if (filters.due === "semana") {
     conditions.push(
@@ -130,8 +133,7 @@ export async function listTasks(
       statusName: taskStatuses.name,
       statusColor: taskStatuses.color,
       statusIsFinal: taskStatuses.isFinal,
-      ownerId: tasks.ownerId,
-      ownerName: users.name,
+      assignees: taskAssigneeList,
       checklistDone: sql<number>`(
         select count(*) filter (where ${taskChecklistItems.done})::int
         from ${taskChecklistItems} where ${taskChecklistItems.taskId} = ${tasks.id}
@@ -151,7 +153,6 @@ export async function listTasks(
     .innerJoin(projects, eq(tasks.projectId, projects.id))
     .innerJoin(companies, eq(projects.companyId, companies.id))
     .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
-    .leftJoin(users, eq(tasks.ownerId, users.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     // Vencimento mais próximo primeiro; sem prazo vai para o fim (NULLS LAST no ASC)
     .orderBy(asc(tasks.dueDate), asc(tasks.createdAt));
@@ -174,8 +175,7 @@ export async function listTasks(
           isFinal: r.statusIsFinal!,
         }
       : null,
-    ownerId: r.ownerId,
-    ownerName: r.ownerName,
+    assignees: r.assignees,
     blockedByCount: r.blockedByCount,
     checklistDone: r.checklistDone,
     checklistTotal: r.checklistTotal,
@@ -197,7 +197,10 @@ export type TaskSummary = {
 };
 
 /** Contadores do topo da página de tarefas — escopo visível, ignora os filtros da listagem. */
-export async function getTaskSummary(user: SessionUser): Promise<TaskSummary> {
+export async function getTaskSummary(
+  user: SessionUser,
+  filters: Pick<TaskListFilters, "mine" | "unassigned"> = {},
+): Promise<TaskSummary> {
   requireTeam(user);
   const scope = await visibleProjectScope(user);
   if (scope && scope.companyIds.length === 0 && scope.projectIds.length === 0) {
@@ -216,6 +219,9 @@ export async function getTaskSummary(user: SessionUser): Promise<TaskSummary> {
     }
     if (scopeConditions.length > 0) conditions.push(or(...scopeConditions)!);
   }
+
+  if (filters.unassigned) conditions.push(not(taskHasAssignees()));
+  if (filters.mine) conditions.push(taskAssignedTo(user.id));
 
   const [row] = await db
     .select({
@@ -240,7 +246,7 @@ export type TaskDetail = {
   company: { id: string; name: string };
   milestone: { id: string; name: string } | null;
   status: StatusInfo | null;
-  owner: { id: string; name: string } | null;
+  assignees: { id: string; name: string }[];
   creator: { id: string; name: string } | null;
   checklist: TaskChecklistItem[];
 };
@@ -253,7 +259,7 @@ export async function getTask(
   requireTeam(user);
 
   const [row] = await db
-    .select({ task: tasks, project: projects, company: companies })
+    .select({ task: tasks, project: projects, company: companies, assignees: taskAssigneeList })
     .from(tasks)
     .innerJoin(projects, eq(tasks.projectId, projects.id))
     .innerJoin(companies, eq(projects.companyId, companies.id))
@@ -263,7 +269,7 @@ export async function getTask(
   if (!row) return null;
   await assertProjectAccess(user, row.project);
 
-  const [statusRow, ownerRow, creatorRow, milestoneRow, checklist] =
+  const [statusRow, creatorRow, milestoneRow, checklist] =
     await Promise.all([
       row.task.statusId
         ? db
@@ -275,13 +281,6 @@ export async function getTask(
             })
             .from(taskStatuses)
             .where(eq(taskStatuses.id, row.task.statusId))
-            .limit(1)
-        : Promise.resolve([]),
-      row.task.ownerId
-        ? db
-            .select({ id: users.id, name: users.name })
-            .from(users)
-            .where(eq(users.id, row.task.ownerId))
             .limit(1)
         : Promise.resolve([]),
       row.task.createdBy
@@ -314,7 +313,7 @@ export async function getTask(
     },
     milestone: milestoneRow[0] ?? null,
     status: statusRow[0] ?? null,
-    owner: ownerRow[0] ?? null,
+    assignees: row.assignees,
     creator: creatorRow[0] ?? null,
     checklist,
   };
@@ -386,8 +385,8 @@ export async function listTaskDependents(taskId: string) {
 }
 
 /** Dependências não concluídas que bloqueiam `taskId`. */
-export async function getBlockingTasks(taskId: string) {
-  return db
+export async function getBlockingTasks(taskId: string, connection: Pick<DB, "select"> = db) {
+  return connection
     .select({
       id: tasks.id,
       title: tasks.title,

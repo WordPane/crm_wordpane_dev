@@ -48,7 +48,7 @@ export default async function PortalTaskDetailPage({
   }
   if (!detail) notFound();
 
-  const { task, project, milestone, status, ownerName, checklist, comments } = detail;
+  const { task, project, milestone, status, assigneeNames, checklist, comments } = detail;
   const [mentionableUsers, mentionableTasks] = await Promise.all([
     user.companyId
       ? listMentionableUsers(project.id, user.companyId)
@@ -206,8 +206,8 @@ export default async function PortalTaskDetailPage({
                 <dd>{milestone?.name ?? "—"}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">Responsável</dt>
-                <dd>{ownerName ?? "—"}</dd>
+                <dt className="text-muted-foreground">Responsáveis</dt>
+                <dd>{assigneeNames.join(", ") || "—"}</dd>
               </div>
               <div className="flex justify-between gap-2">
                 <dt className="text-muted-foreground">Projeto</dt>

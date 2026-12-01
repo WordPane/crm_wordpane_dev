@@ -1,3 +1,4 @@
+import { taskAssigneeList } from "@/lib/tasks/assignees";
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -379,6 +380,7 @@ export async function getPortalDashboard(
 // ─────────────────────────── Detalhe do projeto ───────────────────────────
 
 export type PortalTaskItem = {
+  assigneeNames: string[];
   id: string;
   title: string;
   priority: Task["priority"];
@@ -443,6 +445,7 @@ export async function getPortalProject(
     db
       .select({
         id: tasks.id,
+        assignees: taskAssigneeList,
         title: tasks.title,
         priority: tasks.priority,
         dueDate: tasks.dueDate,
@@ -599,6 +602,7 @@ export async function getPortalProject(
       : null,
     milestones: milestoneRows,
     tasks: taskRows.map((t) => ({
+      assigneeNames: t.assignees.map((person) => person.name),
       id: t.id,
       title: t.title,
       priority: t.priority,
@@ -645,7 +649,7 @@ export type PortalTaskDetail = {
   project: { id: string; name: string };
   milestone: { id: string; name: string } | null;
   status: StatusInfo | null;
-  ownerName: string | null;
+  assigneeNames: string[];
   checklist: TaskChecklistItem[];
   comments: CommentItem[];
   attachments: AttachmentItem[];
@@ -663,7 +667,7 @@ export async function getPortalTask(
   const companyId = requireClientCompanyId(user);
 
   const [row] = await db
-    .select({ task: tasks, project: projects })
+    .select({ task: tasks, project: projects, assignees: taskAssigneeList })
     .from(tasks)
     .innerJoin(projects, eq(tasks.projectId, projects.id))
     .where(
@@ -678,7 +682,7 @@ export async function getPortalTask(
 
   if (!row) return null;
 
-  const [statusRow, ownerRow, milestoneRow, checklist, commentRows, attachmentRows] =
+  const [statusRow, milestoneRow, checklist, commentRows, attachmentRows] =
     await Promise.all([
       row.task.statusId
         ? db
@@ -690,13 +694,6 @@ export async function getPortalTask(
             })
             .from(taskStatuses)
             .where(eq(taskStatuses.id, row.task.statusId))
-            .limit(1)
-        : Promise.resolve([]),
-      row.task.ownerId
-        ? db
-            .select({ name: users.name })
-            .from(users)
-            .where(eq(users.id, row.task.ownerId))
             .limit(1)
         : Promise.resolve([]),
       row.task.milestoneId
@@ -779,7 +776,7 @@ export async function getPortalTask(
     project: { id: row.project.id, name: row.project.name },
     milestone: milestoneRow[0] ?? null,
     status: statusRow[0] ?? null,
-    ownerName: ownerRow[0]?.name ?? null,
+    assigneeNames: row.assignees.map((person) => person.name),
     checklist,
     comments: commentRows.map((c) => ({
       id: c.id,

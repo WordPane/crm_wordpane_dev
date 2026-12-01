@@ -160,7 +160,6 @@ export default async function AdminDemandDetailPage({
                   .filter((p) => p.companyId === company.id)
                   .map((p) => ({ id: p.id, name: p.name }))}
                 milestones={milestones}
-                teamUsers={teamUsers}
                 assignees={teamUsers.filter((u) => eligibleIds.includes(u.id))}
               />
               <Separator />

@@ -25,8 +25,9 @@ function TaskRow({ projectId, task }: { projectId: string; task: PortalTaskItem 
         className="flex flex-wrap items-center gap-2 rounded-xl bg-foreground/[0.02] p-3 ring-1 ring-foreground/10 transition-colors hover:ring-primary/40"
       >
         <ListChecks className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+        <span className="min-w-0 flex-1 text-sm font-medium">
           {task.title}
+          {task.assigneeNames.length > 0 && <span className="block text-xs font-normal text-muted-foreground">{task.assigneeNames.join(", ")}</span>}
         </span>
         {task.status && (
           <StatusColorChip name={task.status.name} color={task.status.color} />

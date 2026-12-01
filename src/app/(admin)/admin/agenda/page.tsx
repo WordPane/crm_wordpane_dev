@@ -114,21 +114,20 @@ export default async function AgendaPage({
   const projectId = first(params.projeto);
   const typeParam = first(params.tipo);
   const allowedTypes = calendarEventTypes.filter((type) => hasTeamModule(user, eventModules[type]));
-  const types: CalendarEventType[] | undefined = allowedTypes.includes(typeParam as CalendarEventType)
-    ? [typeParam as CalendarEventType]
-    : undefined;
-
+  const mineOnlyTasks = typeParam === "minhas-tarefas" && allowedTypes.includes("task");
+  const selectedType = mineOnlyTasks ? "task" : allowedTypes.find((type) => type === typeParam);
+  const typeFilter = mineOnlyTasks ? "minhas-tarefas" : selectedType ?? "";
+  const taskScope = { mineOnlyTasks, companyId: companyId || undefined, projectId: projectId || undefined };
   const range = visibleRange(view, reference);
 
   const [events, summary, options, owners, google] = await Promise.all([
     getCalendarEvents(user, {
       from: format(range.from, "yyyy-MM-dd"),
       to: format(range.to, "yyyy-MM-dd"),
-      companyId: companyId || undefined,
-      projectId: projectId || undefined,
-      types,
+      ...taskScope,
+      types: selectedType ? [selectedType] : undefined,
     }),
-    getCalendarSummary(user),
+    getCalendarSummary(user, taskScope),
     getCalendarFilterOptions(user),
     listTeamSelectOptions(user),
     googleConnectionInfo(user.id, user.role === "super_admin"),
@@ -138,7 +137,7 @@ export default async function AgendaPage({
   const filtersParams = new URLSearchParams();
   if (companyId) filtersParams.set("empresa", companyId);
   if (projectId) filtersParams.set("projeto", projectId);
-  if (types) filtersParams.set("tipo", types[0]);
+  if (typeFilter) filtersParams.set("tipo", typeFilter);
   const filtersQuery = filtersParams.toString();
 
   const cards = [
@@ -187,7 +186,7 @@ export default async function AgendaPage({
         date={format(reference, "yyyy-MM-dd")}
         companyId={companyId}
         projectId={projectId}
-        type={types?.[0] ?? ""}
+        type={typeFilter}
         companies={options.companies}
         projects={options.projects}
         allowedTypes={allowedTypes}

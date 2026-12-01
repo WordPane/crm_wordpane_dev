@@ -23,9 +23,9 @@ import {
   listActiveTaskStatuses,
   listTasks,
   type TaskDueFilter,
+  type TaskListFilters,
 } from "@/lib/queries/tasks";
 import { listCurrentUserSavedViews } from "@/lib/queries/saved-views";
-import { listTeamSelectOptions } from "@/lib/queries/team";
 import { getRunningTimer } from "@/lib/queries/time";
 import { businessToday } from "@/lib/utils/format";
 import { exportTasksCsv } from "@/server/actions/reports";
@@ -62,7 +62,8 @@ export default async function TasksPage({
   const priorityParam = first(params.prioridade);
   const projectId = first(params.projeto);
   const dueParam = first(params.vencimento);
-  const unassigned = first(params.responsavel) === "sem";
+  const ownerParam = first(params.responsavel);
+  const assigneeFilter = ownerParam === "minhas" || ownerParam === "sem" ? ownerParam : "";
   const showDone = first(params.concluidas) === "sim";
   const viewParam = first(params.visao);
   const view: TaskView =
@@ -80,21 +81,22 @@ export default async function TasksPage({
     ? (dueParam as TaskDueFilter)
     : "";
 
-  const [items, statuses, projects, teamUsers, summary, savedViews, runningTimer] =
+  const filters: TaskListFilters = {
+    search,
+    statusId,
+    priority: priority || undefined,
+    projectId,
+    hideCompleted: !showDone,
+    due: due || undefined,
+    mine: assigneeFilter === "minhas",
+    unassigned: assigneeFilter === "sem",
+  };
+  const [items, statuses, projects, summary, savedViews, runningTimer] =
     await Promise.all([
-      listTasks(user, {
-        search,
-        unassigned,
-        statusId,
-        priority: priority || undefined,
-        projectId,
-        hideCompleted: !showDone,
-        due: due || undefined,
-      }),
+      listTasks(user, filters),
       listActiveTaskStatuses(user),
       listProjects(user),
-      listTeamSelectOptions(user),
-      getTaskSummary(user),
+      getTaskSummary(user, filters),
       listCurrentUserSavedViews("tarefas"),
       getRunningTimer(user),
     ]);
@@ -103,7 +105,7 @@ export default async function TasksPage({
   function tasksHref(overrides: Record<string, string>): string {
     const current: Record<string, string> = {
       q: search,
-      responsavel: unassigned ? "sem" : "",
+      responsavel: assigneeFilter,
       status: statusId,
       prioridade: priority,
       projeto: projectId,
@@ -165,7 +167,7 @@ export default async function TasksPage({
         actions={
           <ExportCsvButton
             filename="tarefas.csv"
-            action={exportTasksCsv}
+            action={exportTasksCsv.bind(null, filters)}
             label="Exportar CSV"
           />
         }
@@ -196,13 +198,14 @@ export default async function TasksPage({
         projectId={projectId}
         due={due}
         showDone={showDone}
-        unassigned={unassigned}
+        assigneeFilter={assigneeFilter}
         statuses={statuses}
         projects={projects.map((p) => ({ id: p.id, name: p.name }))}
       />
 
       {view === "calendario" ? (
         <TaskCalendar
+          mine={filters.mine}
           items={items}
           month={month}
           prevHref={tasksHref({ mes: format(subMonths(month, 1), "yyyy-MM") })}
@@ -229,7 +232,7 @@ export default async function TasksPage({
           <EmptyState icon={ListChecks}>
             <p className="font-medium">Nenhuma tarefa encontrada</p>
             <p className="text-sm text-muted-foreground">
-              {statusId || priority || projectId || due || !showDone
+              {assigneeFilter || search || statusId || priority || projectId || due || !showDone
                 ? "Ajuste os filtros para ver mais resultados."
                 : "As tarefas criadas nos projetos aparecem aqui."}
             </p>
@@ -241,7 +244,6 @@ export default async function TasksPage({
           clientIds={await companyPageScope(user)}
           items={items}
           statuses={statuses}
-          teamUsers={teamUsers.map((u) => ({ id: u.id, name: u.name }))}
         />
       )}
     </div>

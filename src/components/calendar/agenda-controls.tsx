@@ -220,12 +220,13 @@ export function AgendaControls({
               {(value: string | null) =>
                 !value || value === ALL
                   ? "Todos os tipos"
-                  : (typeOptions.find((t) => t.id === value)?.label ?? "Tipo")
+                  : value === "minhas-tarefas" ? "Minhas tarefas" : (typeOptions.find((t) => t.id === value)?.label ?? "Tipo")
               }
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>Todos os tipos</SelectItem>
+            {allowedTypes?.includes("task") && <SelectItem value="minhas-tarefas">Minhas tarefas</SelectItem>}
             {typeOptions.map((t) => (
               <SelectItem key={t.id} value={t.id}>
                 {t.label}

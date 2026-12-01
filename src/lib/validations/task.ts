@@ -21,6 +21,8 @@ const optionalDate = z
   .optional()
   .or(z.literal(""));
 
+export const assigneeIdsSchema = z.array(z.uuid("Selecione um membro válido.")).optional();
+
 export const taskFormSchema = z.object({
   title: z
     .string()
@@ -30,6 +32,7 @@ export const taskFormSchema = z.object({
   description: optionalText(5000),
   milestoneId: optionalId,
   ownerId: optionalId,
+  assigneeIds: assigneeIdsSchema,
   priority: z.enum(priorities),
   dueDate: optionalDate,
   statusId: optionalId,
@@ -39,7 +42,7 @@ export const taskFormSchema = z.object({
 export type TaskFormValues = z.infer<typeof taskFormSchema>;
 
 /** Edição parcial (sidebar: responsável, visibilidade etc.). */
-export const taskUpdateSchema = taskFormSchema.partial();
+export const taskUpdateSchema = taskFormSchema.partial().extend({ expectedAssigneeIds: assigneeIdsSchema });
 
 export type TaskUpdateValues = z.infer<typeof taskUpdateSchema>;
 
@@ -52,6 +55,7 @@ export const taskRecurrenceSchema = z.object({
   description: optionalText(5000),
   milestoneId: optionalId,
   ownerId: optionalId,
+  assigneeIds: assigneeIdsSchema,
   priority: z.enum(priorities),
   statusId: optionalId,
   visibleToClient: z.boolean(),

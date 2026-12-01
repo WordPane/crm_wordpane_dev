@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
+import { TaskAssigneeEditor } from "@/components/tasks/task-assignees";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
@@ -23,7 +24,7 @@ type SelectOption = { id: string; name: string };
 /** Controles da coluna lateral: responsável, status e visibilidade ao cliente. */
 export function TaskSidebarControls({
   taskId,
-  ownerId,
+  assignees,
   statusId,
   milestoneId,
   milestones,
@@ -32,7 +33,7 @@ export function TaskSidebarControls({
   teamUsers,
 }: {
   taskId: string;
-  ownerId: string | null;
+  assignees: SelectOption[];
   statusId: string | null;
   milestoneId: string | null;
   milestones: SelectOption[];
@@ -60,37 +61,11 @@ export function TaskSidebarControls({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-1.5">
-        <Label>Responsável</Label>
-        <Select
-          value={ownerId ?? NONE}
-          disabled={pending}
-          onValueChange={(value) =>
-            run(
-              updateTask(taskId, { ownerId: value === NONE ? "" : value }),
-              "Responsável atualizado.",
-            )
-          }
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Selecione">
-              {(value: string | null) =>
-                !value || value === NONE
-                  ? "Sem responsável"
-                  : (teamUsers.find((u) => u.id === value)?.name ?? "Selecione")
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NONE}>Sem responsável</SelectItem>
-            {teamUsers.map((u) => (
-              <SelectItem key={u.id} value={u.id}>
-                {u.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <TaskAssigneeEditor
+        options={teamUsers}
+        assignees={assignees}
+        onSave={(assigneeIds, expectedAssigneeIds) => updateTask(taskId, { assigneeIds, expectedAssigneeIds })}
+      />
 
       <div className="space-y-1.5">
         <Label>Status</Label>

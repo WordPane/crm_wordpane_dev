@@ -26,14 +26,12 @@ export function DemandTriage({
   demand,
   projects,
   milestones,
-  teamUsers,
   assignees,
   canTasks,
 }: {
   demand: Pick<Demand, "id" | "title" | "projectId" | "status" | "taskId" | "assigneeId">;
   projects: Option[];
   milestones: (Option & { projectId: string })[];
-  teamUsers: Option[];
   assignees: Option[];
   canTasks: boolean;
 }) {
@@ -124,7 +122,6 @@ export function DemandTriage({
           demand={demand}
           projects={projects}
           milestones={milestones}
-          teamUsers={teamUsers}
           open={converting}
           onOpenChange={setConverting}
         />

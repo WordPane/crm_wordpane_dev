@@ -38,6 +38,7 @@ import {
 import { dealScope } from "@/lib/queries/deals";
 import { meetingScope } from "@/lib/queries/meetings";
 import { completedTaskCondition, openTaskCondition } from "@/lib/queries/operational-filters";
+import { taskAssignedTo } from "@/lib/tasks/assignees";
 import { chargeStatusLabels } from "@/lib/validations/finance";
 import { milestoneStatusLabels } from "@/lib/validations/project";
 import { businessToday, formatCurrency } from "@/lib/utils/format";
@@ -70,7 +71,7 @@ function todayStr(): string {
  */
 async function sanitizeFilters(
   scope: ProjectScope,
-  filters: CalendarEventFilters,
+  filters: Pick<CalendarEventFilters, "companyId" | "projectId">,
 ): Promise<{ companyId?: string; projectId?: string }> {
   let companyId = filters.companyId || undefined;
   if (companyId && scope && !scope.companyIds.includes(companyId)) {
@@ -128,7 +129,7 @@ export async function getCalendarEvents(
 ): Promise<CalendarEvent[]> {
   const [projectEvents, salesEvents] = await Promise.all([
     getProjectCalendarEvents(user, filters),
-    filters.projectId ? Promise.resolve([]) : getSalesCalendarEvents(user, filters),
+    filters.projectId || filters.mineOnlyTasks ? [] : getSalesCalendarEvents(user, filters),
   ]);
   const events = [...projectEvents, ...salesEvents];
 
@@ -271,7 +272,7 @@ async function getProjectCalendarEvents(
   const today = todayStr();
 
   const [projectRows, milestoneRows, taskRows, chargeRows] = await Promise.all([
-    db
+    filters.mineOnlyTasks ? [] : db
       .select({
         id: projects.id,
         title: projects.name,
@@ -293,7 +294,7 @@ async function getProjectCalendarEvents(
           ...scopeConditions(scope, companyId, projectId, projects.id),
         ),
       ),
-    db
+    filters.mineOnlyTasks ? [] : db
       .select({
         id: milestones.id,
         title: milestones.name,
@@ -336,12 +337,13 @@ async function getProjectCalendarEvents(
           hasTeamModule(user, "tarefas") ? undefined : sql`false`,
           isNotNull(tasks.dueDate),
           between(tasks.dueDate, filters.from, filters.to),
+          filters.mineOnlyTasks ? and(taskAssignedTo(user.id), openTaskCondition) : undefined,
           ...scopeConditions(scope, companyId, projectId, tasks.projectId),
         ),
       ),
     // Cobranças em aberto (pendentes/vencidas) — sem vínculo com projeto
-    projectId
-      ? Promise.resolve([])
+    projectId || filters.mineOnlyTasks
+      ? []
       : db
           .select({
             id: charges.id,
@@ -444,6 +446,7 @@ async function getProjectCalendarEvents(
 /** Contagens de vencimentos não concluídos (escopo do usuário, sem filtros). */
 export async function getCalendarSummary(
   user: SessionUser,
+  filters: Pick<CalendarEventFilters, "mineOnlyTasks" | "companyId" | "projectId"> = {},
 ): Promise<CalendarSummary> {
   requireTeam(user);
   const scope = await visibleProjectScope(user);
@@ -469,8 +472,9 @@ export async function getCalendarSummary(
       ]
     : [];
 
+  const personalScope = filters.mineOnlyTasks ? await sanitizeFilters(scope, filters) : undefined;
   const [projectRows, milestoneRows, taskRows, chargeRows] = await Promise.all([
-    db
+    filters.mineOnlyTasks ? [] : db
       .select({ dueDate: projects.dueDate })
       .from(projects)
       .leftJoin(projectStatuses, eq(projects.statusId, projectStatuses.id))
@@ -483,7 +487,7 @@ export async function getCalendarSummary(
           ...scopeCondition,
         ),
       ),
-    db
+    filters.mineOnlyTasks ? [] : db
       .select({ dueDate: milestones.dueDate })
       .from(milestones)
       .innerJoin(projects, eq(milestones.projectId, projects.id))
@@ -507,10 +511,11 @@ export async function getCalendarSummary(
           isNotNull(tasks.dueDate),
           lte(tasks.dueDate, limit30),
           openTaskCondition,
-          ...scopeCondition,
+          filters.mineOnlyTasks ? taskAssignedTo(user.id) : undefined,
+          ...scopeConditions(scope, personalScope?.companyId, personalScope?.projectId, tasks.projectId),
         ),
       ),
-    db
+    filters.mineOnlyTasks ? [] : db
       .select({ dueDate: charges.dueDate })
       .from(charges)
       .where(

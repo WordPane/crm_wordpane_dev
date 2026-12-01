@@ -4,7 +4,7 @@ import { RelatedRecordLink } from "@/components/related-record-link";
 
 import { ListChecks, ShieldAlert } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { PriorityChip, StatusColorChip } from "@/components/chips";
 import { TaskBulkActions } from "@/components/tasks/task-bulk-actions";
@@ -27,7 +27,6 @@ import { formatMinutes } from "@/lib/validations/time";
 export function TasksTable({
   items,
   statuses,
-  teamUsers,
   canOpenProjects,
   clientIds,
 }: {
@@ -35,11 +34,11 @@ export function TasksTable({
   clientIds: string[] | null;
   items: TaskListItem[];
   statuses: StatusInfo[];
-  teamUsers: { id: string; name: string }[];
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const selectedIds = items.filter((task) => selected.has(task.id)).map((task) => task.id);
+  const selectedTasks = items.filter((task) => selected.has(task.id));
+  const selectedIds = selectedTasks.map((task) => task.id);
   const allSelected = items.length > 0 && selectedIds.length === items.length;
   const someSelected = selectedIds.length > 0 && !allSelected;
 
@@ -58,11 +57,6 @@ export function TasksTable({
     setSelected(next);
   }
 
-  const teamUserOptions = useMemo(
-    () => teamUsers.map((u) => ({ id: u.id, name: u.name })),
-    [teamUsers],
-  );
-
   return (
     <div className="space-y-3">
       <label className="inline-flex items-center gap-2 text-sm text-muted-foreground">
@@ -72,7 +66,8 @@ export function TasksTable({
       <TaskBulkActions
         selectedIds={selectedIds}
         statuses={statuses}
-        teamUsers={teamUserOptions}
+        key={selectedIds.join(",")}
+        projectIds={[...new Set(selectedTasks.map((task) => task.projectId))]}
         onClear={() => setSelected(new Set())}
       />
 
@@ -85,7 +80,7 @@ export function TasksTable({
               <TableHead>Empresa</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Prioridade</TableHead>
-              <TableHead>Responsável</TableHead>
+              <TableHead>Responsáveis</TableHead>
               <TableHead className="text-right">Horas</TableHead>
               <TableHead className="pr-4">Prazo</TableHead>
             </TableRow>
@@ -156,8 +151,8 @@ export function TasksTable({
                   <TableCell label="Prioridade">
                     <PriorityChip priority={t.priority} />
                   </TableCell>
-                  <TableCell label="Responsável" className="text-muted-foreground">
-                    {t.ownerName ?? "—"}
+                  <TableCell label="Responsáveis" className="text-muted-foreground">
+                    {t.assignees.map((person) => person.name).join(", ") || "—"}
                   </TableCell>
                   <TableCell label="Horas" className="text-right text-muted-foreground tabular-nums">
                     {t.trackedMinutes > 0 ? formatMinutes(t.trackedMinutes) : "—"}

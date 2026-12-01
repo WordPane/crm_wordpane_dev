@@ -16,7 +16,6 @@ import {
   listScopedMilestones,
 } from "@/lib/queries/demands";
 import { listProjects } from "@/lib/queries/projects";
-import { listTeamSelectOptions } from "@/lib/queries/team";
 import { demandQueueOptions, demandStatuses } from "@/lib/validations/demand";
 
 export const metadata: Metadata = { title: "Demandas" };
@@ -42,13 +41,12 @@ export default async function DemandsPage({
     : "";
 
   const canTasks = hasTeamModule(user, "tarefas");
-  const [items, openCount, projects, milestones, teamUsers] =
+  const [items, openCount, projects, milestones] =
     await Promise.all([
       listDemands(user, { status: status || undefined, mine, queue }),
       countOpenDemands(user),
       canTasks || user.role === "super_admin" ? listProjects(user) : [],
       canTasks ? listScopedMilestones(user) : [],
-      listTeamSelectOptions(user),
     ]);
 
   return (
@@ -93,7 +91,6 @@ export default async function DemandsPage({
             companyId: p.companyId,
           }))}
           milestones={milestones}
-          teamUsers={teamUsers}
           canManage={user.role === "super_admin"}
         />
       )}

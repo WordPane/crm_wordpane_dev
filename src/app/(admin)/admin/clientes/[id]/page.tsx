@@ -51,7 +51,6 @@ import {
 } from "@/lib/queries/maintenance";
 import { listProjects } from "@/lib/queries/projects";
 import { listTags, tagsByCompany } from "@/lib/queries/tags";
-import { listTeamSelectOptions } from "@/lib/queries/team";
 import { formatCurrency, formatDate } from "@/lib/utils/format";
 import { companyToFormValues } from "@/lib/validations/company";
 
@@ -103,7 +102,7 @@ export default async function CompanyDetailPage({
   }
   if (!company) notFound();
 
-  const [companyUsers, admins, companyProjects, companyDemands, milestones, teamUsers, planInstances, maintenancePlans, maintenancePackages, contacts, companyDeals, stages, allTags, companyTagMap] =
+  const [companyUsers, admins, companyProjects, companyDemands, milestones, planInstances, maintenancePlans, maintenancePackages, contacts, companyDeals, stages, allTags, companyTagMap] =
     await Promise.all([
       listCompanyUsers(user, id),
       user.role === "super_admin"
@@ -112,7 +111,6 @@ export default async function CompanyDetailPage({
       allowedTabs.projetos || allowedTabs.manutencao || (allowedTabs.demandas && canTasks) ? listProjects(user, { companyId: id }) : [],
       allowedTabs.demandas ? listDemands(user, { companyId: id }) : [],
       allowedTabs.demandas && canTasks ? listScopedMilestones(user) : [],
-      listTeamSelectOptions(user),
       allowedTabs.manutencao ? getCompanyPlanInstances(user, id) : [],
       allowedTabs.manutencao ? listActiveMaintenancePlans(user) : [],
       allowedTabs.manutencao ? listActiveMaintenancePackages() : [],
@@ -404,7 +402,6 @@ export default async function CompanyDetailPage({
                     companyId: p.companyId,
                   }))}
                   milestones={milestones}
-                  teamUsers={teamUsers}
                   showCompany={false}
                   canManage={user.role === "super_admin"}
                 />

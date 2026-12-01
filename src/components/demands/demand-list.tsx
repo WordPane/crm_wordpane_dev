@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -24,6 +24,8 @@ import {
   DemandStatusChip,
   PriorityChip,
 } from "@/components/chips";
+import { TaskAssigneeSelect } from "@/components/tasks/task-assignees";
+import { getTaskAssigneeOptions } from "@/server/actions/tasks";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -84,7 +86,6 @@ type DemandListProps = {
   demands: DemandListItem[];
   projects: ProjectOption[];
   milestones: MilestoneOption[];
-  teamUsers: SelectOption[];
   /** false na tab Demandas da empresa (esconde a coluna Empresa). */
   showCompany?: boolean;
   /** super_admin: habilita editar/excluir demandas. */
@@ -99,7 +100,6 @@ export function DemandList({
   demands,
   projects,
   milestones,
-  teamUsers,
   showCompany = true,
   canManage = false,
   canOpenCompany,
@@ -383,7 +383,6 @@ export function DemandList({
           demand={converting}
           projects={projects.filter((p) => p.companyId === converting.companyId)}
           milestones={milestones}
-          teamUsers={teamUsers}
           open={converting !== null}
           onOpenChange={(open) => {
             if (!open) setConverting(null);
@@ -428,14 +427,12 @@ export function ConvertDemandDialog({
   demand,
   projects,
   milestones,
-  teamUsers,
   open,
   onOpenChange,
 }: {
   demand: Pick<DemandListItem, "id" | "title" | "projectId">;
   projects: SelectOption[];
   milestones: MilestoneOption[];
-  teamUsers: SelectOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -445,12 +442,27 @@ export function ConvertDemandDialog({
     demand.projectId ?? "",
   );
 
+  const [loaded, setLoaded] = useState<{ projectId: string; options: SelectOption[]; error?: string } | null>(null);
+  useEffect(() => {
+    if (!selectedProjectId) return;
+    let active = true;
+    getTaskAssigneeOptions([selectedProjectId]).then(result => {
+      if (active) setLoaded("error" in result
+        ? { projectId: selectedProjectId, options: [], error: result.error }
+        : { projectId: selectedProjectId, options: result.options });
+    }).catch(() => {
+      if (active) setLoaded({ projectId: selectedProjectId, options: [], error: "Não foi possível carregar a equipe do projeto." });
+    });
+    return () => { active = false; };
+  }, [selectedProjectId]);
+  const eligible = loaded?.projectId === selectedProjectId ? loaded : null;
+
   const form = useForm<ConvertDemandValues>({
     resolver: zodResolver(convertDemandSchema),
     defaultValues: {
       projectId: demand.projectId ?? "",
       milestoneId: "",
-      ownerId: "",
+      assigneeIds: [],
     },
   });
   const { errors, isSubmitting } = form.formState;
@@ -500,6 +512,7 @@ export function ConvertDemandDialog({
                       const next = !value || value === NONE ? "" : value;
                       field.onChange(next);
                       setSelectedProjectId(next);
+                      form.setValue("assigneeIds", []);
                       form.setValue("milestoneId", "");
                     }}
                   >
@@ -570,40 +583,20 @@ export function ConvertDemandDialog({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Responsável</Label>
                 <Controller
                   control={form.control}
-                  name="ownerId"
+                  name="assigneeIds"
                   render={({ field }) => (
-                    <Select
-                      value={field.value || NONE}
-                      onValueChange={(value) =>
-                        field.onChange(value === NONE ? "" : value)
-                      }
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Opcional">
-                          {(value: string | null) =>
-                            !value
-                              ? "Opcional"
-                              : value === NONE
-                                ? "Sem responsável"
-                                : (teamUsers.find((u) => u.id === value)?.name ??
-                                  "Opcional")
-                          }
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Sem responsável</SelectItem>
-                        {teamUsers.map((u) => (
-                          <SelectItem key={u.id} value={u.id}>
-                            {u.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <TaskAssigneeSelect
+                      options={eligible?.options ?? []}
+                      value={field.value ?? []}
+                      onChange={field.onChange}
+                      disabled={isSubmitting || !eligible || !!eligible.error}
+                    />
                   )}
                 />
+                {selectedProjectId && !eligible && <p role="status" className="text-xs text-muted-foreground">Carregando equipe…</p>}
+                {eligible?.error && <p role="alert" className="text-xs text-destructive">{eligible.error}</p>}
               </div>
             </div>
 

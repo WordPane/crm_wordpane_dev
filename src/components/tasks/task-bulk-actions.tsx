@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { TaskAssigneeSelect } from "@/components/tasks/task-assignees";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -14,31 +16,31 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { StatusInfo } from "@/lib/queries/projects";
-import { bulkDeleteTasks, bulkUpdateTasks } from "@/server/actions/tasks";
+import { bulkDeleteTasks, bulkUpdateTasks, getTaskAssigneeOptions } from "@/server/actions/tasks";
 
-const NONE = "__none__";
 const KEEP = "__keep__";
 
 type BulkAction =
   | { field: "statusId"; value: string }
-  | { field: "ownerId"; value: string }
   | { field: "visibleToClient"; value: boolean };
 
 export function TaskBulkActions({
   selectedIds,
   statuses,
-  teamUsers,
+  projectIds,
   onClear,
 }: {
   selectedIds: string[];
   statuses: StatusInfo[];
-  teamUsers: { id: string; name: string }[];
+  projectIds: string[];
   onClear: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [action, setAction] = useState<BulkAction | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [options, setOptions] = useState<{ id: string; name: string }[] | null>(null);
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
 
   const count = selectedIds.length;
   if (count === 0) return null;
@@ -49,9 +51,6 @@ export function TaskBulkActions({
       const result = await bulkUpdateTasks({
         taskIds: selectedIds,
         ...(action.field === "statusId" && { statusId: action.value }),
-        ...(action.field === "ownerId" && {
-          ownerId: action.value === NONE ? null : action.value,
-        }),
         ...(action.field === "visibleToClient" && {
           visibleToClient: action.value,
         }),
@@ -62,6 +61,26 @@ export function TaskBulkActions({
       }
       toast.success(`${count} ${count === 1 ? "tarefa atualizada" : "tarefas atualizadas"}.`);
       setAction(null);
+      onClear();
+      router.refresh();
+    });
+  }
+
+  function openAssignees() {
+    startTransition(async () => {
+      const result = await getTaskAssigneeOptions(projectIds);
+      if ("error" in result) { toast.error(result.error); return; }
+      setAssigneeIds([]);
+      setOptions(result.options);
+    });
+  }
+
+  function replaceAssignees() {
+    startTransition(async () => {
+      const result = await bulkUpdateTasks({ taskIds: selectedIds, assigneeIds });
+      if ("error" in result) { toast.error(result.error); return; }
+      toast.success("Responsáveis atualizados.");
+      setOptions(null);
       onClear();
       router.refresh();
     });
@@ -108,25 +127,27 @@ export function TaskBulkActions({
         </SelectContent>
       </Select>
 
-      <Select
-        value={action?.field === "ownerId" ? action.value ?? NONE : KEEP}
-        onValueChange={(value) =>
-          setAction(value && value !== KEEP ? { field: "ownerId", value } : null)
-        }
-      >
-        <SelectTrigger className="w-44" aria-label="Alterar responsável">
-          <SelectValue placeholder="Alterar responsável" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={KEEP}>Alterar responsável</SelectItem>
-          <SelectItem value={NONE}>Sem responsável</SelectItem>
-          {teamUsers.map((u) => (
-            <SelectItem key={u.id} value={u.id}>
-              {u.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={openAssignees}>
+        Alterar responsáveis
+      </Button>
+      {options && (
+        <Dialog open onOpenChange={(open) => { if (!open) setOptions(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Alterar responsáveis</DialogTitle>
+              <DialogDescription>
+                A seleção substituirá os responsáveis de {count === 1 ? "uma tarefa" : `${count} tarefas`}.
+                Deixe a lista vazia para remover todos.
+              </DialogDescription>
+            </DialogHeader>
+            <TaskAssigneeSelect options={options} value={assigneeIds} onChange={setAssigneeIds} disabled={pending} />
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setOptions(null)}>Cancelar</Button>
+              <Button type="button" onClick={replaceAssignees} disabled={pending}>Salvar responsáveis</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       <Select
         value={

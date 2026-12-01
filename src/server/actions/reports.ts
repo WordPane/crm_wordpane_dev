@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/access/permissions";
 import { toCsv } from "@/lib/reports/export-csv";
 import { formatCurrency } from "@/lib/utils/format";
 import { listProjects } from "@/lib/queries/projects";
-import { listTasks } from "@/lib/queries/tasks";
+import { listTasks, type TaskListFilters } from "@/lib/queries/tasks";
 import { listCharges, type ChargeFilters } from "@/lib/queries/finance";
 import { actionError, type ActionResult } from "@/server/actions/utils";
 
@@ -37,11 +37,11 @@ export async function exportProjectsCsv(): Promise<CsvResult> {
   }
 }
 
-export async function exportTasksCsv(): Promise<CsvResult> {
+export async function exportTasksCsv(filters: TaskListFilters = {}): Promise<CsvResult> {
   try {
     const user = await requireUser();
     requireTeamModule(user, "tarefas");
-    const items = await listTasks(user);
+    const items = await listTasks(user, filters);
     const csv = toCsv(
       items.map((t) => ({
         Tarefa: t.title,
@@ -49,7 +49,7 @@ export async function exportTasksCsv(): Promise<CsvResult> {
         Empresa: t.companyName,
         Status: t.status?.name ?? "—",
         Prioridade: t.priority,
-        Responsavel: t.ownerName ?? "—",
+        Responsaveis: t.assignees.map((person) => person.name).join(", ") || "—",
         Prazo: t.dueDate,
         ConcluidaEm: t.completedAt ?? "—",
       })),

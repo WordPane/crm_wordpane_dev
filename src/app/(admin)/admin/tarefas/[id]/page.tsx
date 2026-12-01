@@ -47,7 +47,7 @@ import {
   listTaskDependencies,
   listTaskDependents,
 } from "@/lib/queries/tasks";
-import { listTeamSelectOptions } from "@/lib/queries/team";
+import { listEligibleTaskAssignees } from "@/lib/tasks/assignees";
 import { getRunningTimer, listTaskTimeEntries } from "@/lib/queries/time";
 import {
   businessToday,
@@ -102,7 +102,7 @@ export default async function TaskDetailPage({
     runningTimer,
   ] = await Promise.all([
     listActiveTaskStatuses(user),
-    listTeamSelectOptions(user),
+    listEligibleTaskAssignees(project.id),
     listTaskComments(user, task.id),
     listTaskAttachments(user, task.id),
     listTaskActivities(user, task.id),
@@ -169,6 +169,8 @@ export default async function TaskDetailPage({
           <div className="flex items-center gap-2">
             <TaskEditDialog
               taskId={task.id}
+              assignees={detail.assignees}
+              assigneeOptions={teamUsers}
               title={task.title}
               description={task.description ?? ""}
               priority={task.priority}
@@ -342,7 +344,7 @@ export default async function TaskDetailPage({
             <CardContent className="space-y-4">
               <TaskSidebarControls
                 taskId={task.id}
-                ownerId={task.ownerId}
+                assignees={detail.assignees}
                 statusId={task.statusId}
                 milestoneId={task.milestoneId}
                 milestones={projectMilestones}

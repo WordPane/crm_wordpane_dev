@@ -33,7 +33,7 @@ export function TaskFilters({
   projectId,
   due,
   showDone,
-  unassigned,
+  assigneeFilter,
   statuses,
   projects,
 }: {
@@ -43,7 +43,7 @@ export function TaskFilters({
   projectId: string;
   due: string;
   showDone: boolean;
-  unassigned: boolean;
+  assigneeFilter: "" | "minhas" | "sem";
   statuses: StatusInfo[];
   projects: { id: string; name: string }[];
 }) {
@@ -172,10 +172,21 @@ export function TaskFilters({
         </SelectContent>
       </Select>
 
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Checkbox checked={unassigned} onCheckedChange={(checked) => updateParam("responsavel", checked ? "sem" : "")} />
-        Sem responsável
-      </label>
+      <Select
+        value={assigneeFilter || ALL}
+        onValueChange={(value) => updateParam("responsavel", value === ALL ? "" : value ?? "")}
+      >
+        <SelectTrigger aria-label="Filtrar por responsável">
+          <SelectValue>
+            {assigneeFilter === "minhas" ? "Minhas tarefas" : assigneeFilter === "sem" ? "Sem responsável" : "Todos os responsáveis"}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>Todos os responsáveis</SelectItem>
+          <SelectItem value="minhas">Minhas tarefas</SelectItem>
+          <SelectItem value="sem">Sem responsável</SelectItem>
+        </SelectContent>
+      </Select>
       <label className="flex items-center gap-2 text-sm text-muted-foreground">
         <Checkbox
           checked={showDone}

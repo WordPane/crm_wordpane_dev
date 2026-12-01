@@ -505,6 +505,23 @@ export const taskRecurrenceRules = pgTable(
   ],
 );
 
+// O primeiro responsável permanece em owner_id para compatibilidade com tarefas existentes.
+export const taskAssignees = pgTable("task_assignees", {
+  taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+}, t => [primaryKey({ columns: [t.taskId, t.userId] }), index("task_assignees_user_idx").on(t.userId)]);
+
+export const taskRecurrenceAssignees = pgTable("task_recurrence_assignees", {
+  ruleId: uuid("rule_id").notNull().references(() => taskRecurrenceRules.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+}, t => [primaryKey({ columns: [t.ruleId, t.userId] })]);
+
+export const taskReminderReceipts = pgTable("task_reminder_receipts", {
+  taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  latestDate: date("latest_date").notNull(),
+}, t => [primaryKey({ columns: [t.taskId, t.userId] })]);
+
 export const taskRecurrenceRulesRelations = relations(
   taskRecurrenceRules,
   ({ one }) => ({

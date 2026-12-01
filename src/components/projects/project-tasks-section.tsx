@@ -71,6 +71,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { TaskAssigneeEditor, TaskAssigneeSelect } from "@/components/tasks/task-assignees";
 import { ViewToggle, type ViewMode } from "@/components/ui/view-toggle";
 import type { ProjectDetail, ProjectTaskItem, StatusInfo } from "@/lib/queries/projects";
 import { isTaskCompleted } from "@/lib/tasks/completion";
@@ -139,7 +140,7 @@ function TaskRow({
         </TooltipProvider>
       )}
       <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span>{task.ownerName ?? "—"}</span>
+        <span>{task.assignees.map((person) => person.name).join(", ") || "—"}</span>
         {task.status ? (
           <StatusColorChip name={task.status.name} color={task.status.color} />
         ) : (
@@ -243,15 +244,8 @@ export function ProjectTasksSection({
   // Filtros combinados: responsável + mostrar/ocultar concluídas
   const visibleTasks = tasks.filter((t) => {
     if (showDone === "nao" && isTaskCompleted(t)) return false;
-    if (ownerFilter === "minhas" && t.ownerId !== currentUserId) return false;
-    if (
-      ownerFilter !== "todos" &&
-      ownerFilter !== "minhas" &&
-      t.ownerId !== ownerFilter
-    ) {
-      return false;
-    }
-    return true;
+    const personId = ownerFilter === "minhas" ? currentUserId : ownerFilter;
+    return ownerFilter === "todos" || t.assignees.some((person) => person.id === personId);
   });
 
   const milestoneNames = new Map(milestones.map((m) => [m.id, m.name]));
@@ -501,10 +495,16 @@ export function ProjectTasksSection({
             <summary className="cursor-pointer font-medium">Recorrências do projeto ({recurrences.length})</summary>
             <ul className="mt-2 divide-y">
               {recurrences.map((rule) => (
-                <li key={rule.id} className="flex items-center justify-between gap-4 py-2">
-                  <span>{rule.title}<span className="block text-xs capitalize text-muted-foreground">
+                <li key={rule.id} className="flex flex-wrap items-end gap-3 py-2">
+                  <span className="min-w-40 flex-1 self-center">{rule.title}<span className="block text-xs capitalize text-muted-foreground">
                     {rule.frequency}{rule.endDate && ` · até ${formatDate(rule.endDate)}`}
                   </span></span>
+                  <div className="w-full min-w-0 sm:w-52">
+                    <TaskAssigneeEditor
+                      assignees={rule.assignees} options={teamUsers}
+                      onSave={(assigneeIds, expectedAssigneeIds) => updateTaskRecurrence(rule.id, { assigneeIds, expectedAssigneeIds })}
+                    />
+                  </div>
                   <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => {
                     if (!window.confirm(`Encerrar as próximas ocorrências de “${rule.title}”? As tarefas geradas continuam no projeto.`)) return;
                     startTransition(async () => {
@@ -668,7 +668,7 @@ function DraggableTaskCard({
             Bloqueada
           </span>
         )}
-        <span className="ml-auto">{task.ownerName ?? "—"}</span>
+        <span className="ml-auto">{task.assignees.map((person) => person.name).join(", ") || "—"}</span>
       </div>
     </div>
   );
@@ -694,7 +694,7 @@ const recurrenceFormSchema = z.object({
   title: taskFormSchema.shape.title,
   description: taskFormSchema.shape.description,
   milestoneId: taskFormSchema.shape.milestoneId,
-  ownerId: taskFormSchema.shape.ownerId,
+  assigneeIds: taskFormSchema.shape.assigneeIds,
   priority: taskFormSchema.shape.priority,
   statusId: taskFormSchema.shape.statusId,
   visibleToClient: taskFormSchema.shape.visibleToClient,
@@ -734,7 +734,7 @@ function TaskDialog({
       title: "",
       description: "",
       milestoneId: defaultMilestoneId,
-      ownerId: "",
+      assigneeIds: [],
       priority: "media",
       dueDate: "",
       statusId: statuses[0]?.id ?? "",
@@ -755,7 +755,7 @@ function TaskDialog({
         title: values.title,
         description: values.description,
         milestoneId: values.milestoneId,
-        ownerId: values.ownerId,
+        assigneeIds: values.assigneeIds,
         priority: values.priority,
         statusId: values.statusId,
         visibleToClient: values.visibleToClient,
@@ -865,40 +865,13 @@ function TaskDialog({
                 )}
               />
             </div>
-            <div className="space-y-1.5">
-              <Label>Responsável</Label>
-              <Controller
-                control={form.control}
-                name="ownerId"
-                render={({ field }) => (
-                  <Select
-                    value={field.value || NONE}
-                    onValueChange={(value) =>
-                      field.onChange(value === NONE ? "" : value)
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Selecione">
-                        {(value: string | null) =>
-                          !value || value === NONE
-                            ? "Sem responsável"
-                            : (teamUsers.find((u) => u.id === value)?.name ??
-                              "Selecione")
-                        }
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>Sem responsável</SelectItem>
-                      {teamUsers.map((u) => (
-                        <SelectItem key={u.id} value={u.id}>
-                          {u.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
+            <Controller
+              control={form.control}
+              name="assigneeIds"
+              render={({ field }) => (
+                <TaskAssigneeSelect value={field.value ?? []} options={teamUsers} onChange={field.onChange} />
+              )}
+            />
             <div className="space-y-1.5">
               <Label>Prioridade</Label>
               <Controller
