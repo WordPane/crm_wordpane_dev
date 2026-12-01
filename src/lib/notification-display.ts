@@ -24,6 +24,7 @@ const ICONS: Record<string, LucideIcon> = {
   comment: MessageSquare,
   "demand.created": Inbox,
   "demand.status": Inbox,
+  "demand.message": MessageSquare,
   "registration.created": UserPlus,
   "task.assigned": UserCheck,
   "deal.follow_up": PhoneCall,

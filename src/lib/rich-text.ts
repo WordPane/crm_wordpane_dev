@@ -30,6 +30,25 @@ export function sanitizeCommentHtml(html: string): string {
   });
 }
 
+/** HTML dos artigos da base de conhecimento (títulos e citações liberados). */
+export function sanitizeArticleHtml(html: string): string {
+  return sanitizeHtml(html, {
+    allowedTags: [
+      "p", "br", "strong", "b", "em", "i", "u", "s", "a", "img",
+      "ul", "ol", "li", "h2", "h3", "blockquote", "code", "pre", "hr",
+    ],
+    allowedAttributes: {
+      a: ["href", "target", "rel"],
+      img: ["src", "alt"],
+    },
+    allowedSchemes: ["http", "https", "mailto", "tel"],
+    transformTags: {
+      a: sanitizeHtml.simpleTransform("a", { target: "_blank", rel: "noopener noreferrer" }),
+    },
+    disallowedTagsMode: "discard",
+  });
+}
+
 /**
  * Extrai menções de usuários (@) e tarefas (#) do HTML sanitizado.
  * As menções do TipTap são renderizadas como:

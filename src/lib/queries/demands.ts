@@ -16,6 +16,7 @@ import {
   users,
   type Demand,
 } from "@/lib/db/schema";
+import { demandThreadInfo, type DemandThreadInfo } from "@/lib/queries/support";
 
 export type DemandAttachmentItem = {
   id: string;
@@ -40,6 +41,8 @@ export type DemandListItem = {
   authorName: string | null;
   /** Anexos enviados pelo cliente junto com a demanda. */
   attachments: DemandAttachmentItem[];
+  /** Conversa: mensagens públicas e quem falou por último. */
+  thread: DemandThreadInfo;
 };
 
 export type DemandListFilters = {
@@ -118,9 +121,12 @@ export async function listDemands(
     attachmentsByDemand.set(file.demandId, list);
   }
 
+  const threads = await demandThreadInfo(rows.map((r) => r.id));
+
   return rows.map((row) => ({
     ...row,
     attachments: attachmentsByDemand.get(row.id) ?? [],
+    thread: threads.get(row.id) ?? { messageCount: 0, lastFrom: null },
   }));
 }
 

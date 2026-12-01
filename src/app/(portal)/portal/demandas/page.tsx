@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRight, Inbox, Plus } from "lucide-react";
+import { ArrowRight, Inbox, MessageSquare, Plus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -64,12 +64,22 @@ export default async function PortalDemandsPage() {
           {demands.map((demand) => (
             <li
               key={demand.id}
-              className="rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+              className="relative rounded-xl bg-card p-4 ring-1 ring-foreground/10 transition-colors hover:bg-muted/40"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                <Link
+                  href={`/portal/demandas/${demand.id}`}
+                  className="min-w-0 flex-1 truncate text-sm font-semibold transition-colors after:absolute after:inset-0 hover:text-primary"
+                >
                   {demand.title}
-                </span>
+                </Link>
+                {demand.thread.lastFrom === "team" &&
+                  demand.status !== "concluida" &&
+                  demand.status !== "recusada" && (
+                    <span className="chip border-primary/30! bg-primary/10! text-primary!">
+                      Nova resposta
+                    </span>
+                  )}
                 <DemandCategoryChip category={demand.category} />
                 <PriorityChip priority={demand.priority} />
                 <DemandStatusChip status={demand.status} />
@@ -78,16 +88,23 @@ export default async function PortalDemandsPage() {
                 {demand.project && (
                   <Link
                     href={`/portal/projetos/${demand.project.id}`}
-                    className="inline-flex items-center gap-1 font-medium text-primary transition-colors hover:text-foreground"
+                    className="relative z-10 inline-flex items-center gap-1 font-medium text-primary transition-colors hover:text-foreground"
                   >
                     {demand.project.name}
                   </Link>
                 )}
                 <span>Enviada em {formatDate(demand.createdAt)}</span>
+                {demand.thread.messageCount > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <MessageSquare className="size-3" />
+                    {demand.thread.messageCount}{" "}
+                    {demand.thread.messageCount === 1 ? "mensagem" : "mensagens"}
+                  </span>
+                )}
                 {demand.task?.visible && (
                   <Link
                     href={`/portal/projetos/${demand.task.projectId}/tarefas/${demand.task.id}`}
-                    className="inline-flex items-center gap-1 font-medium text-primary transition-colors hover:text-foreground"
+                    className="relative z-10 inline-flex items-center gap-1 font-medium text-primary transition-colors hover:text-foreground"
                   >
                     Ver tarefa vinculada
                     <ArrowRight className="size-3" />

@@ -2,6 +2,7 @@
 
 import { BrandLogo } from "@/components/brand-logo";
 import {
+  BookOpen,
   Building2,
   CalendarDays,
   ChartColumn,
@@ -59,7 +60,13 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/admin/projetos", label: "Projetos", icon: FolderKanban, shortcut: "P" },
       { href: "/admin/tarefas", label: "Tarefas", icon: ListChecks, shortcut: "T" },
+    ],
+  },
+  {
+    label: "Suporte",
+    items: [
       { href: "/admin/demandas", label: "Demandas", icon: Inbox, shortcut: "M" },
+      { href: "/admin/conhecimento", label: "Conhecimento", icon: BookOpen, shortcut: "B" },
     ],
   },
   {

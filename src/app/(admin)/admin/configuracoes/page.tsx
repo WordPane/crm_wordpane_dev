@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { Building2, FolderKanban, Plug, Target, Wallet } from "lucide-react";
+import { Building2, FolderKanban, LifeBuoy, Plug, Target, Wallet } from "lucide-react";
 
 import { AsaasSettingsForm } from "@/components/settings/asaas-settings-form";
 import { BrandSettingsForm } from "@/components/settings/brand-settings-form";
@@ -15,6 +15,7 @@ import {
   StatusList,
   StatusManager,
 } from "@/components/settings/status-manager";
+import { ReplyTemplateManager } from "@/components/settings/reply-template-manager";
 import { SettingsTabs, type SettingsTab } from "@/components/settings/settings-tabs";
 import { TagManager } from "@/components/settings/tag-manager";
 import { TemplateManager } from "@/components/settings/template-manager";
@@ -26,6 +27,7 @@ import { getIssuer } from "@/lib/issuer";
 import { getChargeReminderSettings } from "@/lib/finance/reminder-settings";
 import { getLeadCaptureSettings } from "@/lib/leads/settings";
 import { listExpenseCategories } from "@/lib/queries/expenses";
+import { listReplyTemplates } from "@/lib/queries/support";
 import { listTagsWithUsage } from "@/lib/queries/tags";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import {
@@ -46,7 +48,7 @@ export default async function SettingsPage({
   const user = await requireUser();
   if (user.role !== "super_admin") redirect("/admin/dashboard");
 
-  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, leadCapture, owners, tags, reminderSettings, expenseCategories] =
+  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, leadCapture, owners, tags, reminderSettings, expenseCategories, replyTemplates] =
     await Promise.all([
       listProjectStatusesWithUsage(user),
       listTaskStatusesWithUsage(user),
@@ -61,6 +63,7 @@ export default async function SettingsPage({
       listTagsWithUsage(),
       getChargeReminderSettings(),
       listExpenseCategories(),
+      listReplyTemplates(),
     ]);
 
   // URL pública usada nos códigos de integração do site
@@ -131,6 +134,14 @@ export default async function SettingsPage({
           <ExpenseCategoryManager tags={expenseCategories} />
         </>
       ),
+    },
+    {
+      value: "suporte",
+      label: "Suporte",
+      icon: <LifeBuoy />,
+      description:
+        "Respostas prontas para a conversa das demandas. Os artigos de ajuda ficam em Base de conhecimento.",
+      content: <ReplyTemplateManager templates={replyTemplates} />,
     },
     {
       value: "integracoes",
