@@ -34,7 +34,7 @@ atribuídas.
 
 ## Setup
 
-Pré-requisitos: Node 20+ e um banco Postgres no [Neon](https://neon.tech).
+A instalação requer Node.js 22.12 ou superior e PostgreSQL.
 
 ```bash
 # 1. Dependências
