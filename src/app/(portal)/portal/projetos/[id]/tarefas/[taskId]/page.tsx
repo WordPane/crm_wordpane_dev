@@ -1,3 +1,4 @@
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import type { Metadata } from "next";
 import { ArrowLeft, Calendar, CheckCircle2, ChevronRight, Circle } from "lucide-react";
 import Link from "next/link";
@@ -54,7 +55,7 @@ export default async function PortalTaskDetailPage({
       : Promise.resolve([]),
     listMentionableTasks(project.id),
   ]);
-  const overdue = !task.completedAt && isOverdue(task.dueDate);
+  const overdue = !isTaskCompleted({ completedAt: task.completedAt, status }) && isOverdue(task.dueDate);
   const doneItems = checklist.filter((item) => item.done).length;
   const checklistPercent =
     checklist.length > 0 ? Math.round((doneItems / checklist.length) * 100) : 0;

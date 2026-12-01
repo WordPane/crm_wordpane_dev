@@ -21,6 +21,7 @@ import { PriorityChip, StatusColorChip } from "@/components/chips";
 import { TaskTimerButton } from "@/components/time/task-timer-button";
 import type { StatusInfo } from "@/lib/queries/projects";
 import type { TaskListItem } from "@/lib/queries/tasks";
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import { cn } from "@/lib/utils";
 import { formatDate, isOverdue } from "@/lib/utils/format";
 import { formatMinutes } from "@/lib/validations/time";
@@ -31,10 +32,14 @@ const NO_STATUS = "__sem_status__";
 /** Quadro de tarefas por status: arraste para mudar o status. */
 export function TaskBoard({
   items,
+  hideCompleted,
+  statusFilter,
   statuses,
   running,
 }: {
   items: TaskListItem[];
+  hideCompleted: boolean;
+  statusFilter: string;
   statuses: StatusInfo[];
   /** Cronômetro da pessoa: tarefa e início (ISO). */
   running: { taskId: string; startedAt: string } | null;
@@ -44,10 +49,14 @@ export function TaskBoard({
   const [, startTransition] = useTransition();
   const [optimistic, applyMove] = useOptimistic(
     items,
-    (state, move: { taskId: string; status: StatusInfo }) =>
-      state.map((t) =>
-        t.id === move.taskId ? { ...t, status: move.status } : t,
-      ),
+    (state, move: { taskId: string; status: StatusInfo; completedAt: Date | null }) => {
+      if ((hideCompleted && move.status.isFinal) || (statusFilter && statusFilter !== move.status.id)) {
+        return state.filter((task) => task.id !== move.taskId);
+      }
+      return state.map((task) => task.id === move.taskId
+        ? { ...task, status: move.status, completedAt: move.completedAt }
+        : task);
+    },
   );
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -75,7 +84,7 @@ export function TaskBoard({
     const status = statuses.find((s) => s.id === statusId);
     if (!status) return;
     startTransition(async () => {
-      applyMove({ taskId, status });
+      applyMove({ taskId, status, completedAt: status.isFinal ? new Date() : null });
       const result = await updateTaskStatus(taskId, statusId);
       if ("error" in result) {
         toast.error(result.error);
@@ -87,14 +96,14 @@ export function TaskBoard({
   }
 
   function handleDragStart(event: DragStartEvent) {
-    setActive(items.find((t) => t.id === event.active.id) ?? null);
+    setActive(optimistic.find((t) => t.id === event.active.id) ?? null);
   }
 
   function handleDragEnd(event: DragEndEvent) {
     setActive(null);
     const overId = event.over?.id;
     if (typeof overId !== "string" || overId === NO_STATUS) return;
-    const task = items.find((t) => t.id === event.active.id);
+    const task = optimistic.find((t) => t.id === event.active.id);
     if (!task || task.status?.id === overId) return;
     move(task.id, overId);
   }
@@ -111,9 +120,7 @@ export function TaskBoard({
           <Column key={column.id} id={column.id} status={column.status} count={column.items.length}>
             {column.items.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border/70 px-3 py-6 text-center text-xs text-muted-foreground">
-                {column.status.isFinal
-                  ? "Concluídas nos últimos 14 dias aparecem aqui."
-                  : "Arraste uma tarefa para cá."}
+                Arraste uma tarefa para cá.
               </p>
             ) : (
               column.items.map((task) => (
@@ -198,7 +205,7 @@ function CardBody({
   runningStartedAt: string | null;
   dragging?: boolean;
 }) {
-  const done = Boolean(task.completedAt) || Boolean(task.status?.isFinal);
+  const done = isTaskCompleted(task);
   const overdue = !done && isOverdue(task.dueDate);
   return (
     <article

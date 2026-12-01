@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import type { StatusInfo } from "@/lib/queries/projects";
 import type { TaskListItem } from "@/lib/queries/tasks";
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import { formatDate, isOverdue } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { formatMinutes } from "@/lib/validations/time";
@@ -32,8 +33,9 @@ export function TasksTable({
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const allSelected = items.length > 0 && selected.size === items.length;
-  const someSelected = selected.size > 0 && selected.size < items.length;
+  const selectedIds = items.filter((task) => selected.has(task.id)).map((task) => task.id);
+  const allSelected = items.length > 0 && selectedIds.length === items.length;
+  const someSelected = selectedIds.length > 0 && !allSelected;
 
   function toggleAll() {
     if (allSelected) {
@@ -44,7 +46,7 @@ export function TasksTable({
   }
 
   function toggle(id: string) {
-    const next = new Set(selected);
+    const next = new Set(selectedIds);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setSelected(next);
@@ -62,7 +64,7 @@ export function TasksTable({
         Selecionar todas
       </label>
       <TaskBulkActions
-        selectedIds={[...selected]}
+        selectedIds={selectedIds}
         statuses={statuses}
         teamUsers={teamUserOptions}
         onClear={() => setSelected(new Set())}
@@ -84,7 +86,7 @@ export function TasksTable({
           </TableHeader>
           <TableBody>
             {items.map((t) => {
-              const overdue = !t.completedAt && isOverdue(t.dueDate);
+              const overdue = !isTaskCompleted(t) && isOverdue(t.dueDate);
               return (
                 <TableRow key={t.id}>
                   <TableCell className="pl-4">

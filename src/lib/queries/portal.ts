@@ -41,7 +41,7 @@ import {
 import type { ActivityItem } from "@/lib/queries/activities";
 import type { AttachmentItem } from "@/lib/queries/attachments";
 import type { CommentItem } from "@/lib/queries/comments";
-import { chargePortfolioCondition, demandQueueCondition } from "@/lib/queries/operational-filters";
+import { chargePortfolioCondition, completedTaskCondition, demandQueueCondition, openTaskCondition } from "@/lib/queries/operational-filters";
 import type { StatusInfo } from "@/lib/queries/projects";
 import type { QuoteAttachmentItem } from "@/lib/queries/quotes";
 import { demandThreadInfo, type DemandThreadInfo } from "@/lib/queries/support";
@@ -256,7 +256,7 @@ async function visibleTaskProgressByProject(
     .select({
       projectId: tasks.projectId,
       total: sql<number>`count(*)::int`,
-      done: sql<number>`count(*) filter (where ${taskStatuses.isFinal})::int`,
+      done: sql<number>`count(*) filter (where ${completedTaskCondition})::int`,
     })
     .from(tasks)
     .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
@@ -320,11 +320,12 @@ export async function getPortalDashboard(
         })
         .from(tasks)
         .innerJoin(projects, eq(tasks.projectId, projects.id))
+        .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
         .where(
           and(
             eq(projects.companyId, companyId),
             eq(tasks.visibleToClient, true),
-            isNull(tasks.completedAt),
+            openTaskCondition,
             sql`${tasks.dueDate} >= ${SQL_TODAY}`,
           ),
         )

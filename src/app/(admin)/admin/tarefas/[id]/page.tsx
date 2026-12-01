@@ -1,3 +1,4 @@
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import type { Metadata } from "next";
 import { ArrowLeft, ChevronRight, Clock } from "lucide-react";
 import Link from "next/link";
@@ -115,7 +116,7 @@ export default async function TaskDetailPage({
     .filter((e) => e.endedAt)
     .reduce((sum, e) => sum + e.minutes, 0);
 
-  const overdue = !task.completedAt && isOverdue(task.dueDate);
+  const overdue = !isTaskCompleted({ completedAt: task.completedAt, status }) && isOverdue(task.dueDate);
   const backHref = fromProject
     ? `/admin/projetos/${project.id}?tab=tarefas`
     : "/admin/tarefas";

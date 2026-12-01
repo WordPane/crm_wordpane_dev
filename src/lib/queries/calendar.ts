@@ -36,6 +36,7 @@ import {
 } from "@/lib/db/schema";
 import { dealScope } from "@/lib/queries/deals";
 import { meetingScope } from "@/lib/queries/meetings";
+import { completedTaskCondition, openTaskCondition } from "@/lib/queries/operational-filters";
 import { chargeStatusLabels } from "@/lib/validations/finance";
 import { milestoneStatusLabels } from "@/lib/validations/project";
 import { businessToday, formatCurrency } from "@/lib/utils/format";
@@ -320,7 +321,7 @@ async function getProjectCalendarEvents(
         companyName: companyName,
         statusName: taskStatuses.name,
         statusColor: taskStatuses.color,
-        statusIsFinal: taskStatuses.isFinal,
+        done: completedTaskCondition,
       })
       .from(tasks)
       .innerJoin(projects, eq(tasks.projectId, projects.id))
@@ -398,7 +399,7 @@ async function getProjectCalendarEvents(
       };
     }),
     ...taskRows.map((r): CalendarEvent => {
-      const done = r.statusIsFinal === true;
+      const done = r.done;
       const date = r.dueDate!;
       return {
         id: r.id,
@@ -452,10 +453,6 @@ export async function getCalendarSummary(
     isNull(projectStatuses.isFinal),
     eq(projectStatuses.isFinal, false),
   );
-  const taskNotDone = or(
-    isNull(taskStatuses.isFinal),
-    eq(taskStatuses.isFinal, false),
-  );
 
   const scopeCondition = scope
     ? [
@@ -500,7 +497,7 @@ export async function getCalendarSummary(
         and(
           isNotNull(tasks.dueDate),
           lte(tasks.dueDate, limit30),
-          taskNotDone,
+          openTaskCondition,
           ...scopeCondition,
         ),
       ),

@@ -10,8 +10,8 @@ import {
 } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
 import { SQL_TODAY } from "@/lib/db/business-date";
-import { charges, companies, demands, projects, tasks, type Demand, type Task } from "@/lib/db/schema";
-import { chargePortfolioCondition, demandQueueCondition, firstResponseDeadline, firstResponseOrder } from "@/lib/queries/operational-filters";
+import { charges, companies, demands, projects, tasks, taskStatuses, type Demand, type Task } from "@/lib/db/schema";
+import { chargePortfolioCondition, demandQueueCondition, firstResponseDeadline, firstResponseOrder, openTaskCondition } from "@/lib/queries/operational-filters";
 import { businessToday, daysUntilDate } from "@/lib/utils/format";
 
 export type RevenueMonth = {
@@ -91,11 +91,12 @@ async function getDemandWork(companyFilter: SQL | undefined) {
 }
 
 async function getTaskWork(projectFilter: SQL | undefined) {
-  const open = and(projectFilter, isNull(tasks.completedAt), isNotNull(tasks.dueDate));
+  const open = and(projectFilter, openTaskCondition, isNotNull(tasks.dueDate));
   const [[summary], rows] = await Promise.all([
     db.select({ overdueTaskCount: count() })
       .from(tasks)
       .innerJoin(projects, eq(projects.id, tasks.projectId))
+      .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
       .where(and(open, lt(tasks.dueDate, SQL_TODAY))),
     db.select({
       id: tasks.id,
@@ -105,6 +106,7 @@ async function getTaskWork(projectFilter: SQL | undefined) {
       dueDate: tasks.dueDate,
     }).from(tasks)
       .innerJoin(projects, eq(projects.id, tasks.projectId))
+      .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
       .where(open)
       .orderBy(asc(tasks.dueDate), desc(tasks.priority), asc(tasks.id))
       .limit(QUEUE_LIMIT),

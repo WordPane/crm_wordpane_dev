@@ -52,6 +52,7 @@ import { listActiveTaskStatuses } from "@/lib/queries/tasks";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import { listProjectTemplateOptions } from "@/lib/queries/templates";
 import { getProjectTime } from "@/lib/queries/time";
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import { businessToday, formatDate } from "@/lib/utils/format";
 import { formatMinutes } from "@/lib/validations/time";
 import { projectToFormValues, projectTypeLabels } from "@/lib/validations/project";
@@ -136,7 +137,7 @@ export default async function ProjectDetailPage({
   ]);
 
   const totalTasks = tasks.length;
-  const doneTasks = tasks.filter((t) => t.status?.isFinal).length;
+  const doneTasks = tasks.filter(isTaskCompleted).length;
   const percent =
     totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
 

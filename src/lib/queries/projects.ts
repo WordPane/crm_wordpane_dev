@@ -7,6 +7,7 @@ import {
   type SessionUser,
 } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
+import { completedTaskCondition } from "@/lib/queries/operational-filters";
 import {
   companies,
   milestones,
@@ -22,6 +23,7 @@ import {
   type Project,
   type Task,
 } from "@/lib/db/schema";
+import { isTaskCompleted } from "@/lib/tasks/completion";
 
 export type StatusInfo = {
   id: string;
@@ -152,7 +154,7 @@ export async function listProjects(
   }));
 }
 
-/** Mapa projectId → total/concluídas (status final). */
+/** Mapa projectId → total/concluídas. */
 async function taskProgressByProject(
   projectIds: string[],
 ): Promise<Map<string, { total: number; done: number }>> {
@@ -160,7 +162,7 @@ async function taskProgressByProject(
     .select({
       projectId: tasks.projectId,
       total: sql<number>`count(*)::int`,
-      done: sql<number>`count(*) filter (where ${taskStatuses.isFinal})::int`,
+      done: sql<number>`count(*) filter (where ${completedTaskCondition})::int`,
     })
     .from(tasks)
     .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
@@ -295,7 +297,7 @@ export async function getProject(
     if (!t.milestoneId) continue;
     const entry = perMilestone.get(t.milestoneId) ?? { total: 0, done: 0 };
     entry.total += 1;
-    if (t.statusIsFinal) entry.done += 1;
+    if (isTaskCompleted({ completedAt: t.completedAt, status: { isFinal: t.statusIsFinal } })) entry.done += 1;
     perMilestone.set(t.milestoneId, entry);
   }
 

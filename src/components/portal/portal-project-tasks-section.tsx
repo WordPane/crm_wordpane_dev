@@ -13,13 +13,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useViewPreference } from "@/lib/use-view-preference";
-import type { StatusInfo } from "@/lib/queries/projects";
-import type { Task } from "@/lib/db/schema";
+import type { PortalTaskItem } from "@/lib/queries/portal";
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import { formatDate } from "@/lib/utils/format";
 
-type PortalTask = Task & { status: StatusInfo | null };
-
-function TaskRow({ projectId, task }: { projectId: string; task: PortalTask }) {
+function TaskRow({ projectId, task }: { projectId: string; task: PortalTaskItem }) {
   return (
     <li>
       <Link
@@ -49,19 +47,16 @@ export function PortalProjectTasksSection({
 }: {
   projectId: string;
   milestones: { id: string; name: string }[];
-  tasks: PortalTask[];
+  tasks: PortalTaskItem[];
 }) {
   const [showDone, setShowDone] = useViewPreference<"sim" | "nao">(
     "filter:portal-show-done",
     "nao",
   );
 
-  const visibleTasks = tasks.filter((t) => {
-    if (showDone === "nao" && t.status?.isFinal) return false;
-    return true;
-  });
+  const visibleTasks = showDone === "sim" ? tasks : tasks.filter((task) => !isTaskCompleted(task));
 
-  const tasksByMilestone = new Map<string | null, PortalTask[]>();
+  const tasksByMilestone = new Map<string | null, PortalTaskItem[]>();
   for (const task of visibleTasks) {
     const list = tasksByMilestone.get(task.milestoneId) ?? [];
     list.push(task);
@@ -93,7 +88,7 @@ export function PortalProjectTasksSection({
 
         {visibleTasks.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            Nenhuma tarefa visível para você ainda.
+            {tasks.length ? "Todas as tarefas visíveis estão concluídas." : "Nenhuma tarefa visível para você ainda."}
           </p>
         ) : (
           <>

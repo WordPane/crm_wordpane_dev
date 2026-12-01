@@ -85,9 +85,7 @@ export default async function TasksPage({
         statusId,
         priority: priority || undefined,
         projectId,
-        // Quadro: concluídas recentes ficam na coluna final
-        hideCompleted: view === "quadro" ? false : !showDone,
-        recentDoneDays: view === "quadro" ? 14 : undefined,
+        hideCompleted: !showDone,
         due: due || undefined,
       }),
       listActiveTaskStatuses(user),
@@ -208,6 +206,21 @@ export default async function TasksPage({
           nextHref={tasksHref({ mes: format(addMonths(month, 1), "yyyy-MM") })}
           todayHref={tasksHref({ mes: "" })}
         />
+      ) : view === "quadro" && (statuses.length > 0 || items.length > 0) ? (
+        <TaskBoard
+          items={items}
+          hideCompleted={!showDone || Boolean(due)}
+          statusFilter={statusId}
+          statuses={statuses}
+          running={
+            runningTimer?.taskId
+              ? {
+                  taskId: runningTimer.taskId,
+                  startedAt: runningTimer.startedAt.toISOString(),
+                }
+              : null
+          }
+        />
       ) : items.length === 0 ? (
         <Card>
           <EmptyState icon={ListChecks}>
@@ -219,19 +232,6 @@ export default async function TasksPage({
             </p>
           </EmptyState>
         </Card>
-      ) : view === "quadro" ? (
-        <TaskBoard
-          items={items}
-          statuses={statuses}
-          running={
-            runningTimer?.taskId
-              ? {
-                  taskId: runningTimer.taskId,
-                  startedAt: runningTimer.startedAt.toISOString(),
-                }
-              : null
-          }
-        />
       ) : (
         <TasksTable
           items={items}

@@ -73,6 +73,7 @@ import {
 } from "@/components/ui/tooltip";
 import { ViewToggle, type ViewMode } from "@/components/ui/view-toggle";
 import type { ProjectDetail, ProjectTaskItem, StatusInfo } from "@/lib/queries/projects";
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import { useViewPreference } from "@/lib/use-view-preference";
 import { businessToday, formatDate, isOverdue } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
@@ -99,7 +100,7 @@ function TaskRow({
   task: ProjectTaskItem;
   milestoneName?: string | null;
 }) {
-  const overdue = !task.completedAt && isOverdue(task.dueDate);
+  const overdue = !isTaskCompleted(task) && isOverdue(task.dueDate);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 first:rounded-t-xl last:rounded-b-xl">
       <Link
@@ -241,7 +242,7 @@ export function ProjectTasksSection({
 
   // Filtros combinados: responsável + mostrar/ocultar concluídas
   const visibleTasks = tasks.filter((t) => {
-    if (showDone === "nao" && t.status?.isFinal) return false;
+    if (showDone === "nao" && isTaskCompleted(t)) return false;
     if (ownerFilter === "minhas" && t.ownerId !== currentUserId) return false;
     if (
       ownerFilter !== "todos" &&
@@ -269,20 +270,30 @@ export function ProjectTasksSection({
       },
     ].filter((g) => g.milestone !== null || g.tasks.length > 0);
 
-  const kanbanColumns = [
-    ...statuses.map((s) => ({
-      id: s.id,
-      name: s.name,
-      color: s.color as string | null,
-      tasks: visibleTasks.filter((t) => t.status?.id === s.id).sort(byDueDate),
-    })),
-    {
-      id: "__none__",
-      name: "Sem status",
-      color: null,
-      tasks: visibleTasks.filter((t) => !t.status).sort(byDueDate),
-    },
-  ].filter((c) => c.id !== "__none__" || c.tasks.length > 0);
+  const columnsById = new Map<string, KanbanColumnData>(
+    statuses.map((status) => [
+      status.id,
+      { id: status.id, name: status.name, color: status.color, acceptsMoves: true, tasks: [] },
+    ]),
+  );
+  for (const task of visibleTasks) {
+    const key = task.status?.id ?? NONE;
+    let column = columnsById.get(key);
+    if (!column) {
+      // Uma tarefa pode continuar vinculada a um status arquivado.
+      column = {
+        id: key,
+        name: task.status?.name ?? "Sem status",
+        color: task.status?.color ?? null,
+        acceptsMoves: false,
+        tasks: [],
+      };
+      columnsById.set(key, column);
+    }
+    column.tasks.push(task);
+  }
+  const kanbanColumns = Array.from(columnsById.values());
+  for (const column of kanbanColumns) column.tasks.sort(byDueDate);
 
   function handleDragStart(event: DragStartEvent) {
     setActiveTask(tasks.find((t) => t.id === event.active.id) ?? null);
@@ -291,7 +302,7 @@ export function ProjectTasksSection({
   function handleDragEnd(event: DragEndEvent) {
     setActiveTask(null);
     const overId = event.over?.id;
-    if (typeof overId !== "string" || overId === "__none__") return;
+    if (typeof overId !== "string" || !columnsById.get(overId)?.acceptsMoves) return;
     const task = tasks.find((t) => t.id === event.active.id);
     if (!task || task.status?.id === overId) return;
     moveTask(String(event.active.id), overId);
@@ -529,10 +540,11 @@ type KanbanColumnData = {
   id: string;
   name: string;
   color: string | null;
+  acceptsMoves: boolean;
   tasks: ProjectTaskItem[];
 };
 
-/** Coluna do kanban: alvo de soltura (exceto "Sem status"). */
+/** Apenas as colunas de status ativos recebem tarefas. */
 function KanbanColumn({
   column,
   children,
@@ -542,7 +554,7 @@ function KanbanColumn({
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: column.id,
-    disabled: column.id === "__none__",
+    disabled: !column.acceptsMoves,
   });
   return (
     <section
@@ -587,7 +599,7 @@ function DraggableTaskCard({
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: task.id });
-  const overdue = !task.completedAt && isOverdue(task.dueDate);
+  const overdue = !isTaskCompleted(task) && isOverdue(task.dueDate);
 
   return (
     <div
@@ -628,7 +640,7 @@ function DraggableTaskCard({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {columns
-              .filter((c) => c.id !== "__none__" && c.id !== task.status?.id)
+              .filter((c) => c.acceptsMoves && c.id !== task.status?.id)
               .map((c) => (
                 <DropdownMenuItem key={c.id} onClick={() => onMove(task.id, c.id)}>
                   Mover para {c.name}

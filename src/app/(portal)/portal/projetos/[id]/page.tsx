@@ -22,7 +22,6 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
-import type { Task } from "@/lib/db/schema";
 import {
   listMentionableTasks,
   listMentionableUsers,
@@ -32,8 +31,8 @@ import {
   computeProjectPlanBalance,
   listActiveMaintenancePackages,
 } from "@/lib/queries/maintenance";
-import { getPortalProject } from "@/lib/queries/portal";
-import type { StatusInfo } from "@/lib/queries/projects";
+import { getPortalProject, type PortalTaskItem } from "@/lib/queries/portal";
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import { formatDate, formatDateTime, initials } from "@/lib/utils/format";
 import { projectTypeLabels } from "@/lib/validations/project";
 import {
@@ -57,8 +56,6 @@ type TabValue = (typeof TABS)[number];
 function isTab(value: string | undefined): value is TabValue {
   return TABS.includes(value as TabValue);
 }
-
-type PortalTask = Task & { status: StatusInfo | null };
 
 export default async function PortalProjectDetailPage({
   params,
@@ -97,12 +94,12 @@ export default async function PortalProjectDetailPage({
     ]);
 
   const totalTasks = tasks.length;
-  const doneTasks = tasks.filter((t) => t.status?.isFinal).length;
+  const doneTasks = tasks.filter(isTaskCompleted).length;
   const percent =
     totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
-  const tasksByMilestone = new Map<string | null, PortalTask[]>();
-  for (const task of tasks as PortalTask[]) {
+  const tasksByMilestone = new Map<string | null, PortalTaskItem[]>();
+  for (const task of tasks) {
     const list = tasksByMilestone.get(task.milestoneId) ?? [];
     list.push(task);
     tasksByMilestone.set(task.milestoneId, list);
@@ -234,7 +231,7 @@ export default async function PortalProjectDetailPage({
           <PortalProjectTasksSection
             projectId={project.id}
             milestones={milestones}
-            tasks={tasks as PortalTask[]}
+            tasks={tasks}
           />
         </TabsContent>
 

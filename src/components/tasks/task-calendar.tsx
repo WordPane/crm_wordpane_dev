@@ -7,6 +7,7 @@ import { CalendarMonth } from "@/components/calendar/calendar-month";
 import { Button } from "@/components/ui/button";
 import type { CalendarEvent } from "@/lib/queries/calendar.types";
 import type { TaskListItem } from "@/lib/queries/tasks";
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import { isOverdue } from "@/lib/utils/format";
 
 /** Calendário mensal das tarefas filtradas (por prazo). */
@@ -31,7 +32,7 @@ export function TaskCalendar({
   const events: CalendarEvent[] = items
     .filter((t) => t.dueDate && t.dueDate >= from && t.dueDate <= to)
     .map((t) => {
-      const done = Boolean(t.completedAt) || Boolean(t.status?.isFinal);
+      const done = isTaskCompleted(t);
       return {
         id: t.id,
         date: t.dueDate!,

@@ -12,6 +12,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useViewPreference } from "@/lib/use-view-preference";
+import type { PortalTaskItem } from "@/lib/queries/portal";
+import { isTaskCompleted } from "@/lib/tasks/completion";
 import type { Milestone } from "@/lib/db/schema";
 import { formatDate } from "@/lib/utils/format";
 
@@ -20,7 +22,7 @@ export function PortalProjectMilestonesSection({
   tasksByMilestone,
 }: {
   milestones: Milestone[];
-  tasksByMilestone: Map<string | null, { status?: { isFinal: boolean } | null }[]>;
+  tasksByMilestone: Map<string | null, PortalTaskItem[]>;
 }) {
   const [showDone, setShowDone] = useViewPreference<"sim" | "nao">(
     "filter:portal-show-done",
@@ -59,9 +61,7 @@ export function PortalProjectMilestonesSection({
         ) : (
           visibleMilestones.map((milestone) => {
             const milestoneTasks = tasksByMilestone.get(milestone.id) ?? [];
-            const milestoneDone = milestoneTasks.filter(
-              (t) => t.status?.isFinal,
-            ).length;
+            const milestoneDone = milestoneTasks.filter(isTaskCompleted).length;
             return (
               <section
                 key={milestone.id}

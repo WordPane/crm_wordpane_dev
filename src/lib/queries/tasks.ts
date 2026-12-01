@@ -26,6 +26,7 @@ import {
   type TaskChecklistItem,
 } from "@/lib/db/schema";
 import type { StatusInfo } from "@/lib/queries/projects";
+import { openTaskCondition } from "@/lib/queries/operational-filters";
 
 export type TaskListItem = {
   id: string;
@@ -61,8 +62,6 @@ export type TaskListFilters = {
   due?: TaskDueFilter;
   /** Busca por título ou descrição da tarefa. */
   search?: string;
-  /** Quadro: concluídas só dos últimos N dias (abertas sempre aparecem). */
-  recentDoneDays?: number;
 };
 
 /** Lista global de tarefas (escopo de projetos visíveis: empresa atribuída ou membro). */
@@ -92,27 +91,17 @@ export async function listTasks(
   if (filters.priority) conditions.push(eq(tasks.priority, filters.priority));
   if (filters.projectId) conditions.push(eq(tasks.projectId, filters.projectId));
   if (filters.unassigned) conditions.push(isNull(tasks.ownerId));
-  if (filters.hideCompleted) conditions.push(isNull(tasks.completedAt));
-  if (filters.recentDoneDays) {
-    conditions.push(
-      or(
-        isNull(tasks.completedAt),
-        sql`${tasks.completedAt} >= now() - make_interval(days => ${filters.recentDoneDays})`,
-      )!,
-    );
-  }
+  if (filters.hideCompleted || filters.due) conditions.push(openTaskCondition);
   if (filters.due === "semana") {
     conditions.push(
-      isNull(tasks.completedAt),
       between(tasks.dueDate, SQL_TODAY, SQL_THIS_WEEK_END),
     );
   } else if (filters.due === "mes") {
     conditions.push(
-      isNull(tasks.completedAt),
       between(tasks.dueDate, SQL_TODAY, SQL_THIS_MONTH_END),
     );
   } else if (filters.due === "vencidas") {
-    conditions.push(isNull(tasks.completedAt), lt(tasks.dueDate, SQL_TODAY));
+    conditions.push(lt(tasks.dueDate, SQL_TODAY));
   }
 
   const q = filters.search?.trim();
@@ -235,14 +224,15 @@ export async function getTaskSummary(user: SessionUser): Promise<TaskSummary> {
 
   const [row] = await db
     .select({
-      open: sql<number>`count(*) filter (where ${tasks.completedAt} is null)::int`,
-      dueThisWeek: sql<number>`count(*) filter (where ${tasks.completedAt} is null and ${tasks.dueDate} between ${SQL_TODAY} and ${SQL_THIS_WEEK_END})::int`,
-      dueThisMonth: sql<number>`count(*) filter (where ${tasks.completedAt} is null and ${tasks.dueDate} between ${SQL_TODAY} and ${SQL_THIS_MONTH_END})::int`,
-      overdue: sql<number>`count(*) filter (where ${tasks.completedAt} is null and ${tasks.dueDate} < ${SQL_TODAY})::int`,
+      open: sql<number>`count(*)::int`,
+      dueThisWeek: sql<number>`count(*) filter (where ${tasks.dueDate} between ${SQL_TODAY} and ${SQL_THIS_WEEK_END})::int`,
+      dueThisMonth: sql<number>`count(*) filter (where ${tasks.dueDate} between ${SQL_TODAY} and ${SQL_THIS_MONTH_END})::int`,
+      overdue: sql<number>`count(*) filter (where ${tasks.dueDate} < ${SQL_TODAY})::int`,
     })
     .from(tasks)
     .innerJoin(projects, eq(tasks.projectId, projects.id))
-    .where(conditions.length > 0 ? and(...conditions) : undefined);
+    .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
+    .where(and(openTaskCondition, ...conditions));
 
   return row;
 }
