@@ -9,6 +9,7 @@ import { NotificationPopups } from "@/components/layout/notification-popups";
 import { SearchPalette } from "@/components/layout/search-palette";
 import { SidebarProvider } from "@/components/layout/sidebar-context";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { TimerIndicator } from "@/components/time/timer-indicator";
 import { UserMenu } from "@/components/layout/user-menu";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { getBranding } from "@/lib/brand/settings";
@@ -19,6 +20,7 @@ import {
   listNotifications,
   listRecentUnread,
 } from "@/lib/queries/notifications";
+import { getRunningTimer } from "@/lib/queries/time";
 import { hasSuperAdmin } from "@/lib/setup";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +36,7 @@ export default async function AdminLayout({
   const user = await requireUser();
   requireTeam(user);
 
-  const [unreadNotifications, notifications, brand, prefs, recentUnread] =
+  const [unreadNotifications, notifications, brand, prefs, recentUnread, timer] =
     await Promise.all([
       countUnread(user),
       listNotifications(user, 8),
@@ -49,6 +51,7 @@ export default async function AdminLayout({
         .limit(1)
         .then((rows) => rows[0]),
       listRecentUnread(user, 50),
+      getRunningTimer(user.id),
     ]);
 
   return (
@@ -71,6 +74,19 @@ export default async function AdminLayout({
           >
             <MobileMenuButton />
             <div className="flex items-center gap-1.5">
+              {timer && (
+                <div className="hidden sm:block">
+                  <TimerIndicator
+                    timer={{
+                      startedAt: timer.startedAt.toISOString(),
+                      taskId: timer.taskId,
+                      taskTitle: timer.taskTitle,
+                      projectId: timer.projectId,
+                      projectName: timer.projectName,
+                    }}
+                  />
+                </div>
+              )}
               <SearchPalette />
               <ThemeToggle />
               <NotificationBell

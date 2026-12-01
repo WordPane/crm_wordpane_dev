@@ -15,6 +15,7 @@ import { ProjectMembersSection } from "@/components/projects/project-members-sec
 import { ProjectPlanSection } from "@/components/projects/project-plan-section";
 import { ProjectStatusMenu } from "@/components/projects/project-status-menu";
 import { ProjectTasksSection } from "@/components/projects/project-tasks-section";
+import { ProjectTimeSection } from "@/components/time/project-time-section";
 import {
   Card,
   CardContent,
@@ -50,7 +51,9 @@ import { getProject, listActiveProjectStatuses } from "@/lib/queries/projects";
 import { listActiveTaskStatuses } from "@/lib/queries/tasks";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import { listProjectTemplateOptions } from "@/lib/queries/templates";
-import { formatDate } from "@/lib/utils/format";
+import { getProjectTime } from "@/lib/queries/time";
+import { businessToday, formatDate } from "@/lib/utils/format";
+import { formatMinutes } from "@/lib/validations/time";
 import { projectToFormValues, projectTypeLabels } from "@/lib/validations/project";
 
 export const metadata: Metadata = { title: "Detalhes do projeto" };
@@ -59,6 +62,7 @@ const TABS = [
   "visao",
   "etapas",
   "tarefas",
+  "horas",
   "timeline",
   "arquivos",
   "links",
@@ -112,6 +116,7 @@ export default async function ProjectDetailPage({
     projectComments,
     mentionableUsers,
     mentionableTasks,
+    projectTime,
   ] = await Promise.all([
     listActiveProjectStatuses(user),
     listActiveTaskStatuses(user),
@@ -127,6 +132,7 @@ export default async function ProjectDetailPage({
     listProjectComments(user, project.id),
     listMentionableUsers(project.id, project.companyId),
     listMentionableTasks(project.id),
+    getProjectTime(user, project.id),
   ]);
 
   const totalTasks = tasks.length;
@@ -177,6 +183,14 @@ export default async function ProjectDetailPage({
           <TabsTrigger value="visao">Visão geral</TabsTrigger>
           <TabsTrigger value="etapas">Etapas</TabsTrigger>
           <TabsTrigger value="tarefas">Tarefas</TabsTrigger>
+          <TabsTrigger value="horas">
+            Horas
+            {projectTime.summary.unbilledMinutes > 0 && (
+              <span className="ml-1 rounded-full bg-primary/15 px-1.5 text-[0.65rem] font-semibold text-primary tabular-nums">
+                {formatMinutes(projectTime.summary.unbilledMinutes)}
+              </span>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="arquivos">Arquivos</TabsTrigger>
           <TabsTrigger value="links">Links</TabsTrigger>
@@ -305,6 +319,20 @@ export default async function ProjectDetailPage({
             statuses={taskStatuses}
             teamUsers={teamUsers}
             currentUserId={user.id}
+          />
+        </TabsContent>
+
+        <TabsContent value="horas" className="pt-4">
+          <ProjectTimeSection
+            projectId={project.id}
+            projectName={project.name}
+            entries={projectTime.entries}
+            summary={projectTime.summary}
+            hourlyRateCents={projectTime.hourlyRateCents}
+            tasks={tasks.map((t) => ({ id: t.id, title: t.title }))}
+            today={businessToday()}
+            currentUserId={user.id}
+            isSuperAdmin={user.role === "super_admin"}
           />
         </TabsContent>
 

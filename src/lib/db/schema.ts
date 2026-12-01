@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   date,
@@ -309,6 +309,8 @@ export const projects = pgTable(
     startDate: date("start_date"),
     dueDate: date("due_date"),
     priority: priorityEnum("priority").notNull().default("media"),
+    /** Valor da hora para cobrança das horas registradas (centavos). */
+    hourlyRateCents: integer("hourly_rate_cents"),
     createdBy: uuid("created_by").references(() => users.id),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -515,12 +517,54 @@ export const taskChecklistItems = pgTable(
       .references(() => tasks.id, { onDelete: "cascade" }),
     label: varchar("label", { length: 300 }).notNull(),
     done: boolean("done").notNull().default(false),
+    /** Subtarefa: responsável e prazo opcionais. */
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    dueDate: date("due_date"),
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [index("checklist_task_idx").on(t.taskId)],
+);
+
+// ─────────────────────────── Horas trabalhadas ───────────────────────────
+
+export const timeEntries = pgTable(
+  "time_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    /** null = cronômetro rodando. */
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    minutes: integer("minutes").notNull().default(0),
+    note: varchar("note", { length: 500 }),
+    billable: boolean("billable").notNull().default(true),
+    /** Cobrança gerada a partir destas horas. */
+    chargeId: uuid("charge_id").references((): AnyPgColumn => charges.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("time_entries_project_idx").on(t.projectId),
+    index("time_entries_task_idx").on(t.taskId),
+    index("time_entries_user_idx").on(t.userId),
+    index("time_entries_charge_idx").on(t.chargeId),
+    // Um cronômetro rodando por pessoa
+    uniqueIndex("time_entries_running_unique")
+      .on(t.userId)
+      .where(sql`${t.endedAt} is null`),
+  ],
 );
 
 // ─────────────────────────── Modelos de projeto (etapas + tarefas) ───────────────────────────
@@ -1747,6 +1791,7 @@ export type Milestone = typeof milestones.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
 export type TaskRecurrenceRule = typeof taskRecurrenceRules.$inferSelect;
 export type TaskChecklistItem = typeof taskChecklistItems.$inferSelect;
+export type TimeEntry = typeof timeEntries.$inferSelect;
 export type ProjectTemplate = typeof projectTemplates.$inferSelect;
 export type ProjectTemplateMilestone =
   typeof projectTemplateMilestones.$inferSelect;
