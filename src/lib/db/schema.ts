@@ -728,6 +728,67 @@ export const demands = pgTable(
 // ─────────────────────────── Planos de manutenção ───────────────────────────
 
 /** Catálogo de planos de manutenção (cota mensal de ajustes/páginas). */
+/** Conversa da demanda (cliente ⇄ equipe) e notas internas da equipe. */
+export const demandMessages = pgTable(
+  "demand_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    demandId: uuid("demand_id")
+      .notNull()
+      .references(() => demands.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id),
+    body: text("body").notNull(), // HTML sanitizado
+    /** Nota interna: só a equipe vê. */
+    internal: boolean("internal").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("demand_messages_demand_idx").on(t.demandId, t.createdAt)],
+);
+
+/** Respostas prontas da equipe para a conversa das demandas. */
+export const replyTemplates = pgTable("reply_templates", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: varchar("title", { length: 120 }).notNull(),
+  body: text("body").notNull(), // HTML sanitizado; aceita {cliente}, {empresa}, {demanda}
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/** Base de conhecimento (artigos de ajuda publicados no portal). */
+export const kbArticles = pgTable(
+  "kb_articles",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: varchar("title", { length: 200 }).notNull(),
+    slug: varchar("slug", { length: 220 }).notNull().unique(),
+    category: varchar("category", { length: 80 }).notNull().default("Geral"),
+    summary: varchar("summary", { length: 300 }),
+    body: text("body").notNull(), // HTML sanitizado
+    published: boolean("published").notNull().default(false),
+    views: integer("views").notNull().default(0),
+    /** Votos "ajudou" / "não ajudou" dos clientes. */
+    helpfulYes: integer("helpful_yes").notNull().default(0),
+    helpfulNo: integer("helpful_no").notNull().default(0),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("kb_articles_category_idx").on(t.category)],
+);
+
 export const maintenancePlans = pgTable("maintenance_plans", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: varchar("name", { length: 160 }).notNull(),
@@ -1862,6 +1923,9 @@ export type NewService = typeof services.$inferInsert;
 export type CompanyService = typeof companyServices.$inferSelect;
 export type Charge = typeof charges.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
+export type DemandMessage = typeof demandMessages.$inferSelect;
+export type ReplyTemplate = typeof replyTemplates.$inferSelect;
+export type KbArticle = typeof kbArticles.$inferSelect;
 export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type NewCharge = typeof charges.$inferInsert;
 export type Invoice = typeof invoices.$inferSelect;

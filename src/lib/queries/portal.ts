@@ -43,6 +43,7 @@ import type { AttachmentItem } from "@/lib/queries/attachments";
 import type { CommentItem } from "@/lib/queries/comments";
 import type { StatusInfo } from "@/lib/queries/projects";
 import type { QuoteAttachmentItem } from "@/lib/queries/quotes";
+import { demandThreadInfo, type DemandThreadInfo } from "@/lib/queries/support";
 
 /**
  * Queries do portal do cliente. Nunca usam requireTeam: o escopo é sempre
@@ -845,6 +846,7 @@ export type PortalDemandItem = {
   project: { id: string; name: string } | null;
   /** Tarefa vinculada — o link só é exibido quando ela é visível ao cliente. */
   task: { id: string; projectId: string; visible: boolean } | null;
+  thread: DemandThreadInfo;
 };
 
 /** Demandas da empresa do cliente, mais recentes primeiro. */
@@ -873,7 +875,10 @@ export async function listPortalDemands(
     .where(eq(demands.companyId, companyId))
     .orderBy(desc(demands.createdAt));
 
+  const threads = await demandThreadInfo(rows.map((r) => r.id));
+
   return rows.map((r) => ({
+    thread: threads.get(r.id) ?? { messageCount: 0, lastFrom: null },
     id: r.id,
     title: r.title,
     category: r.category,

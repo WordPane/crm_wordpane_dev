@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useEditor, EditorContent, type Editor } from "@tiptap/react";
+import { useEditor, useEditorState, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
@@ -233,6 +233,8 @@ export function RichCommentEditor({
   onCancel,
   pending,
   uploadImage,
+  hint = "Use @ para pessoas e # para tarefas",
+  extraToolbar,
 }: {
   users: MentionableUser[];
   tasks: MentionableTask[];
@@ -243,6 +245,10 @@ export function RichCommentEditor({
   onCancel?: () => void;
   pending: boolean;
   uploadImage: (file: File) => Promise<string>;
+  /** Texto de ajuda ao lado do botão (null = sem texto). */
+  hint?: string | null;
+  /** Controles extras na barra (ex.: respostas prontas), com acesso ao editor. */
+  extraToolbar?: (editor: Editor) => React.ReactNode;
 }) {
   const [suggestion, setSuggestion] = useState<SuggestionState | null>(null);
   const editorRef = useRef<Editor | null>(null);
@@ -331,6 +337,14 @@ export function RichCommentEditor({
     el.addEventListener("keydown", handleKeyDown);
     return () => el.removeEventListener("keydown", handleKeyDown);
   }, [editor, submit]);
+
+  // Re-renderiza quando o conteúdo muda (inclusive inserções programáticas,
+  // como respostas prontas) para habilitar/desabilitar o envio.
+  const hasContent = useEditorState({
+    editor,
+    selector: ({ editor: e }) =>
+      !!e && (e.getText().trim() !== "" || e.getHTML().includes("<img")),
+  });
 
   if (!editor) return null;
 
@@ -427,12 +441,11 @@ export function RichCommentEditor({
           >
             <ImageIcon className="size-4" />
           </ToolbarButton>
+          {extraToolbar?.(editor)}
         </div>
 
         <div className="flex items-center gap-2">
-          <p className="text-xs text-muted-foreground">
-            Use @ para pessoas e # para tarefas
-          </p>
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
           {onCancel && (
             <Button
               type="button"
@@ -448,10 +461,7 @@ export function RichCommentEditor({
           <Button
             type="button"
             size="sm"
-            disabled={
-              pending ||
-              (!editor.getText().trim() && !editor.getHTML().includes("<img"))
-            }
+            disabled={pending || !hasContent}
             onClick={submit}
           >
             {pending ? (

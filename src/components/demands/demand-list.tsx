@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ExternalLink,
   Loader2,
+  MessageSquare,
   Paperclip,
   Pencil,
   Trash2,
@@ -166,6 +167,24 @@ export function DemandList({
                             {demand.attachments.length}
                           </span>
                         )}
+                        {demand.thread.messageCount > 0 && (
+                          <span
+                            className="inline-flex items-center gap-0.5 text-xs font-normal text-muted-foreground"
+                            title={`${demand.thread.messageCount} ${
+                              demand.thread.messageCount === 1 ? "mensagem" : "mensagens"
+                            }`}
+                          >
+                            <MessageSquare className="size-3.5" />
+                            {demand.thread.messageCount}
+                          </span>
+                        )}
+                        {demand.thread.lastFrom === "client" &&
+                          demand.status !== "concluida" &&
+                          demand.status !== "recusada" && (
+                            <span className="chip border-amber-400/30! bg-amber-400/10! text-[11px] text-amber-700! dark:text-amber-300!">
+                              Aguardando resposta
+                            </span>
+                          )}
                       </span>
                     </TableCell>
                     {showCompany && (
@@ -243,6 +262,13 @@ export function DemandList({
                           </ul>
                         )}
                         <div className="flex flex-wrap items-center gap-3">
+                          <Button
+                            size="sm"
+                            render={<Link href={`/admin/demandas/${demand.id}`} />}
+                          >
+                            <MessageSquare />
+                            Abrir conversa
+                          </Button>
                           <Select
                             value={demand.status}
                             disabled={pending}
@@ -376,7 +402,7 @@ export function DemandList({
   );
 }
 
-function ConvertDemandDialog({
+export function ConvertDemandDialog({
   demand,
   projects,
   milestones,
@@ -384,7 +410,7 @@ function ConvertDemandDialog({
   open,
   onOpenChange,
 }: {
-  demand: DemandListItem;
+  demand: Pick<DemandListItem, "id" | "title" | "projectId">;
   projects: SelectOption[];
   milestones: MilestoneOption[];
   teamUsers: SelectOption[];

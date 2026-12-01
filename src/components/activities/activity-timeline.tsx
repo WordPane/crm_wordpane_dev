@@ -112,6 +112,8 @@ function describe(activity: ActivityItem): string {
       return `enviou a demanda "${str(m.title) ?? ""}"`;
     case "demand.status_changed":
       return `mudou o status da demanda "${str(m.title) ?? ""}" de "${str(m.from) ?? "—"}" para "${str(m.to) ?? "—"}"`;
+    case "demand.message_added":
+      return `respondeu na demanda "${str(m.title) ?? ""}"`;
     case "demand.updated":
       return `editou a demanda "${str(m.title) ?? ""}"`;
     case "demand.deleted":

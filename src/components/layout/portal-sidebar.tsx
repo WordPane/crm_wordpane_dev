@@ -6,6 +6,7 @@ import {
   FileText,
   FolderKanban,
   Inbox,
+  LifeBuoy,
   LayoutDashboard,
   Paperclip,
   ShieldCheck,
@@ -24,13 +25,14 @@ const NAV_ITEMS = [
   { href: "/portal/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/portal/projetos", label: "Projetos", icon: FolderKanban },
   { href: "/portal/demandas", label: "Demandas", icon: Inbox },
+  { href: "/portal/ajuda", label: "Ajuda", icon: LifeBuoy },
   { href: "/portal/plano", label: "Manutenção", icon: ShieldCheck },
   { href: "/portal/orcamentos", label: "Orçamentos", icon: FileText },
   { href: "/portal/financeiro", label: "Financeiro", icon: Wallet },
   { href: "/portal/arquivos", label: "Arquivos", icon: Paperclip },
 ] as const;
 
-// Item extra para o admin da empresa (entre "Demandas" e "Orçamentos")
+// Item extra para o admin da empresa (depois de "Ajuda")
 const USERS_NAV_ITEM = {
   href: "/portal/usuarios",
   label: "Usuários",
@@ -49,7 +51,7 @@ export function PortalSidebar({
   const pathname = usePathname();
   const { open, setOpen } = useSidebar();
   const items = canManageUsers
-    ? [...NAV_ITEMS.slice(0, 4), USERS_NAV_ITEM, ...NAV_ITEMS.slice(4)]
+    ? [...NAV_ITEMS.slice(0, 5), USERS_NAV_ITEM, ...NAV_ITEMS.slice(5)]
     : [...NAV_ITEMS];
 
   return (

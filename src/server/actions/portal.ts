@@ -516,7 +516,7 @@ export async function createPortalDemand(input: unknown): Promise<ActionResult> 
         type: "demand.created",
         title: `Nova demanda: "${data.title}"`,
         body: data.description.slice(0, 140),
-        href: "/admin/demandas",
+        href: `/admin/demandas/${demandId}`,
       },
     );
 

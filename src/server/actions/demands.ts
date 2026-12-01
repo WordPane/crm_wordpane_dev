@@ -55,8 +55,12 @@ async function getScopedDemand(user: SessionUser, demandId: string) {
   return demand;
 }
 
-function revalidateDemand(companyId: string) {
+function revalidateDemand(companyId: string, demandId?: string) {
   revalidatePath("/admin/demandas");
+  if (demandId) {
+    revalidatePath(`/admin/demandas/${demandId}`);
+    revalidatePath(`/portal/demandas/${demandId}`);
+  }
   revalidatePath(`/admin/clientes/${companyId}`);
 }
 
@@ -98,10 +102,10 @@ export async function updateDemandStatus(
       type: "demand.status",
       title: `Demanda "${demand.title}": ${demandStatusLabels[status]}`,
       body: `Status alterado de "${demandStatusLabels[demand.status]}" para "${demandStatusLabels[status]}".`,
-      href: "/portal/demandas",
+      href: `/portal/demandas/${demandId}`,
     });
 
-    revalidateDemand(demand.companyId);
+    revalidateDemand(demand.companyId, demandId);
     return { success: true };
   } catch (error) {
     return actionError(error);
@@ -210,7 +214,7 @@ export async function convertDemandToTask(
       projectName: project.name,
     });
 
-    revalidateDemand(demand.companyId);
+    revalidateDemand(demand.companyId, demandId);
     revalidatePath("/admin/tarefas");
     revalidatePath(`/admin/tarefas/${created.id}`);
     revalidatePath(`/admin/projetos/${project.id}`);
@@ -324,7 +328,7 @@ export async function updateDemand(
       metadata: { title: data.title },
     });
 
-    revalidateDemand(demand.companyId);
+    revalidateDemand(demand.companyId, demandId);
     revalidatePath("/portal/demandas");
     return { success: true, id: demandId };
   } catch (error) {
@@ -379,7 +383,7 @@ export async function deleteDemand(demandId: string): Promise<ActionResult> {
       metadata: { title: demand.title },
     });
 
-    revalidateDemand(demand.companyId);
+    revalidateDemand(demand.companyId, demandId);
     revalidatePath("/portal/demandas");
     return { success: true };
   } catch (error) {
