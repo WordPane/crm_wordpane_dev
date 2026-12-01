@@ -38,7 +38,7 @@ import type { ActivityItem } from "@/lib/queries/activities";
  * que são dele (responsável ou criador) e as das empresas atribuídas.
  */
 
-async function dealScope(user: SessionUser): Promise<SQL | undefined> {
+export async function dealScope(user: SessionUser): Promise<SQL | undefined> {
   requireTeam(user);
   if (user.role === "super_admin") return undefined;
   const companyIds = await getAssignedCompanyIds(user.id);
@@ -174,6 +174,7 @@ export async function listDeals(
 }
 
 export type DealDetail = DealListItem & {
+  lastContactAt: Date | null;
   contactPosition: string | null;
   notes: string | null;
   lostReason: string | null;
@@ -220,6 +221,7 @@ export async function getDeal(
       createdAt: deals.createdAt,
       updatedAt: deals.updatedAt,
       notes: deals.notes,
+      lastContactAt: deals.lastContactAt,
       lostReason: deals.lostReason,
       serviceId: deals.serviceId,
       serviceName: services.name,

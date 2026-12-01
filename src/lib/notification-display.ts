@@ -1,5 +1,7 @@
 import {
   Bell,
+  CalendarClock,
+  PhoneCall,
   Inbox,
   MessageSquare,
   Paperclip,
@@ -23,6 +25,9 @@ const ICONS: Record<string, LucideIcon> = {
   "demand.status": Inbox,
   "registration.created": UserPlus,
   "task.assigned": UserCheck,
+  "deal.follow_up": PhoneCall,
+  "deal.follow_up_overdue": PhoneCall,
+  "meeting.today": CalendarClock,
   upload: Paperclip,
 };
 

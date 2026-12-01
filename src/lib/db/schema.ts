@@ -127,6 +127,11 @@ export const invoiceEmissionEnum = pgEnum("invoice_emission", [
   "nao_emitir",
 ]);
 export const personTypeEnum = pgEnum("person_type", ["pj", "pf"]);
+export const meetingStatusEnum = pgEnum("meeting_status", [
+  "agendada",
+  "realizada",
+  "cancelada",
+]);
 export const dealSourceEnum = pgEnum("deal_source", [
   "site",
   "indicacao",
@@ -1194,6 +1199,12 @@ export const deals = pgTable(
     expectedCloseDate: date("expected_close_date"),
     /** Próximo contato agendado (follow-up). */
     nextContactAt: timestamp("next_contact_at", { withTimezone: true }),
+    /** Último contato registrado com o lead. */
+    lastContactAt: timestamp("last_contact_at", { withTimezone: true }),
+    /** Último lembrete de retorno enviado (evita duplicar no mesmo dia). */
+    followUpRemindedAt: timestamp("follow_up_reminded_at", {
+      withTimezone: true,
+    }),
     notes: text("notes"),
     lostReason: text("lost_reason"),
     quoteId: uuid("quote_id").references(() => quotes.id, {
@@ -1218,6 +1229,49 @@ export const deals = pgTable(
     index("deals_owner_idx").on(t.ownerId),
     index("deals_company_idx").on(t.companyId),
     index("deals_next_contact_idx").on(t.nextContactAt),
+  ],
+);
+
+/** Reuniões com leads/clientes (aparecem na agenda). */
+export const meetings = pgTable(
+  "meetings",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: varchar("title", { length: 220 }).notNull(),
+    dealId: uuid("deal_id").references(() => deals.id, {
+      onDelete: "cascade",
+    }),
+    companyId: uuid("company_id").references(() => companies.id, {
+      onDelete: "set null",
+    }),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    /** Endereço ou link da chamada (Meet, Zoom, Teams…). */
+    location: varchar("location", { length: 500 }),
+    status: meetingStatusEnum("status").notNull().default("agendada"),
+    notes: text("notes"),
+    /** Resumo do que foi conversado (preenchido ao concluir). */
+    outcome: text("outcome"),
+    ownerId: uuid("owner_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** E-mail do convidado externo (convite .ics). */
+    guestEmail: varchar("guest_email", { length: 255 }),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("meetings_starts_idx").on(t.startsAt),
+    index("meetings_deal_idx").on(t.dealId),
+    index("meetings_owner_idx").on(t.ownerId),
   ],
 );
 
@@ -1635,4 +1689,5 @@ export type SavedView = typeof savedViews.$inferSelect;
 export type DealStage = typeof dealStages.$inferSelect;
 export type Deal = typeof deals.$inferSelect;
 export type NewDeal = typeof deals.$inferInsert;
+export type Meeting = typeof meetings.$inferSelect;
 export type NewSavedView = typeof savedViews.$inferInsert;

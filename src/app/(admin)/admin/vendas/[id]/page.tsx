@@ -7,9 +7,10 @@ import { ActivityTimeline } from "@/components/activities/activity-timeline";
 import { StatusColorChip } from "@/components/chips";
 import {
   DealHeaderActions,
-  DealNoteForm,
+  DealContactForm,
   DealStageTrack,
 } from "@/components/deals/deal-detail-actions";
+import { MeetingList } from "@/components/meetings/meeting-list";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
@@ -21,6 +22,7 @@ import {
   listDealServiceOptions,
   listDealStages,
 } from "@/lib/queries/deals";
+import { listDealMeetings } from "@/lib/queries/meetings";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils/format";
@@ -55,12 +57,13 @@ export default async function DealDetailPage({
   const deal = await getDeal(user, id);
   if (!deal) notFound();
 
-  const [activities, stages, owners, companies, services] = await Promise.all([
+  const [activities, stages, owners, companies, services, meetings] = await Promise.all([
     listDealActivities(user, id),
     listDealStages(),
     listTeamSelectOptions(user),
     listDealCompanyOptions(user),
     listDealServiceOptions(),
+    listDealMeetings(id),
   ]);
 
   const wa = whatsappHref(deal.contactPhone);
@@ -125,7 +128,7 @@ export default async function DealDetailPage({
               <CardTitle>Histórico</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
-              <DealNoteForm dealId={deal.id} />
+              <DealContactForm dealId={deal.id} />
               <ActivityTimeline activities={activities} />
             </CardContent>
           </Card>
@@ -200,10 +203,29 @@ export default async function DealDetailPage({
 
           <Card>
             <CardHeader>
+              <CardTitle>Reuniões</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <MeetingList
+                meetings={meetings}
+                dealId={deal.id}
+                dealTitle={deal.title}
+                guestEmail={deal.contactEmail}
+                owners={owners}
+                currentUserId={user.id}
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
               <CardTitle>Negociação</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="divide-y divide-border/60">
+                <Info label="Último contato">
+                  {deal.lastContactAt ? formatDateTime(deal.lastContactAt) : "Nenhum registrado"}
+                </Info>
                 <Info label="Próximo contato">
                   <span className={cn(followUpOverdue && "font-medium text-red-300")}>
                     {deal.nextContactAt ? formatDateTime(deal.nextContactAt) : "—"}

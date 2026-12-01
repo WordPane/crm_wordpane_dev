@@ -110,3 +110,85 @@ export const dealLostSchema = z.object({
     .min(1, "Informe o motivo da perda.")
     .max(1000, "Máximo de 1000 caracteres."),
 });
+
+// ─────────────── Acompanhamento (contatos e reuniões) ───────────────
+
+export const contactChannels = [
+  "ligacao",
+  "whatsapp",
+  "email",
+  "reuniao",
+  "nota",
+] as const;
+
+export type ContactChannel = (typeof contactChannels)[number];
+
+export const contactChannelLabels: Record<ContactChannel, string> = {
+  ligacao: "Ligação",
+  whatsapp: "WhatsApp",
+  email: "E-mail",
+  reuniao: "Reunião",
+  nota: "Anotação",
+};
+
+const isoDate = z
+  .string()
+  .refine((v) => !Number.isNaN(Date.parse(v)), "Data inválida.");
+
+export const dealContactSchema = z.object({
+  channel: z.enum(contactChannels),
+  text: z
+    .string()
+    .trim()
+    .min(1, "Descreva o contato.")
+    .max(2000, "Máximo de 2000 caracteres."),
+  /** ISO = agenda o próximo retorno; "" = sem próximo; "keep" = mantém. */
+  nextContactAt: isoDate.or(z.literal("")).or(z.literal("keep")),
+});
+
+export type DealContactValues = z.infer<typeof dealContactSchema>;
+
+export const meetingStatuses = ["agendada", "realizada", "cancelada"] as const;
+
+export const meetingStatusLabels: Record<
+  (typeof meetingStatuses)[number],
+  string
+> = {
+  agendada: "Agendada",
+  realizada: "Realizada",
+  cancelada: "Cancelada",
+};
+
+export const meetingFormSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Informe o assunto da reunião.")
+    .max(220, "Máximo de 220 caracteres."),
+  dealId: optionalUuid,
+  companyId: optionalUuid,
+  /** ISO 8601 (convertido do datetime-local no navegador). */
+  startsAt: isoDate,
+  durationMinutes: z
+    .number("Duração inválida.")
+    .int()
+    .min(15, "Mínimo de 15 minutos.")
+    .max(480, "Máximo de 8 horas."),
+  location: optionalText(500),
+  notes: optionalText(5000),
+  ownerId: optionalUuid,
+  guestEmail: z
+    .email("E-mail inválido.")
+    .max(255)
+    .optional()
+    .or(z.literal("")),
+  /** Envia o convite (.ics) por e-mail ao convidado. */
+  sendInvite: z.boolean(),
+});
+
+export type MeetingFormValues = z.infer<typeof meetingFormSchema>;
+
+export const meetingOutcomeSchema = z.object({
+  status: z.enum(meetingStatuses),
+  outcome: optionalText(5000),
+});

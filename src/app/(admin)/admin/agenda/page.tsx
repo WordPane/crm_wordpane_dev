@@ -139,7 +139,7 @@ export default async function AgendaPage({
       <div>
         <h1 className="text-2xl font-extrabold">Agenda</h1>
         <p className="text-sm text-muted-foreground">
-          Vencimentos de projetos, etapas, tarefas e cobranças.
+          Reuniões, retornos de vendas e vencimentos de projetos, etapas, tarefas e cobranças.
         </p>
       </div>
 
@@ -170,6 +170,7 @@ export default async function AgendaPage({
         type={types?.[0] ?? ""}
         companies={options.companies}
         projects={options.projects}
+        showSalesTypes
       />
 
       {view === "mes" && (

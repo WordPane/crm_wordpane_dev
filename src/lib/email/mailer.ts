@@ -40,6 +40,8 @@ export type SendEmailInput = {
   /** Links secundários em texto, abaixo do CTA (ex.: baixar boleto/XML). */
   links?: EmailTemplateCta[];
   qrCode?: SendEmailQrCode;
+  /** Convite de calendário (.ics) — clientes de e-mail mostram "Aceitar/Recusar". */
+  icalEvent?: { method: "REQUEST" | "CANCEL"; content: string };
 };
 
 export type SendEmailResult = { ok: true } | { ok: false; error: string };
@@ -126,6 +128,13 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
           : undefined,
         footer,
       }),
+      icalEvent: input.icalEvent
+        ? {
+            method: input.icalEvent.method,
+            filename: "convite.ics",
+            content: input.icalEvent.content,
+          }
+        : undefined,
       // QR PIX: anexo referenciado pelo <img src="cid:..."> do HTML
       // (data URI em base64 é bloqueado pelo Gmail/Outlook)
       attachments: input.qrCode

@@ -158,6 +158,14 @@ function describe(activity: ActivityItem): string {
       return "marcou a venda como ganha";
     case "deal.lost":
       return `marcou como perdida — ${str(m.reason) ?? "sem motivo"}`;
+    case "deal.contact":
+      return `registrou contato por ${(str(m.channel) ?? "").toLowerCase()}: ${str(m.text) ?? ""}${str(m.next) ? ` · próximo retorno em ${str(m.next)}` : ""}`;
+    case "deal.meeting_scheduled":
+      return `agendou a reunião "${str(m.title) ?? ""}" para ${str(m.when) ?? ""}`;
+    case "deal.meeting_done":
+      return `concluiu a reunião "${str(m.title) ?? ""}"${str(m.text) ? `: ${str(m.text)}` : ""}`;
+    case "deal.meeting_cancelled":
+      return `cancelou a reunião "${str(m.title) ?? ""}"`;
     case "deal.note":
       return `anotou: ${str(m.text) ?? ""}`;
     case "deal.converted":

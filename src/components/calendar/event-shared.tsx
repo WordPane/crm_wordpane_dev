@@ -1,5 +1,7 @@
 import {
   CHARGE_EVENT_COLOR,
+  FOLLOWUP_EVENT_COLOR,
+  MEETING_EVENT_COLOR,
   type CalendarEvent,
   type CalendarEventType,
 } from "@/lib/queries/calendar.types";
@@ -13,6 +15,8 @@ export const eventTypeLabels: Record<CalendarEventType, string> = {
   milestone: "Etapa",
   task: "Tarefa",
   charge: "Cobrança",
+  meeting: "Reunião",
+  followup: "Retorno",
 };
 
 /** Cor base por tipo de evento. */
@@ -21,6 +25,8 @@ export const eventTypeColors: Record<CalendarEventType, string> = {
   milestone: "#38bdf8",
   task: "#fbbf24",
   charge: CHARGE_EVENT_COLOR,
+  meeting: MEETING_EVENT_COLOR,
+  followup: FOLLOWUP_EVENT_COLOR,
 };
 
 export const OVERDUE_COLOR = "#ff6b6b";

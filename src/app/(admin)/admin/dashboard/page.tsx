@@ -17,6 +17,7 @@ import Link from "next/link";
 import { ActivityTimeline } from "@/components/activities/activity-timeline";
 import { CommentExcerpt } from "@/components/dashboard/comment-excerpt";
 import { RevenueChart } from "@/components/dashboard/revenue-chart";
+import { SalesToday } from "@/components/dashboard/sales-today";
 import {
   Card,
   CardContent,
@@ -26,6 +27,7 @@ import {
 } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { getAdminDashboard } from "@/lib/queries/dashboard";
+import { getSalesToday } from "@/lib/queries/meetings";
 import { formatCurrency, formatDate, formatFileSize, timeAgo } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -121,6 +123,7 @@ export default async function AdminDashboardPage() {
     uploads,
     comments,
   } = await getAdminDashboard(user);
+  const salesToday = await getSalesToday(user);
 
   const financeCards = [
     {
@@ -196,6 +199,9 @@ export default async function AdminDashboardPage() {
           </Link>
         ))}
       </div>
+
+      {/* ─── Vendas do dia ─── */}
+      <SalesToday items={salesToday} />
 
       {/* ─── Receita (largura total) ─── */}
       <Card>

@@ -230,7 +230,14 @@ export async function getPortalCalendarEvents(
     }),
   ];
 
-  const typeOrder = { project: 0, milestone: 1, task: 2, charge: 3 } as const;
+  const typeOrder = {
+    project: 0,
+    milestone: 1,
+    task: 2,
+    charge: 3,
+    meeting: 4,
+    followup: 5,
+  } as const;
   // Filtro por tipo (a query é a mesma; filtrar aqui mantém as 4 consultas paralelas)
   const typeFilter = filters.types?.length ? filters.types : null;
   const filtered = typeFilter

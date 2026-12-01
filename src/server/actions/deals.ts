@@ -2,7 +2,6 @@
 
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 
 import {
   assertCompanyAccess,
@@ -23,8 +22,14 @@ import {
   services,
 } from "@/lib/db/schema";
 import { assertDealAccess } from "@/lib/queries/deals";
-import { formatCurrency, formatQuoteNumber } from "@/lib/utils/format";
 import {
+  formatCurrency,
+  formatDateTime,
+  formatQuoteNumber,
+} from "@/lib/utils/format";
+import {
+  contactChannelLabels,
+  dealContactSchema,
   dealFormSchema,
   dealLostSchema,
   type DealFormValues,
@@ -253,43 +258,61 @@ export async function deleteDeal(id: string): Promise<ActionResult> {
   }
 }
 
-const noteSchema = z.object({
-  text: z
-    .string()
-    .trim()
-    .min(1, "Escreva a anotação.")
-    .max(2000, "Máximo de 2000 caracteres."),
-});
-
-/** Anotação rápida no histórico (ligação feita, retorno do cliente…). */
-export async function addDealNote(
+/**
+ * Registra um contato com o lead (ligação, WhatsApp, e-mail, reunião ou
+ * anotação) e, opcionalmente, agenda o próximo retorno.
+ */
+export async function logDealContact(
   id: string,
   input: unknown,
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
     await assertDealAccess(user, id);
-    const { text } = noteSchema.parse(input);
+    const data = dealContactSchema.parse(input);
     const [deal] = await db
       .select({ companyId: deals.companyId })
       .from(deals)
       .where(eq(deals.id, id))
       .limit(1);
 
+    const now = new Date();
+    const nextContactAt =
+      data.nextContactAt === "keep"
+        ? undefined
+        : data.nextContactAt
+          ? new Date(data.nextContactAt)
+          : null;
+
+    await db
+      .update(deals)
+      .set({
+        // Anotação não conta como contato com o cliente
+        ...(data.channel !== "nota" ? { lastContactAt: now } : {}),
+        ...(nextContactAt !== undefined
+          ? { nextContactAt, followUpRemindedAt: null }
+          : {}),
+        updatedAt: now,
+      })
+      .where(eq(deals.id, id));
+
     await logActivity({
       actorId: user.id,
       companyId: deal?.companyId ?? null,
       entityType: "deal",
       entityId: id,
-      action: "deal.note",
-      metadata: { text },
+      action: data.channel === "nota" ? "deal.note" : "deal.contact",
+      metadata: {
+        text: data.text,
+        channel: contactChannelLabels[data.channel],
+        ...(nextContactAt
+          ? { next: formatDateTime(nextContactAt) }
+          : {}),
+      },
     });
-    await db
-      .update(deals)
-      .set({ updatedAt: new Date() })
-      .where(eq(deals.id, id));
 
     revalidateDeals(id);
+    revalidatePath("/admin/agenda");
     return { success: true };
   } catch (error) {
     return actionError(error);

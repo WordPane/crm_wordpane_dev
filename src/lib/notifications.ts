@@ -48,6 +48,7 @@ function notificationCategory(type: string): NotificationCategory {
   if (type.startsWith("demand.")) return "demand";
   if (type.startsWith("quote.")) return "quote";
   if (type.startsWith("charge.")) return "charge";
+  if (type.startsWith("deal.") || type.startsWith("meeting.")) return "task";
   return "system";
 }
 
