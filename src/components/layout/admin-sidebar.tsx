@@ -4,12 +4,14 @@ import { BrandLogo } from "@/components/brand-logo";
 import {
   Building2,
   CalendarDays,
+  ChartColumn,
   Contact,
   FileText,
   FolderKanban,
   Inbox,
   LayoutDashboard,
   ListChecks,
+  Receipt,
   Settings,
   Target,
   UserPlus,
@@ -25,7 +27,13 @@ import type { UserRole } from "@/lib/auth/types";
 import { type BrandConfig } from "@/lib/brand/config";
 import { cn } from "@/lib/utils";
 
-type NavItem = { href: string; label: string; icon: LucideIcon; shortcut?: string };
+type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  shortcut?: string;
+  superOnly?: boolean;
+};
 type NavGroup = { label: string | null; items: NavItem[]; superOnly?: boolean };
 
 /** Menu em grupos. `shortcut` = tecla após "G" (ver atalhos de teclado). */
@@ -56,7 +64,23 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Financeiro",
-    items: [{ href: "/admin/financeiro", label: "Cobranças", icon: Wallet, shortcut: "F" }],
+    items: [
+      { href: "/admin/financeiro", label: "Cobranças", icon: Wallet, shortcut: "F" },
+      {
+        href: "/admin/financeiro/despesas",
+        label: "Despesas",
+        icon: Receipt,
+        shortcut: "X",
+        superOnly: true,
+      },
+      {
+        href: "/admin/financeiro/relatorios",
+        label: "Relatórios",
+        icon: ChartColumn,
+        shortcut: "R",
+        superOnly: true,
+      },
+    ],
   },
   {
     label: "Administração",
@@ -69,6 +93,14 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+/** Grupos e itens visíveis para o papel (itens só de super admin filtrados). */
+export function visibleNavGroups(role: UserRole): NavGroup[] {
+  const superAdmin = role === "super_admin";
+  return NAV_GROUPS.filter((g) => !g.superOnly || superAdmin)
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.superOnly || superAdmin) }))
+    .filter((g) => g.items.length > 0);
+}
+
 export function AdminSidebar({
   role,
   brand,
@@ -78,7 +110,12 @@ export function AdminSidebar({
 }) {
   const pathname = usePathname();
   const { open, setOpen } = useSidebar();
-  const groups = NAV_GROUPS.filter((g) => !g.superOnly || role === "super_admin");
+  const groups = visibleNavGroups(role);
+  // Item ativo = o de href mais específico que casa com a rota atual
+  const activeHref = groups
+    .flatMap((g) => g.items.map((i) => i.href))
+    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
 
   return (
     <>
@@ -112,7 +149,7 @@ export function AdminSidebar({
                 </p>
               )}
               {group.items.map(({ href, label, icon: Icon, shortcut }) => {
-                const active = pathname.startsWith(href);
+                const active = href === activeHref;
                 return (
                   <Link
                     key={href}

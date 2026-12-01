@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { Building2, FolderKanban, Plug, Target } from "lucide-react";
+import { Building2, FolderKanban, Plug, Target, Wallet } from "lucide-react";
 
 import { AsaasSettingsForm } from "@/components/settings/asaas-settings-form";
 import { BrandSettingsForm } from "@/components/settings/brand-settings-form";
+import { ChargeReminderSettingsCard } from "@/components/settings/charge-reminder-settings";
 import { EmailSettingsForm } from "@/components/settings/email-settings-form";
+import { ExpenseCategoryManager } from "@/components/settings/expense-category-manager";
 import { IssuerSettingsForm } from "@/components/settings/issuer-settings-form";
 import { LeadCaptureSettingsCard } from "@/components/settings/lead-capture-settings";
 import {
@@ -21,7 +23,9 @@ import { getMaskedAsaasSettings } from "@/lib/asaas/settings";
 import { getBranding } from "@/lib/brand/settings";
 import { getMaskedEmailSettings } from "@/lib/email/settings";
 import { getIssuer } from "@/lib/issuer";
+import { getChargeReminderSettings } from "@/lib/finance/reminder-settings";
 import { getLeadCaptureSettings } from "@/lib/leads/settings";
+import { listExpenseCategories } from "@/lib/queries/expenses";
 import { listTagsWithUsage } from "@/lib/queries/tags";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import {
@@ -42,7 +46,7 @@ export default async function SettingsPage({
   const user = await requireUser();
   if (user.role !== "super_admin") redirect("/admin/dashboard");
 
-  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, leadCapture, owners, tags] =
+  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, leadCapture, owners, tags, reminderSettings, expenseCategories] =
     await Promise.all([
       listProjectStatusesWithUsage(user),
       listTaskStatusesWithUsage(user),
@@ -55,6 +59,8 @@ export default async function SettingsPage({
       getLeadCaptureSettings(),
       listTeamSelectOptions(user),
       listTagsWithUsage(),
+      getChargeReminderSettings(),
+      listExpenseCategories(),
     ]);
 
   // URL pública usada nos códigos de integração do site
@@ -110,6 +116,19 @@ export default async function SettingsPage({
         <>
           <StatusManager projectStatuses={projectStatuses} taskStatuses={taskStatuses} />
           <TemplateManager templates={templates} />
+        </>
+      ),
+    },
+    {
+      value: "financeiro",
+      label: "Financeiro",
+      icon: <Wallet />,
+      description:
+        "Lembretes automáticos de cobrança para o cliente e categorias das despesas.",
+      content: (
+        <>
+          <ChargeReminderSettingsCard settings={reminderSettings} />
+          <ExpenseCategoryManager tags={expenseCategories} />
         </>
       ),
     },

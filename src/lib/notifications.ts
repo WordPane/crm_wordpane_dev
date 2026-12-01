@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 
 import { getPixQrCode } from "@/lib/asaas/client";
 import { getBranding } from "@/lib/brand/settings";
@@ -18,7 +18,12 @@ import type {
   EmailTemplateCta,
   EmailTemplateRow,
 } from "@/lib/email/templates";
-import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils/format";
+import {
+  businessToday,
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+} from "@/lib/utils/format";
 
 export type NotificationInput = {
   /** Chave do evento (ex.: comment, demand.created, quote.sent, quote.requested, project.created). */
@@ -479,18 +484,44 @@ export async function notifyChargeCreated(chargeId: string): Promise<void> {
  * Atualiza `lastReminderAt` — usado pelo lembrete diário (cron) e pelo
  * reenvio manual no financeiro.
  */
-export async function notifyChargeReminder(charge: Charge): Promise<void> {
-  const overdue = charge.status === "overdue";
+/** Tipo do lembrete: antes do vencimento, no dia ou depois de vencida. */
+export type ChargeReminderKind = "upcoming" | "due_today" | "overdue";
+
+export async function notifyChargeReminder(
+  charge: Charge,
+  kind?: ChargeReminderKind,
+): Promise<void> {
+  const today = businessToday();
+  const resolved: ChargeReminderKind =
+    kind ??
+    (charge.status === "overdue" || charge.dueDate < today
+      ? "overdue"
+      : charge.dueDate === today
+        ? "due_today"
+        : "upcoming");
   const recipients = await clientUsersOfCompany(charge.companyId);
   const payment = await chargePaymentBlocks(charge);
+  const value = formatCurrency(charge.valueCents);
+  const due = formatDate(charge.dueDate);
+  const pix = charge.billingType === "pix" ? " ou pelo QR Code PIX" : "";
+  const copy: Record<ChargeReminderKind, { title: string; body: string }> = {
+    upcoming: {
+      title: `Lembrete de cobrança: ${charge.description}`,
+      body: `A cobrança de ${value} vence em ${due}. Pague pelo link abaixo${pix}.`,
+    },
+    due_today: {
+      title: `Cobrança vence hoje: ${charge.description}`,
+      body: `A cobrança de ${value} vence hoje (${due}). Pague pelo link abaixo${pix} para evitar atraso.`,
+    },
+    overdue: {
+      title: `Cobrança vencida: ${charge.description}`,
+      body: `A cobrança de ${value} venceu em ${due} e ainda está em aberto. Regularize agora pelo link abaixo${pix}.`,
+    },
+  };
   await notifyUsers(recipients, {
     type: "charge.reminder",
-    title: overdue
-      ? `Cobrança vencida: ${charge.description}`
-      : `Lembrete de cobrança: ${charge.description}`,
-    body: overdue
-      ? `A cobrança de ${formatCurrency(charge.valueCents)} venceu em ${formatDate(charge.dueDate)} e ainda está em aberto. Regularize agora pelo link abaixo${charge.billingType === "pix" ? " ou pelo QR Code PIX" : ""}.`
-      : `Lembramos que a cobrança de ${formatCurrency(charge.valueCents)} com vencimento em ${formatDate(charge.dueDate)} segue em aberto. Pague pelo link abaixo${charge.billingType === "pix" ? " ou pelo QR Code PIX" : ""}.`,
+    title: copy[resolved].title,
+    body: copy[resolved].body,
     href: "/portal/financeiro",
     rows: chargeRows(charge),
     cta: payment.cta,
@@ -500,6 +531,11 @@ export async function notifyChargeReminder(charge: Charge): Promise<void> {
 
   await db
     .update(charges)
-    .set({ lastReminderAt: new Date() })
+    .set({
+      lastReminderAt: new Date(),
+      ...(resolved === "overdue" && {
+        overdueReminderCount: sql`${charges.overdueReminderCount} + 1`,
+      }),
+    })
     .where(eq(charges.id, charge.id));
 }
