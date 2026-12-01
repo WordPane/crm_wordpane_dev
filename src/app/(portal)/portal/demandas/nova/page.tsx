@@ -104,7 +104,7 @@ export default async function PortalNewDemandPage() {
         </CardHeader>
         <CardContent>
           {projects.length === 0 ? (
-            <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-300">
+            <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
               Sua empresa ainda não tem projetos cadastrados. Fale com a equipe
               {brand.appName} para criar um projeto antes de enviar demandas.
             </p>

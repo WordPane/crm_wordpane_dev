@@ -24,7 +24,7 @@ function TaskRow({ projectId, task }: { projectId: string; task: PortalTask }) {
     <li>
       <Link
         href={`/portal/projetos/${projectId}/tarefas/${task.id}`}
-        className="flex flex-wrap items-center gap-2 rounded-xl bg-white/[0.02] p-3 ring-1 ring-foreground/10 transition-colors hover:ring-primary/40"
+        className="flex flex-wrap items-center gap-2 rounded-xl bg-foreground/[0.02] p-3 ring-1 ring-foreground/10 transition-colors hover:ring-primary/40"
       >
         <ListChecks className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">

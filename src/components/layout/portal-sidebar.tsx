@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/brand-logo";
 import {
   CalendarDays,
   FileText,
@@ -15,7 +16,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useSidebar } from "@/components/layout/sidebar-context";
-import { brandAssetUrl, type BrandConfig } from "@/lib/brand/config";
+import { type BrandConfig } from "@/lib/brand/config";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -69,13 +70,8 @@ export function PortalSidebar({
         )}
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div className="flex h-16 items-center border-b border-sidebar-border px-5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={brandAssetUrl(brand, "logo")}
-            alt={brand.appName}
-            className="h-7 w-auto"
-          />
+        <div className="flex h-14 items-center border-b border-sidebar-border px-5">
+          <BrandLogo brand={brand} className="h-7" />
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">

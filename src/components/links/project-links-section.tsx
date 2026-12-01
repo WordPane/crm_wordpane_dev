@@ -102,7 +102,7 @@ export function ProjectLinksSection({
             {links.map((link) => (
               <li
                 key={link.id}
-                className="flex items-start gap-3 rounded-xl bg-white/[0.02] p-3 ring-1 ring-foreground/10"
+                className="flex items-start gap-3 rounded-xl bg-foreground/[0.02] p-3 ring-1 ring-foreground/10"
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -116,7 +116,7 @@ export function ProjectLinksSection({
                       {link.url}
                     </a>
                     {link.version && (
-                      <span className="chip border-sky-400/30 bg-sky-400/10 text-sky-300">
+                      <span className="chip border-sky-400/30 bg-sky-400/10 text-sky-700 dark:text-sky-300">
                         {link.version}
                       </span>
                     )}

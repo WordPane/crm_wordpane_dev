@@ -51,7 +51,7 @@ function copy(value: string, label: string) {
 function CodeBlock({ code, label }: { code: string; label: string }) {
   return (
     <div className="relative">
-      <pre className="max-h-72 overflow-auto rounded-lg bg-black/40 p-3 pr-12 font-mono text-xs leading-relaxed text-foreground/90 ring-1 ring-foreground/10">
+      <pre className="max-h-72 overflow-auto rounded-lg bg-muted p-3 pr-12 font-mono text-xs leading-relaxed text-foreground/90 ring-1 ring-foreground/10">
         {code}
       </pre>
       <Button

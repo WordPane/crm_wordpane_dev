@@ -5,6 +5,7 @@ import { PortalSidebar } from "@/components/layout/portal-sidebar";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { NotificationPopups } from "@/components/layout/notification-popups";
 import { SidebarProvider } from "@/components/layout/sidebar-context";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { UserMenu } from "@/components/layout/user-menu";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -92,14 +93,15 @@ export default async function PortalLayout({
           )}
 
           <header
-            className="glass sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b border-border px-4 lg:justify-end lg:px-6"
+            className="glass sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-border px-4 lg:justify-end lg:px-6"
             style={{
               paddingTop: "env(safe-area-inset-top)",
-              minHeight: "calc(4rem + env(safe-area-inset-top))",
+              minHeight: "calc(3.5rem + env(safe-area-inset-top))",
             }}
           >
             <MobileMenuButton />
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <ThemeToggle />
               <NotificationBell
                 key={unreadNotifications}
                 initialUnread={unreadNotifications}

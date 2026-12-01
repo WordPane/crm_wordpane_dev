@@ -45,7 +45,7 @@ export function LoginForm() {
           autoComplete="email"
           required
           placeholder="voce@empresa.com"
-          className="bg-white/[0.03]"
+          className="bg-card dark:bg-white/[0.03]"
         />
       </div>
       <div className="space-y-2">
@@ -57,7 +57,7 @@ export function LoginForm() {
           autoComplete="current-password"
           required
           placeholder="••••••••"
-          className="bg-white/[0.03]"
+          className="bg-card dark:bg-white/[0.03]"
         />
       </div>
 

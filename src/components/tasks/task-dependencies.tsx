@@ -66,11 +66,11 @@ export function TaskDependencies({
   return (
     <div className="space-y-3">
       {blockingCount > 0 && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-200">
+        <div className="flex items-start gap-2 rounded-md border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" />
           <div>
             <p className="font-medium">Tarefa bloqueada</p>
-            <p className="text-amber-200/80">
+            <p className="text-amber-800/80 dark:text-amber-200/80">
               {blockingCount} dependência(s) ainda não foi/foram concluída(s).
               Conclua-as antes de finalizar esta tarefa.
             </p>
@@ -83,7 +83,7 @@ export function TaskDependencies({
           {dependencies.map((dep) => (
             <li
               key={dep.id}
-              className="group flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-white/[0.03]"
+              className="group flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-card dark:bg-white/[0.03]"
             >
               <span
                 className={cn(

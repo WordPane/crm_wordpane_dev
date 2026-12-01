@@ -122,7 +122,7 @@ export function ChargeActionsMenu({
       )}
       {invoice?.status === "error" && (
         <span
-          className="text-xs whitespace-nowrap text-red-300"
+          className="text-xs whitespace-nowrap text-red-700 dark:text-red-300"
           title={invoice.errorMessage ?? ""}
         >
           NF com erro

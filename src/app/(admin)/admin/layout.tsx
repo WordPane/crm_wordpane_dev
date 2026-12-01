@@ -2,11 +2,13 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 
 import { AdminSidebar } from "@/components/layout/admin-sidebar";
+import { KeyboardShortcuts } from "@/components/layout/keyboard-shortcuts";
 import { MobileMenuButton } from "@/components/layout/mobile-menu-button";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { NotificationPopups } from "@/components/layout/notification-popups";
 import { SearchPalette } from "@/components/layout/search-palette";
 import { SidebarProvider } from "@/components/layout/sidebar-context";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { UserMenu } from "@/components/layout/user-menu";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { getBranding } from "@/lib/brand/settings";
@@ -53,6 +55,7 @@ export default async function AdminLayout({
     <SidebarProvider>
       <div className="min-h-screen">
         <AdminSidebar role={user.role} brand={brand} />
+        <KeyboardShortcuts role={user.role} />
         <NotificationPopups
           enabled={prefs?.notifyPopup ?? false}
           initialIds={recentUnread.map((n) => n.id)}
@@ -60,15 +63,16 @@ export default async function AdminLayout({
 
         <div className="flex min-h-screen flex-col lg:pl-60">
           <header
-            className="glass sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b border-border px-4 lg:justify-end lg:px-6"
+            className="glass sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-border px-4 lg:justify-end lg:px-6"
             style={{
               paddingTop: "env(safe-area-inset-top)",
-              minHeight: "calc(4rem + env(safe-area-inset-top))",
+              minHeight: "calc(3.5rem + env(safe-area-inset-top))",
             }}
           >
             <MobileMenuButton />
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5">
               <SearchPalette />
+              <ThemeToggle />
               <NotificationBell
                 key={unreadNotifications}
                 initialUnread={unreadNotifications}

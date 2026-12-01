@@ -73,7 +73,7 @@ function QuotaRow({
     <div className="space-y-1">
       <div className="flex items-center justify-between text-sm">
         <span className="text-muted-foreground">{label}</span>
-        <span className={exhausted ? "font-semibold text-[#ff6b6b]" : "font-semibold"}>
+        <span className={exhausted ? "font-semibold text-destructive" : "font-semibold"}>
           {used}/{limit}
           {credits > 0 && (
             <span className="ml-1 font-normal text-muted-foreground">
@@ -84,7 +84,7 @@ function QuotaRow({
       </div>
       <div className="h-1.5 rounded-full bg-muted">
         <div
-          className={`h-full rounded-full transition-all ${exhausted ? "bg-[#ff6b6b]" : "bg-primary"}`}
+          className={`h-full rounded-full transition-all ${exhausted ? "bg-destructive" : "bg-primary"}`}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -185,7 +185,7 @@ export function CompanyPlanSection({
                 {billingModeLabels[instance.billingMode] ?? instance.billingMode}
               </span>
               {instance.status === "pending_payment" && (
-                <span className="chip border-amber-400/30 bg-amber-400/10 text-amber-300">
+                <span className="chip border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300">
                   Aguardando pagamento
                 </span>
               )}
@@ -293,7 +293,7 @@ export function CompanyPlanSection({
 
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
               {instance.status === "pending_payment" && (
-                <span className="text-xs text-amber-300">
+                <span className="text-xs text-amber-700 dark:text-amber-300">
                   Aguardando pagamento — alterações no plano bloqueadas até a
                   quitação.
                 </span>

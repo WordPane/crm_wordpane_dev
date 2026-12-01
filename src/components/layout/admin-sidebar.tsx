@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/brand-logo";
 import {
   Building2,
   CalendarDays,
@@ -13,32 +14,58 @@ import {
   UserPlus,
   Users,
   Wallet,
+  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useSidebar } from "@/components/layout/sidebar-context";
 import type { UserRole } from "@/lib/auth/types";
-import { brandAssetUrl, type BrandConfig } from "@/lib/brand/config";
+import { type BrandConfig } from "@/lib/brand/config";
 import { cn } from "@/lib/utils";
 
-const NAV_ITEMS = [
-  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/agenda", label: "Agenda", icon: CalendarDays },
-  { href: "/admin/vendas", label: "Vendas", icon: Target },
-  { href: "/admin/clientes", label: "Clientes", icon: Building2 },
-  { href: "/admin/projetos", label: "Projetos", icon: FolderKanban },
-  { href: "/admin/demandas", label: "Demandas", icon: Inbox },
-  { href: "/admin/tarefas", label: "Tarefas", icon: ListChecks },
-  { href: "/admin/orcamentos", label: "Orçamentos", icon: FileText },
-  { href: "/admin/financeiro", label: "Financeiro", icon: Wallet },
-] as const;
+type NavItem = { href: string; label: string; icon: LucideIcon; shortcut?: string };
+type NavGroup = { label: string | null; items: NavItem[]; superOnly?: boolean };
 
-const SUPER_ONLY_ITEMS = [
-  { href: "/admin/cadastros", label: "Cadastros", icon: UserPlus },
-  { href: "/admin/equipe", label: "Equipe", icon: Users },
-  { href: "/admin/configuracoes", label: "Configurações", icon: Settings },
-] as const;
+/** Menu em grupos. `shortcut` = tecla após "G" (ver atalhos de teclado). */
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    label: null,
+    items: [
+      { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, shortcut: "D" },
+      { href: "/admin/agenda", label: "Agenda", icon: CalendarDays, shortcut: "A" },
+    ],
+  },
+  {
+    label: "Vendas",
+    items: [
+      { href: "/admin/vendas", label: "Funil de vendas", icon: Target, shortcut: "V" },
+      { href: "/admin/orcamentos", label: "Orçamentos", icon: FileText, shortcut: "O" },
+      { href: "/admin/clientes", label: "Clientes", icon: Building2, shortcut: "C" },
+    ],
+  },
+  {
+    label: "Entregas",
+    items: [
+      { href: "/admin/projetos", label: "Projetos", icon: FolderKanban, shortcut: "P" },
+      { href: "/admin/tarefas", label: "Tarefas", icon: ListChecks, shortcut: "T" },
+      { href: "/admin/demandas", label: "Demandas", icon: Inbox, shortcut: "M" },
+    ],
+  },
+  {
+    label: "Financeiro",
+    items: [{ href: "/admin/financeiro", label: "Cobranças", icon: Wallet, shortcut: "F" }],
+  },
+  {
+    label: "Administração",
+    superOnly: true,
+    items: [
+      { href: "/admin/cadastros", label: "Cadastros", icon: UserPlus },
+      { href: "/admin/equipe", label: "Equipe", icon: Users, shortcut: "E" },
+      { href: "/admin/configuracoes", label: "Configurações", icon: Settings, shortcut: "S" },
+    ],
+  },
+];
 
 export function AdminSidebar({
   role,
@@ -49,8 +76,7 @@ export function AdminSidebar({
 }) {
   const pathname = usePathname();
   const { open, setOpen } = useSidebar();
-  const items =
-    role === "super_admin" ? [...NAV_ITEMS, ...SUPER_ONLY_ITEMS] : NAV_ITEMS;
+  const groups = NAV_GROUPS.filter((g) => !g.superOnly || role === "super_admin");
 
   return (
     <>
@@ -71,35 +97,40 @@ export function AdminSidebar({
         )}
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div className="flex h-16 items-center border-b border-sidebar-border px-5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={brandAssetUrl(brand, "logo")}
-            alt={brand.appName}
-            className="h-7 w-auto"
-          />
+        <div className="flex h-14 items-center border-b border-sidebar-border px-5">
+          <BrandLogo brand={brand} className="h-7" />
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          {items.map(({ href, label, icon: Icon }) => {
-            const active = pathname.startsWith(href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4" />
-                {label}
-              </Link>
-            );
-          })}
+        <nav className="flex-1 space-y-4 overflow-y-auto p-3">
+          {groups.map((group) => (
+            <div key={group.label ?? "inicio"} className="space-y-0.5">
+              {group.label && (
+                <p className="px-3 pb-1 text-[0.7rem] font-semibold text-muted-foreground/70">
+                  {group.label}
+                </p>
+              )}
+              {group.items.map(({ href, label, icon: Icon, shortcut }) => {
+                const active = pathname.startsWith(href);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setOpen(false)}
+                    title={shortcut ? `${label} (G ${shortcut})` : label}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      active
+                        ? "bg-primary/10 text-primary"
+                        : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
+                    )}
+                  >
+                    <Icon className="size-4" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="border-t border-sidebar-border p-4">

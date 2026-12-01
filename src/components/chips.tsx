@@ -35,7 +35,7 @@ export function CompanyStatusChip({ status }: { status: Company["status"] }) {
         status === "inativo" &&
           "border-border bg-muted text-muted-foreground",
         status === "prospect" &&
-          "border-amber-400/30 bg-amber-400/10 text-amber-300",
+          "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
       )}
     >
       {companyStatusLabels[status]}
@@ -56,7 +56,7 @@ export function UserStatusChip({ status }: { status: User["status"] }) {
         "chip",
         status === "suspended" && "border-border bg-muted text-muted-foreground",
         status === "invited" &&
-          "border-amber-400/30 bg-amber-400/10 text-amber-300",
+          "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
       )}
     >
       {userStatusLabels[status]}
@@ -110,9 +110,9 @@ export function StatusColorChip({
 
 const priorityClasses: Record<Project["priority"], string> = {
   baixa: "border-border bg-muted text-muted-foreground",
-  media: "border-sky-400/30 bg-sky-400/10 text-sky-300",
-  alta: "border-amber-400/30 bg-amber-400/10 text-amber-300",
-  urgente: "border-red-400/30 bg-red-400/10 text-red-300",
+  media: "border-sky-400/30 bg-sky-400/10 text-sky-700 dark:text-sky-300",
+  alta: "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
+  urgente: "border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300",
 };
 
 export function PriorityChip({ priority }: { priority: Project["priority"] }) {
@@ -125,7 +125,7 @@ export function PriorityChip({ priority }: { priority: Project["priority"] }) {
 
 const milestoneStatusClasses: Record<Milestone["status"], string> = {
   pendente: "border-border bg-muted text-muted-foreground",
-  em_andamento: "border-sky-400/30 bg-sky-400/10 text-sky-300",
+  em_andamento: "border-sky-400/30 bg-sky-400/10 text-sky-700 dark:text-sky-300",
   concluida: "",
 };
 
@@ -139,10 +139,10 @@ export function MilestoneStatusChip({ status }: { status: Milestone["status"] })
 
 const demandStatusClasses: Record<Demand["status"], string> = {
   aberta: "",
-  em_analise: "border-amber-400/30 bg-amber-400/10 text-amber-300",
-  em_andamento: "border-sky-400/30 bg-sky-400/10 text-sky-300",
+  em_analise: "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
+  em_andamento: "border-sky-400/30 bg-sky-400/10 text-sky-700 dark:text-sky-300",
   concluida: "border-border bg-muted text-muted-foreground",
-  recusada: "border-red-400/30 bg-red-400/10 text-red-300",
+  recusada: "border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300",
 };
 
 export function DemandStatusChip({ status }: { status: Demand["status"] }) {
@@ -163,10 +163,10 @@ export function DemandCategoryChip({ category }: { category: Demand["category"] 
 
 const quoteStatusClasses: Record<Quote["status"], string> = {
   draft: "border-border bg-muted text-muted-foreground",
-  sent: "border-sky-400/30 bg-sky-400/10 text-sky-300",
+  sent: "border-sky-400/30 bg-sky-400/10 text-sky-700 dark:text-sky-300",
   approved: "",
-  rejected: "border-red-400/30 bg-red-400/10 text-red-300",
-  requested: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+  rejected: "border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300",
+  requested: "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
 };
 
 export function QuoteStatusChip({ status }: { status: Quote["status"] }) {
@@ -178,10 +178,10 @@ export function QuoteStatusChip({ status }: { status: Quote["status"] }) {
 }
 
 const chargeStatusClasses: Record<Charge["status"], string> = {
-  pending: "border-sky-400/30 bg-sky-400/10 text-sky-300",
-  confirmed: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+  pending: "border-sky-400/30 bg-sky-400/10 text-sky-700 dark:text-sky-300",
+  confirmed: "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
   received: "",
-  overdue: "border-red-400/30 bg-red-400/10 text-red-300",
+  overdue: "border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300",
   refunded: "border-border bg-muted text-muted-foreground",
   cancelled: "border-border bg-muted text-muted-foreground",
 };
@@ -196,9 +196,9 @@ export function ChargeStatusChip({ status }: { status: Charge["status"] }) {
 
 const registrationStatusClasses: Record<ClientRegistration["status"], string> =
   {
-    pendente: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+    pendente: "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
     aprovado: "",
-    recusado: "border-red-400/30 bg-red-400/10 text-red-300",
+    recusado: "border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300",
   };
 
 export function RegistrationStatusChip({

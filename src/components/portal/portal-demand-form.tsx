@@ -218,7 +218,7 @@ export function PortalDemandForm({
       )}
 
       {(exhausted || paymentPending) && (
-        <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-300">
+        <p className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
           <TriangleAlert className="size-4 shrink-0" />
           {paymentPending ? (
             <>
@@ -365,7 +365,7 @@ export function PortalDemandForm({
             {files.map((file) => (
               <li
                 key={file.fileKey}
-                className="flex items-center gap-3 rounded-xl bg-white/[0.02] p-2.5 ring-1 ring-foreground/10"
+                className="flex items-center gap-3 rounded-xl bg-foreground/[0.02] p-2.5 ring-1 ring-foreground/10"
               >
                 <File className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate text-sm">

@@ -70,7 +70,7 @@ export function NotificationSettingsForm({
           return (
             <div
               key={cat.key}
-              className="rounded-lg bg-white/[0.02] p-3 ring-1 ring-foreground/10"
+              className="rounded-lg bg-foreground/[0.02] p-3 ring-1 ring-foreground/10"
             >
               <p className="mb-2 text-sm font-medium">{cat.label}</p>
               <div className="flex flex-wrap gap-4">

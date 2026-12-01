@@ -84,7 +84,7 @@ export function TaskBulkActions({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-white/[0.03] p-2 ring-1 ring-foreground/10">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-card dark:bg-white/[0.03] p-2 ring-1 ring-foreground/10">
       <span className="px-2 text-sm text-muted-foreground">
         {count} {count === 1 ? "selecionada" : "selecionadas"}
       </span>

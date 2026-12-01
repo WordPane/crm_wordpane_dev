@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
 
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
+import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { DEFAULT_BRAND, brandAssetUrl } from "@/lib/brand/config";
 import { getBranding } from "@/lib/brand/settings";
@@ -67,13 +68,16 @@ export default async function RootLayout({
   return (
     <html
       lang="pt-BR"
-      className={`${inter.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
         {brandCss && <style dangerouslySetInnerHTML={{ __html: brandCss }} />}
-        {children}
-        <ServiceWorkerRegister />
-        <Toaster />
+        <ThemeProvider>
+          {children}
+          <ServiceWorkerRegister />
+          <Toaster />
+        </ThemeProvider>
       </body>
     </html>
   );

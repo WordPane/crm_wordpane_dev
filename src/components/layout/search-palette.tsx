@@ -43,6 +43,9 @@ const EMPTY_RESULTS: SearchResults = {
 };
 
 /** Pesquisa global do admin — botão no header + atalho Cmd/Ctrl+K. */
+/** Evento para abrir a busca de qualquer lugar (ex.: atalho "/"). */
+export const OPEN_SEARCH_EVENT = "wp:open-search";
+
 export function SearchPalette() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -58,8 +61,16 @@ export function SearchPalette() {
         setOpen((value) => !value);
       }
     }
+    // Atalho "/" (componente KeyboardShortcuts) abre a busca
+    function onOpenRequest() {
+      setOpen(true);
+    }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpenRequest);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(OPEN_SEARCH_EVENT, onOpenRequest);
+    };
   }, []);
 
   // Busca com debounce de 300ms (setState apenas dentro do callback)
@@ -106,7 +117,7 @@ export function SearchPalette() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Buscar (⌘K)"
-        className="flex h-9 items-center gap-2 rounded-lg border border-input/50 bg-white/[0.03] px-2.5 text-sm text-muted-foreground transition-colors hover:bg-white/[0.06] sm:w-56 lg:w-64"
+        className="flex h-9 items-center gap-2 rounded-lg border border-input/50 bg-card dark:bg-white/[0.03] px-2.5 text-sm text-muted-foreground transition-colors hover:bg-white/[0.06] sm:w-56 lg:w-64"
       >
         <Search className="size-4 shrink-0" />
         <span className="hidden flex-1 text-left sm:inline">Buscar…</span>

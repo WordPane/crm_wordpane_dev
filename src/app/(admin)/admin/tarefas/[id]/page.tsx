@@ -136,7 +136,7 @@ export default async function TaskDetailPage({
             {status && <StatusColorChip name={status.name} color={status.color} />}
             <PriorityChip priority={task.priority} />
             {task.origin === "demanda_cliente" && (
-              <span className="chip border-amber-400/30 bg-amber-400/10 text-amber-300">
+              <span className="chip border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300">
                 Demanda do cliente
               </span>
             )}
@@ -295,7 +295,7 @@ export default async function TaskDetailPage({
               <dl className="space-y-2.5 text-sm">
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Prazo</dt>
-                  <dd className={cn(overdue && "font-medium text-red-300")}>
+                  <dd className={cn(overdue && "font-medium text-red-700 dark:text-red-300")}>
                     {formatDate(task.dueDate)}
                   </dd>
                 </div>

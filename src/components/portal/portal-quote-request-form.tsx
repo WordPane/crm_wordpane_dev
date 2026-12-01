@@ -262,7 +262,7 @@ export function PortalQuoteRequestForm({
             {files.map((file) => (
               <li
                 key={file.fileKey}
-                className="flex items-center gap-3 rounded-xl bg-white/[0.02] p-2.5 ring-1 ring-foreground/10"
+                className="flex items-center gap-3 rounded-xl bg-foreground/[0.02] p-2.5 ring-1 ring-foreground/10"
               >
                 <File className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate text-sm">

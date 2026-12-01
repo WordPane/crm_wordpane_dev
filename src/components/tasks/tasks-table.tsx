@@ -106,7 +106,7 @@ export function TasksTable({
                       </Link>
                       {t.blockedByCount > 0 && (
                         <span
-                          className="ml-2 inline-flex items-center gap-1 text-xs text-amber-300"
+                          className="ml-2 inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300"
                           title={`${t.blockedByCount} dependência(s) pendente(s)`}
                         >
                           <ShieldAlert className="size-3.5" />
@@ -150,7 +150,7 @@ export function TasksTable({
                       className={cn(
                         "whitespace-nowrap pr-4",
                         overdue
-                          ? "font-medium text-red-300"
+                          ? "font-medium text-red-700 dark:text-red-300"
                           : "text-muted-foreground",
                       )}
                     >

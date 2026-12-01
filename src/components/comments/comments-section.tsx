@@ -106,7 +106,7 @@ export function CommentsSection({
               {comment.author?.name ?? "Usuário removido"}
             </span>
             {comment.author?.role === "client" && (
-              <span className="chip border-amber-400/30 bg-amber-400/10 text-amber-300">
+              <span className="chip border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300">
                 Cliente
               </span>
             )}
@@ -158,7 +158,7 @@ export function CommentsSection({
           )}
 
           {replyTo?.id === comment.id && (
-            <div className="rounded-xl bg-white/[0.02] p-3 ring-1 ring-foreground/10">
+            <div className="rounded-xl bg-foreground/[0.02] p-3 ring-1 ring-foreground/10">
               <p className="mb-2 text-xs text-muted-foreground">
                 Respondendo a {comment.author?.name ?? "usuário"}
               </p>

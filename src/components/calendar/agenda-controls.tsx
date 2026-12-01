@@ -171,7 +171,7 @@ export function AgendaControls({
       <h2 className="text-lg font-bold">{periodTitle(view, reference)}</h2>
 
       <div className="ml-auto flex flex-wrap items-center gap-3">
-        <div className="flex items-center rounded-full border border-border bg-white/[0.03] p-0.5">
+        <div className="flex items-center rounded-full border border-border bg-card dark:bg-white/[0.03] p-0.5">
           {VIEWS.map((v) => (
             <button
               key={v.id}

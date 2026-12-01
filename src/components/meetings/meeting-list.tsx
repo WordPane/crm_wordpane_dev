@@ -191,7 +191,7 @@ function MeetingRow({
             {formatDateTime(m.startsAt)}
             {!scheduled && ` · ${meetingStatusLabels[m.status]}`}
             {scheduled && past && (
-              <span className="text-amber-300"> · aguardando resultado</span>
+              <span className="text-amber-700 dark:text-amber-300"> · aguardando resultado</span>
             )}
           </p>
         </div>

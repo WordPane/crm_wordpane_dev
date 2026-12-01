@@ -106,7 +106,7 @@ export function ProjectsTable({
                 <TableCell
                   className={cn(
                     "whitespace-nowrap",
-                    overdue ? "font-medium text-red-300" : "text-muted-foreground",
+                    overdue ? "font-medium text-red-700 dark:text-red-300" : "text-muted-foreground",
                   )}
                 >
                   {formatDate(p.dueDate)}

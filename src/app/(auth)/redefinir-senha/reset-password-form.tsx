@@ -54,7 +54,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           autoComplete="new-password"
           required
           placeholder="••••••••"
-          className="bg-white/[0.03]"
+          className="bg-card dark:bg-white/[0.03]"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
@@ -68,7 +68,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           autoComplete="new-password"
           required
           placeholder="••••••••"
-          className="bg-white/[0.03]"
+          className="bg-card dark:bg-white/[0.03]"
           value={confirmPassword}
           onChange={(event) => setConfirmPassword(event.target.value)}
         />

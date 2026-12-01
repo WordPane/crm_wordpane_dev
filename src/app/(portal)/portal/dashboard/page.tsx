@@ -87,7 +87,7 @@ export default async function PortalDashboardPage() {
             <Card className="border-amber-400/30 bg-amber-400/[0.04]">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <FileText className="size-4 text-amber-300" />
+                  <FileText className="size-4 text-amber-700 dark:text-amber-300" />
                   {data.pendingQuotes}{" "}
                   {data.pendingQuotes === 1
                     ? "orçamento aguardando"
@@ -132,7 +132,7 @@ export default async function PortalDashboardPage() {
             <Card className="border-red-400/30 bg-red-400/[0.04]">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <TriangleAlert className="size-4 text-red-300" />
+                  <TriangleAlert className="size-4 text-red-700 dark:text-red-300" />
                   {data.overdueChargesCount}{" "}
                   {data.overdueChargesCount === 1
                     ? "cobrança vencida"
@@ -208,7 +208,7 @@ export default async function PortalDashboardPage() {
             </CardHeader>
             <CardContent>
               <p
-                className={`text-3xl font-extrabold ${data.pendingQuotes > 0 ? "text-amber-300" : "text-primary"}`}
+                className={`text-3xl font-extrabold ${data.pendingQuotes > 0 ? "text-amber-700 dark:text-amber-300" : "text-primary"}`}
               >
                 {data.pendingQuotes}
               </p>
@@ -231,7 +231,7 @@ export default async function PortalDashboardPage() {
             </CardHeader>
             <CardContent>
               <p
-                className={`text-3xl font-extrabold ${data.overdueChargesCount > 0 ? "text-[#ff6b6b]" : "text-primary"}`}
+                className={`text-3xl font-extrabold ${data.overdueChargesCount > 0 ? "text-destructive" : "text-primary"}`}
               >
                 {formatCurrency(data.openChargesCents)}
               </p>

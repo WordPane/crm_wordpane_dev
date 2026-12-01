@@ -205,7 +205,7 @@ export function DemandList({
                   >
                     <TableCell
                       colSpan={colSpan}
-                      className="bg-white/[0.02] align-top"
+                      className="bg-foreground/[0.02] align-top"
                     >
                       <div className="space-y-4 py-2">
                         {demand.projectId && demand.projectName && (
@@ -434,7 +434,7 @@ function ConvertDemandDialog({
         </DialogHeader>
 
         {projects.length === 0 ? (
-          <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-300">
+          <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
             Esta empresa ainda não tem projetos. Crie um projeto antes de
             converter a demanda.
           </p>

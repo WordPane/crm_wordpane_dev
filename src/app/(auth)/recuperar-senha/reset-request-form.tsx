@@ -51,7 +51,7 @@ export function ResetRequestForm() {
           autoComplete="email"
           required
           placeholder="voce@empresa.com"
-          className="bg-white/[0.03]"
+          className="bg-card dark:bg-white/[0.03]"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
