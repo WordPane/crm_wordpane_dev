@@ -105,7 +105,7 @@ export function NotificationsList({
                 <div
                   key={item.id}
                   className={cn(
-                    "flex items-start gap-2 px-4 py-4 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-white/[0.03]",
+                    "flex items-start gap-2 px-4 py-4 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-card dark:bg-white/[0.03]",
                     unread && (priority ? "bg-amber-400/5" : "bg-primary/5"),
                   )}
                 >
@@ -125,7 +125,7 @@ export function NotificationsList({
                       <Icon
                         className={cn(
                           "size-4",
-                          priority ? "text-amber-400" : "text-muted-foreground",
+                          priority ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
                         )}
                       />
                     </span>
@@ -140,7 +140,7 @@ export function NotificationsList({
                           )}
                         />
                         {priority && (
-                          <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-[0.65rem] font-semibold tracking-wide text-amber-400 uppercase">
+                          <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-[0.65rem] font-semibold tracking-wide text-amber-600 dark:text-amber-400 uppercase">
                             Prioridade
                           </span>
                         )}

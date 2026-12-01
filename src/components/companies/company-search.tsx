@@ -32,7 +32,7 @@ export function CompanySearch({ defaultValue }: { defaultValue: string }) {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Buscar por nome, CNPJ ou CPF..."
-        className="bg-white/[0.03] pl-9"
+        className="bg-card dark:bg-white/[0.03] pl-9"
         aria-label="Buscar clientes"
       />
     </div>

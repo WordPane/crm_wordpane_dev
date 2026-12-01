@@ -173,7 +173,7 @@ export function StatusList({
             {statuses.map((s, index) => (
               <li
                 key={s.id}
-                className="flex flex-wrap items-center gap-3 rounded-xl bg-white/[0.02] p-3 ring-1 ring-foreground/10"
+                className="flex flex-wrap items-center gap-3 rounded-xl bg-foreground/[0.02] p-3 ring-1 ring-foreground/10"
               >
                 <div className="flex flex-col gap-0.5">
                   <Button
@@ -197,7 +197,7 @@ export function StatusList({
                 </div>
 
                 <span
-                  className="size-3.5 shrink-0 rounded-full ring-1 ring-white/20"
+                  className="size-3.5 shrink-0 rounded-full ring-1 ring-foreground/20"
                   style={{ backgroundColor: s.color }}
                 />
 

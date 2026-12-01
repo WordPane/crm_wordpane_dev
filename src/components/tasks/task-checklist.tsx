@@ -66,7 +66,7 @@ export function TaskChecklist({
           {items.map((item) => (
             <li
               key={item.id}
-              className="group flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-white/[0.03]"
+              className="group flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-card dark:bg-white/[0.03]"
             >
               <Checkbox
                 checked={item.done}

@@ -87,7 +87,7 @@ export default async function PortalTaskDetailPage({
           <span
             className={cn(
               "inline-flex items-center gap-1.5 text-sm text-muted-foreground",
-              overdue && "font-medium text-red-300",
+              overdue && "font-medium text-red-700 dark:text-red-300",
             )}
           >
             <Calendar className="size-4" />
@@ -196,7 +196,7 @@ export default async function PortalTaskDetailPage({
             <dl className="space-y-2.5 text-sm">
               <div className="flex justify-between gap-2">
                 <dt className="text-muted-foreground">Prazo</dt>
-                <dd className={cn(overdue && "font-medium text-red-300")}>
+                <dd className={cn(overdue && "font-medium text-red-700 dark:text-red-300")}>
                   {formatDate(task.dueDate)}
                 </dd>
               </div>

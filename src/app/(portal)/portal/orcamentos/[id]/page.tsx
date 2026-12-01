@@ -84,7 +84,7 @@ export default async function PortalQuoteDetailPage({
             <CardTitle>Sua solicitação</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
-            <p className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-amber-300">
+            <p className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-amber-700 dark:text-amber-300">
               <Clock className="size-4 shrink-0" />
               Sua solicitação está em análise pela nossa equipe.
             </p>

@@ -30,6 +30,7 @@ import {
   type DealFormOptions,
 } from "@/components/deals/deal-form-dialog";
 import { DealLostDialog } from "@/components/deals/deal-lost-dialog";
+import { DealPeek } from "@/components/deals/deal-peek";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -66,6 +67,17 @@ const ALL = "todos";
 /** Etapas finais mostram só o que fechou nos últimos 30 dias. */
 const CLOSED_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** Clique simples abre o painel; Ctrl/⌘/meio abrem a página completa. */
+function openPeek(
+  e: React.MouseEvent,
+  dealId: string,
+  onOpen?: (dealId: string) => void,
+) {
+  if (!onOpen || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault();
+  onOpen(dealId);
+}
+
 function isPast(value: Date | null): boolean {
   return !!value && new Date(value).getTime() < Date.now();
 }
@@ -94,6 +106,8 @@ export function DealBoard({
     stageId: string;
   } | null>(null);
   const [activeDeal, setActiveDeal] = useState<DealListItem | null>(null);
+  // Oportunidade aberta no painel lateral
+  const [peekId, setPeekId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [optimisticDeals, applyMove] = useOptimistic(
     deals,
@@ -132,6 +146,7 @@ export function DealBoard({
   });
 
   const stageById = new Map(stages.map((s) => [s.id, s]));
+  const peekDeal = peekId ? (optimisticDeals.find((d) => d.id === peekId) ?? null) : null;
   const columns = stages.map((stage) => {
     const items = visible
       .filter((d) => d.stageId === stage.id)
@@ -292,6 +307,7 @@ export function DealBoard({
                       stages={stages}
                       pending={pending}
                       onMove={move}
+                      onOpen={setPeekId}
                     />
                   ))
                 )}
@@ -312,7 +328,7 @@ export function DealBoard({
           }
         />
       ) : (
-        <DealTable deals={visible} stageById={stageById} />
+        <DealTable deals={visible} stageById={stageById} onOpen={setPeekId} />
       )}
 
       {dialogStage !== null && (
@@ -324,6 +340,14 @@ export function DealBoard({
           currentUserId={currentUserId}
         />
       )}
+
+      <DealPeek
+        deal={peekDeal}
+        stages={stages}
+        pending={pending}
+        onMove={move}
+        onOpenChange={(open) => !open && setPeekId(null)}
+      />
 
       <DealLostDialog
         open={lostTarget !== null}
@@ -370,7 +394,7 @@ function StageColumn({
       ref={setNodeRef}
       className={cn(
         "flex w-72 shrink-0 flex-col gap-2 rounded-xl p-2 ring-1 transition-colors",
-        isOver ? "bg-primary/5 ring-primary/40" : "bg-white/[0.02] ring-foreground/5",
+        isOver ? "bg-primary/5 ring-primary/40" : "bg-foreground/[0.03] ring-foreground/5",
       )}
     >
       <header className="space-y-1 px-1 pt-1">
@@ -404,11 +428,13 @@ function DraggableDealCard({
   stages,
   pending,
   onMove,
+  onOpen,
 }: {
   deal: DealListItem;
   stages: DealStageOption[];
   pending: boolean;
   onMove: (dealId: string, stageId: string) => void;
+  onOpen: (dealId: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: deal.id });
@@ -427,6 +453,7 @@ function DraggableDealCard({
     >
       <DealCardBody
         deal={deal}
+        onOpen={onOpen}
         menu={
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -461,10 +488,12 @@ function DealCardBody({
   deal,
   menu,
   dragging,
+  onOpen,
 }: {
   deal: DealListItem;
   menu?: React.ReactNode;
   dragging?: boolean;
+  onOpen?: (dealId: string) => void;
 }) {
   const org = deal.companyName ?? deal.contactCompany;
   const wa = whatsappHref(deal.contactPhone);
@@ -473,7 +502,7 @@ function DealCardBody({
   return (
     <article
       className={cn(
-        "space-y-2.5 rounded-lg bg-background p-3 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/20",
+        "space-y-2.5 rounded-lg bg-card p-3 shadow-xs ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/20 dark:bg-background dark:shadow-none",
         dragging && "shadow-xl ring-primary/40",
       )}
     >
@@ -481,6 +510,7 @@ function DealCardBody({
         <div className="min-w-0">
           <Link
             href={`/admin/vendas/${deal.id}`}
+            onClick={(e) => openPeek(e, deal.id, onOpen)}
             className="line-clamp-2 text-sm font-medium hover:text-primary"
           >
             {deal.title}
@@ -520,7 +550,7 @@ function DealCardBody({
           <span
             className={cn(
               "inline-flex items-center gap-1",
-              overdue && "font-medium text-red-300",
+              overdue && "font-medium text-red-700 dark:text-red-300",
             )}
             title="Próximo contato"
           >
@@ -539,9 +569,11 @@ function DealCardBody({
 function DealTable({
   deals,
   stageById,
+  onOpen,
 }: {
   deals: DealListItem[];
   stageById: Map<string, DealStageOption>;
+  onOpen: (dealId: string) => void;
 }) {
   return (
     <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
@@ -566,6 +598,7 @@ function DealTable({
                   <TableCell className="pl-4">
                     <Link
                       href={`/admin/vendas/${d.id}`}
+                      onClick={(e) => openPeek(e, d.id, onOpen)}
                       className="block font-medium hover:text-primary"
                     >
                       {d.title}
@@ -595,7 +628,7 @@ function DealTable({
                   <TableCell
                     className={cn(
                       "whitespace-nowrap text-muted-foreground",
-                      isPast(d.nextContactAt) && !d.closedAt && "text-red-300",
+                      isPast(d.nextContactAt) && !d.closedAt && "text-red-700 dark:text-red-300",
                     )}
                   >
                     {d.nextContactAt ? formatDateTime(d.nextContactAt) : "—"}

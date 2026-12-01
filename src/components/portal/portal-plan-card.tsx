@@ -45,7 +45,7 @@ function PortalQuotaRow({
     <div className="space-y-1">
       <div className="flex items-center justify-between text-sm">
         <span className="text-muted-foreground">{label}</span>
-        <span className={exhausted ? "font-semibold text-[#ff6b6b]" : "font-semibold"}>
+        <span className={exhausted ? "font-semibold text-destructive" : "font-semibold"}>
           {used}/{limit}
           {credits > 0 && (
             <span className="ml-1 font-normal text-muted-foreground">
@@ -56,7 +56,7 @@ function PortalQuotaRow({
       </div>
       <div className="h-1.5 rounded-full bg-muted">
         <div
-          className={`h-full rounded-full transition-all ${exhausted ? "bg-[#ff6b6b]" : "bg-primary"}`}
+          className={`h-full rounded-full transition-all ${exhausted ? "bg-destructive" : "bg-primary"}`}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -139,7 +139,7 @@ export function PortalPlanCard({
         </div>
 
         {paymentPending && (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-300">
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
             <TriangleAlert className="size-4 shrink-0" />
             <span className="flex-1">
               Plano aguardando pagamento do ciclo — as demandas ficam bloqueadas
@@ -152,7 +152,7 @@ export function PortalPlanCard({
         )}
 
         {!paymentPending && lowBalance && (
-          <p className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-300">
+          <p className="flex items-center gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
             <TriangleAlert className="size-4 shrink-0" />
             Sua cota está acabando. Adquira um pacote extra para continuar
             enviando demandas sem interrupção.

@@ -30,7 +30,7 @@ function ChargeRow({ charge }: { charge: PortalChargeItem }) {
         </span>
         <ChargeStatusChip status={charge.status} />
         {overdue && (
-          <span className="chip border-red-400/30 bg-red-400/10 text-red-300">
+          <span className="chip border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300">
             Vencida
           </span>
         )}
@@ -44,7 +44,7 @@ function ChargeRow({ charge }: { charge: PortalChargeItem }) {
         {charge.status === "pending" &&
           !overdue &&
           isOverdue(charge.dueDate) && (
-            <span className="text-red-300">em atraso</span>
+            <span className="text-red-700 dark:text-red-300">em atraso</span>
           )}
       </div>
       {(charge.status === "pending" || charge.status === "overdue") && (

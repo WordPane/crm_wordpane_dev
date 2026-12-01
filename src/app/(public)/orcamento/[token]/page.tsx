@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BrandLogo } from "@/components/brand-logo";
 import { Download, Eye } from "lucide-react";
 import { notFound } from "next/navigation";
 
@@ -14,7 +15,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { brandAssetUrl } from "@/lib/brand/config";
 import { getBranding } from "@/lib/brand/settings";
 import { getQuoteByToken } from "@/lib/queries/quotes";
 import {
@@ -52,12 +52,7 @@ export default async function PublicQuotePage({
     <main className="hero-glow min-h-screen px-4 py-10">
       <div className="mx-auto max-w-3xl space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={brandAssetUrl(brand, "logo")}
-            alt={brand.appName}
-            className="h-8 w-auto"
-          />
+          <BrandLogo brand={brand} className="h-8" />
           <p className="text-sm text-muted-foreground">
             Orçamento para {company.name}
           </p>

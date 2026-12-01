@@ -112,7 +112,7 @@ function TaskRow({
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger
-              render={<span className="inline-flex text-amber-300" />}
+              render={<span className="inline-flex text-amber-700 dark:text-amber-300" />}
             >
               <ShieldAlert className="size-3.5" />
             </TooltipTrigger>
@@ -145,7 +145,7 @@ function TaskRow({
           <span>—</span>
         )}
         <PriorityChip priority={task.priority} />
-        <span className={cn(overdue && "font-medium text-red-300")}>
+        <span className={cn(overdue && "font-medium text-red-700 dark:text-red-300")}>
           {formatDate(task.dueDate)}
         </span>
       </span>
@@ -527,7 +527,7 @@ function KanbanColumn({
         "min-w-56 flex-1 space-y-2 rounded-xl p-2 ring-1 transition-colors",
         isOver
           ? "bg-primary/5 ring-primary/40"
-          : "bg-white/[0.02] ring-foreground/5",
+          : "bg-foreground/[0.02] ring-foreground/5",
       )}
     >
       <header className="flex items-center justify-between gap-2 px-1 pt-1">
@@ -619,13 +619,13 @@ function DraggableTaskCard({
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <PriorityChip priority={task.priority} />
         {task.dueDate && (
-          <span className={cn(overdue && "font-medium text-red-300")}>
+          <span className={cn(overdue && "font-medium text-red-700 dark:text-red-300")}>
             {formatDate(task.dueDate)}
           </span>
         )}
         {task.blockedByCount > 0 && (
           <span
-            className="inline-flex items-center gap-1 text-amber-300"
+            className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"
             title={`${task.blockedByCount} dependência(s) pendente(s)`}
           >
             <ShieldAlert className="size-3.5" />
@@ -647,7 +647,7 @@ function TaskCardPreview({ task }: { task: ProjectTaskItem }) {
         <PriorityChip priority={task.priority} />
         {task.dueDate && <span>{formatDate(task.dueDate)}</span>}
         {task.blockedByCount > 0 && (
-          <ShieldAlert className="size-3.5 text-amber-300" />
+          <ShieldAlert className="size-3.5 text-amber-700 dark:text-amber-300" />
         )}
       </div>
     </div>

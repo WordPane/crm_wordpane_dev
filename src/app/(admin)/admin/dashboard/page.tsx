@@ -43,7 +43,7 @@ function DueChip({ daysLeft }: { daysLeft: number }) {
   if (daysLeft < 0) {
     const days = -daysLeft;
     return (
-      <span className="inline-flex shrink-0 items-center rounded-full border border-[rgba(255,107,107,0.3)] bg-[rgba(255,107,107,0.08)] px-2.5 py-0.5 text-[0.72rem] font-semibold whitespace-nowrap text-[#ff6b6b]">
+      <span className="inline-flex shrink-0 items-center rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-0.5 text-[0.72rem] font-semibold whitespace-nowrap text-destructive">
         vencido há {days} {days === 1 ? "dia" : "dias"}
       </span>
     );
@@ -106,7 +106,7 @@ function OpRow({
         <span
           className={
             alert && value > 0
-              ? "font-semibold text-[#ff6b6b]"
+              ? "font-semibold text-destructive"
               : "font-semibold"
           }
         >
@@ -115,7 +115,7 @@ function OpRow({
       </div>
       <div className="h-1.5 rounded-full bg-muted">
         <div
-          className={`h-full rounded-full transition-all ${alert ? "bg-[#ff6b6b]" : "bg-primary"}`}
+          className={`h-full rounded-full transition-all ${alert ? "bg-destructive" : "bg-primary"}`}
           style={{ width: `${pct}%` }}
         />
       </div>

@@ -314,7 +314,7 @@ export default async function PortalProjectDetailPage({
                   {links.map((link) => (
                     <li
                       key={link.id}
-                      className="rounded-xl bg-white/[0.02] p-3 ring-1 ring-foreground/10"
+                      className="rounded-xl bg-foreground/[0.02] p-3 ring-1 ring-foreground/10"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <a
@@ -327,7 +327,7 @@ export default async function PortalProjectDetailPage({
                           {link.url}
                         </a>
                         {link.version && (
-                          <span className="chip border-sky-400/30 bg-sky-400/10 text-sky-300">
+                          <span className="chip border-sky-400/30 bg-sky-400/10 text-sky-700 dark:text-sky-300">
                             {link.version}
                           </span>
                         )}

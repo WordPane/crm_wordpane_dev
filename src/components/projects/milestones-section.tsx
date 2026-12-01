@@ -249,7 +249,7 @@ export function MilestonesSection({
               return (
                 <section
                   key={status}
-                  className="space-y-2 rounded-xl bg-white/[0.02] p-2 ring-1 ring-foreground/5"
+                  className="space-y-2 rounded-xl bg-foreground/[0.02] p-2 ring-1 ring-foreground/5"
                 >
                   <header className="flex items-center justify-between px-1 pt-1">
                     <h3 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
@@ -284,7 +284,7 @@ export function MilestonesSection({
                             {" · "}
                             <span
                               className={cn(
-                                overdue && "font-medium text-red-300",
+                                overdue && "font-medium text-red-700 dark:text-red-300",
                               )}
                             >
                               {formatDate(m.dueDate)}
@@ -316,7 +316,7 @@ export function MilestonesSection({
               return (
                 <li
                   key={m.id}
-                  className="flex items-start gap-3 rounded-xl bg-white/[0.02] p-3 ring-1 ring-foreground/10"
+                  className="flex items-start gap-3 rounded-xl bg-foreground/[0.02] p-3 ring-1 ring-foreground/10"
                 >
                   <div className="flex flex-col gap-0.5 pt-0.5">
                     <Button
@@ -352,7 +352,7 @@ export function MilestonesSection({
                       {m.ownerName ?? "Sem responsável"}
                       {" · "}
                       <span
-                        className={cn(overdue && "font-medium text-red-300")}
+                        className={cn(overdue && "font-medium text-red-700 dark:text-red-300")}
                       >
                         Prazo: {formatDate(m.dueDate)}
                       </span>

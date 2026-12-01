@@ -122,7 +122,7 @@ export function NotificationBell({
                   type="button"
                   onClick={() => handleItemClick(item)}
                   className={cn(
-                    "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-white/[0.04]",
+                    "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-foreground/[0.04]",
                     isUnread && (priority ? "bg-amber-400/5" : "bg-primary/5"),
                   )}
                 >
@@ -137,7 +137,7 @@ export function NotificationBell({
                     <Icon
                       className={cn(
                         "size-3.5",
-                        priority ? "text-amber-400" : "text-muted-foreground",
+                        priority ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
                       )}
                     />
                   </span>

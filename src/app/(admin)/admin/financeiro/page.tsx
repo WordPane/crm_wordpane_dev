@@ -114,7 +114,7 @@ export default async function FinancePage({
         <Card>
           <CardContent className="py-4">
             <p className="text-xs text-muted-foreground">Vencidas</p>
-            <p className="text-xl font-extrabold text-red-300">
+            <p className="text-xl font-extrabold text-red-700 dark:text-red-300">
               {summary.overdueCount}
             </p>
             <p className="text-xs text-muted-foreground">
@@ -194,7 +194,7 @@ export default async function FinancePage({
                       className={cn(
                         "whitespace-nowrap",
                         charge.status === "pending" && isOverdue(charge.dueDate)
-                          ? "text-red-300"
+                          ? "text-red-700 dark:text-red-300"
                           : "text-muted-foreground",
                       )}
                     >

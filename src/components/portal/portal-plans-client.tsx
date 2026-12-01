@@ -88,7 +88,7 @@ export function PortalPlansClient({
                 {billingModeLabels[instance.billingMode] ?? instance.billingMode}
               </span>
               {instance.status === "pending_payment" && (
-                <span className="chip border-amber-400/30 bg-amber-400/10 text-amber-300">
+                <span className="chip border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300">
                   Aguardando pagamento
                 </span>
               )}
@@ -123,7 +123,7 @@ export function PortalPlansClient({
             </div>
 
             {instance.status === "pending_payment" && (
-              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-300">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
                 <span className="flex-1">
                   Plano aguardando pagamento do ciclo — as demandas ficam
                   bloqueadas até a quitação.
@@ -138,7 +138,7 @@ export function PortalPlansClient({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-amber-300 hover:text-destructive"
+                  className="text-amber-700 dark:text-amber-300 hover:text-destructive"
                   onClick={() => setCancelling(instance)}
                 >
                   Cancelar contratação

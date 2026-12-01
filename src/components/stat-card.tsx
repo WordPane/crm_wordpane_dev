@@ -36,7 +36,7 @@ export function StatCard({
       className={cn(
         "flex h-full flex-col gap-1 rounded-xl bg-card px-4 py-3.5 ring-1 ring-foreground/10 transition-colors",
         href && "hover:ring-primary/40",
-        alert && "ring-[rgba(255,107,107,0.3)]",
+        alert && "ring-destructive/30",
         active && "bg-primary/5 ring-primary/60",
       )}
     >
@@ -46,7 +46,7 @@ export function StatCard({
           className={cn(
             "flex size-7 shrink-0 items-center justify-center rounded-lg",
             alert
-              ? "bg-[rgba(255,107,107,0.1)] text-[#ff6b6b]"
+              ? "bg-destructive/10 text-destructive"
               : "bg-primary/10 text-primary",
           )}
         >
@@ -56,7 +56,7 @@ export function StatCard({
       <p
         className={cn(
           "truncate text-xl font-extrabold tabular-nums sm:text-2xl",
-          alert && "text-[#ff6b6b]",
+          alert && "text-destructive",
           positive && "text-primary",
         )}
       >

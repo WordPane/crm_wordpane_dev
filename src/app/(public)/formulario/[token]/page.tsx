@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
+import { BrandLogo } from "@/components/brand-logo";
 import { notFound } from "next/navigation";
 
 import { PublicLeadForm } from "@/components/leads/public-lead-form";
-import { brandAssetUrl } from "@/lib/brand/config";
 import { getBranding } from "@/lib/brand/settings";
 import { getLeadCaptureSettings, tokenMatches } from "@/lib/leads/settings";
 import { listDealServiceOptions } from "@/lib/queries/deals";
@@ -53,12 +53,7 @@ export default async function PublicLeadFormPage({
       <div className="mx-auto max-w-lg space-y-6">
         {!embed && (
           <div className="flex justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={brandAssetUrl(brand, "logo")}
-              alt={brand.appName}
-              className="h-8 w-auto"
-            />
+            <BrandLogo brand={brand} className="h-8" />
           </div>
         )}
         <div className={cn("space-y-5", !embed && "rounded-2xl bg-card p-6 ring-1 ring-foreground/10 sm:p-8")}>

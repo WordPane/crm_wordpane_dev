@@ -143,7 +143,7 @@ export function RegistrationList({
                     key={`${registration.id}-detail`}
                     className="hover:bg-transparent"
                   >
-                    <TableCell colSpan={6} className="bg-white/[0.02] align-top">
+                    <TableCell colSpan={6} className="bg-foreground/[0.02] align-top">
                       <div className="space-y-5 py-2">
                         <section className="space-y-3">
                           <DetailSection>Dados da empresa</DetailSection>

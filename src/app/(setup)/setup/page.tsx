@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BrandLogo } from "@/components/brand-logo";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -17,7 +18,6 @@ import {
 } from "@/components/ui/card";
 import { getSessionUser } from "@/lib/access/permissions";
 import { getMaskedAsaasSettings } from "@/lib/asaas/settings";
-import { brandAssetUrl } from "@/lib/brand/config";
 import { getBranding } from "@/lib/brand/settings";
 import { getMaskedEmailSettings } from "@/lib/email/settings";
 import { getIssuer } from "@/lib/issuer";
@@ -38,12 +38,7 @@ export default async function SetupPage() {
       <main className="hero-glow flex min-h-screen items-center justify-center px-4 py-10">
         <div className="w-full max-w-md space-y-6">
           <div className="flex flex-col items-center gap-4 text-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={brandAssetUrl(brand, "logo")}
-              alt={brand.appName}
-              className="h-9 w-auto"
-            />
+            <BrandLogo brand={brand} className="h-9" />
             <div>
               <h1 className="text-xl font-extrabold">Bem-vindo ao {brand.appName}</h1>
               <p className="text-sm text-muted-foreground">
@@ -86,12 +81,7 @@ export default async function SetupPage() {
     <main className="hero-glow min-h-screen px-4 py-10">
       <div className="mx-auto w-full max-w-3xl space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={brandAssetUrl(brand, "logo")}
-            alt={brand.appName}
-            className="h-8 w-auto"
-          />
+          <BrandLogo brand={brand} className="h-8" />
           <div>
             <h1 className="text-xl font-extrabold">Configuração inicial</h1>
             <p className="text-sm text-muted-foreground">

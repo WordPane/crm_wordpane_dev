@@ -37,6 +37,25 @@ function alpha(hex: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 }
 
+function luminance(hex: string): number {
+  const { r, g, b } = hexToRgb(hex);
+  const lin = (v: number) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** Escurece a cor até ter contraste ≥ 4,5:1 com branco (texto/links no tema claro). */
+function readableOnWhite(hex: string): string {
+  let color = hex;
+  for (let step = 0; step < 20; step += 1) {
+    if (1.05 / (luminance(color) + 0.05) >= 4.5) return color;
+    color = mix(color, "#000000", 0.06);
+  }
+  return color;
+}
+
 /** Tons derivados usados em superfícies fora do CSS (e-mail transacional). */
 export function brandEmailColors(brand: BrandConfig): {
   primary: string;
@@ -72,8 +91,25 @@ export function buildBrandCss(brand: BrandConfig): string {
   const card = mix(background, "#ffffff", 0.06);
   const accent = mix(background, "#ffffff", 0.1);
 
-  return (
-    ":root,.dark{" +
+  // Tema claro: só a cor de destaque muda (fundos neutros do globals.css)
+  const lightPrimary = readableOnWhite(primary);
+  const lightPrimary2 = mix(lightPrimary, "#000000", 0.18);
+  const light =
+    ":root{" +
+    `--green:${lightPrimary};` +
+    `--green-2:${lightPrimary2};` +
+    `--green-light:${primary};` +
+    `--primary:${lightPrimary};` +
+    `--ring:${lightPrimary};` +
+    `--chart-1:${lightPrimary};` +
+    `--sidebar-primary:${lightPrimary};` +
+    `--sidebar-ring:${lightPrimary};` +
+    `--brand-gradient:linear-gradient(120deg, ${lightPrimary} 0%, ${lightPrimary2} 100%);` +
+    `--hero-glow:${alpha(lightPrimary, 0.08)};` +
+    "}";
+
+  const dark =
+    ".dark{" +
     `--green:${primary};` +
     `--green-2:${green2};` +
     `--green-light:${greenLight};` +
@@ -96,10 +132,12 @@ export function buildBrandCss(brand: BrandConfig): string {
     `--sidebar-primary-foreground:${background};` +
     `--sidebar-accent:${navySoft};` +
     `--sidebar-ring:${primary};` +
+    `--glass-bg:color-mix(in srgb, ${background} 82%, transparent);` +
     `--brand-gradient:linear-gradient(120deg, ${primary} 0%, ${green2} 100%);` +
     `--glow-primary:0 8px 28px ${alpha(primary, 0.35)};` +
     `--glow-primary-hover:0 12px 34px ${alpha(primary, 0.45)};` +
     `--hero-glow:${alpha(primary, 0.16)};` +
-    "}"
-  );
+    "}";
+
+  return light + dark;
 }

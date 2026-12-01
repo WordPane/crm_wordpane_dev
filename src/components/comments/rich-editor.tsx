@@ -375,7 +375,7 @@ export function RichCommentEditor({
                 >
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.role === "client" && (
-                    <span className="text-xs text-amber-300">Cliente</span>
+                    <span className="text-xs text-amber-700 dark:text-amber-300">Cliente</span>
                   )}
                 </button>
               ))

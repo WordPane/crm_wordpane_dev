@@ -50,7 +50,7 @@ export function SalesToday({ items }: { items: SalesTodayItem[] }) {
                       className={cn(
                         "flex size-8 shrink-0 items-center justify-center rounded-lg ring-1",
                         item.overdue
-                          ? "bg-[rgba(255,107,107,0.1)] text-[#ff6b6b] ring-[rgba(255,107,107,0.3)]"
+                          ? "bg-destructive/10 text-destructive ring-destructive/30"
                           : "bg-primary/10 text-primary ring-primary/25",
                       )}
                     >
@@ -67,7 +67,7 @@ export function SalesToday({ items }: { items: SalesTodayItem[] }) {
                     <span
                       className={cn(
                         "shrink-0 text-xs tabular-nums text-muted-foreground",
-                        item.overdue && "font-medium text-[#ff6b6b]",
+                        item.overdue && "font-medium text-destructive",
                       )}
                     >
                       {formatDateTime(item.at)}

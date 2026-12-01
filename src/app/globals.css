@@ -53,9 +53,56 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Tema padrão (WordPane) — dark-only. Instâncias white-label recebem
-   overrides dessas variáveis via <style> injetado no layout raiz. */
-:root,
+/* Tema claro (padrão). Instâncias white-label recebem overrides dessas
+   variáveis via <style> injetado no layout raiz (src/lib/brand/theme.ts). */
+:root {
+  --green: #00873f;
+  --green-2: #006e33;
+  --green-light: #00a750;
+  --navy: #ffffff;
+  --navy-soft: #f4f6f8;
+
+  --background: #f6f7f9;
+  --foreground: #101828;
+  --card: #ffffff;
+  --card-foreground: #101828;
+  --popover: #ffffff;
+  --popover-foreground: #101828;
+  --primary: #00873f;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f4f7;
+  --secondary-foreground: #101828;
+  --muted: #f2f4f7;
+  --muted-foreground: #5d6679;
+  --accent: #eef1f5;
+  --accent-foreground: #101828;
+  --destructive: #d92d20;
+  --border: #e4e7ec;
+  --input: #d0d5dd;
+  --ring: #00873f;
+  --chart-1: #00873f;
+  --chart-2: #2e90fa;
+  --chart-3: #7a5af8;
+  --chart-4: #98a2b3;
+  --chart-5: #f04438;
+  --radius: 0.625rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #101828;
+  --sidebar-primary: #00873f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f2f4f7;
+  --sidebar-accent-foreground: #101828;
+  --sidebar-border: #e4e7ec;
+  --sidebar-ring: #00873f;
+
+  --glass-bg: color-mix(in srgb, #ffffff 88%, transparent);
+  --brand-gradient: linear-gradient(120deg, #00873f 0%, #006e33 100%);
+  --glow-primary: 0 1px 2px rgba(16, 24, 40, 0.08);
+  --glow-primary-hover: 0 2px 6px rgba(16, 24, 40, 0.12);
+  --hero-glow: rgba(0, 135, 63, 0.08);
+}
+
+/* Tema escuro (WordPane original). */
 .dark {
   --green: #00d164;
   --green-2: #31b068;
@@ -86,7 +133,6 @@
   --chart-3: #8df5bb;
   --chart-4: #52708a;
   --chart-5: #ff6b6b;
-  --radius: 1rem;
   --sidebar: #071928;
   --sidebar-foreground: #ffffff;
   --sidebar-primary: #00d164;
@@ -96,6 +142,7 @@
   --sidebar-border: rgba(255, 255, 255, 0.09);
   --sidebar-ring: #00d164;
 
+  --glass-bg: color-mix(in srgb, #071928 82%, transparent);
   --brand-gradient: linear-gradient(120deg, #00d164 0%, #31b068 100%);
   --glow-primary: 0 8px 28px rgba(0, 209, 100, 0.35);
   --glow-primary-hover: 0 12px 34px rgba(0, 209, 100, 0.45);
@@ -144,7 +191,7 @@
 
   /* Header/sidebar de vidro */
   .glass {
-    background: color-mix(in srgb, var(--navy) 82%, transparent);
+    background: var(--glass-bg);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
   }

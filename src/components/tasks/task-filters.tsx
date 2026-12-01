@@ -75,7 +75,7 @@ export function TaskFilters({
           value={searchValue}
           onChange={(e) => setSearchValue(e.target.value)}
           placeholder="Buscar por tarefa..."
-          className="bg-white/[0.03] pl-9"
+          className="bg-card dark:bg-white/[0.03] pl-9"
           aria-label="Buscar tarefas"
         />
       </div>

@@ -228,7 +228,7 @@ export default async function DealDetailPage({
                   {deal.lastContactAt ? formatDateTime(deal.lastContactAt) : "Nenhum registrado"}
                 </Info>
                 <Info label="Próximo contato">
-                  <span className={cn(followUpOverdue && "font-medium text-red-300")}>
+                  <span className={cn(followUpOverdue && "font-medium text-red-700 dark:text-red-300")}>
                     {deal.nextContactAt ? formatDateTime(deal.nextContactAt) : "—"}
                   </span>
                 </Info>

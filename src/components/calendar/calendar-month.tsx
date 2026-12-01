@@ -119,7 +119,7 @@ export function CalendarMonth({
                   key={dateStr}
                   className={cn(
                     "flex min-h-24 flex-col gap-1 bg-card p-1.5 lg:min-h-28",
-                    !inMonth && "bg-white/[0.01]",
+                    !inMonth && "bg-muted text-muted-foreground",
                   )}
                 >
                   <Link
@@ -200,7 +200,7 @@ function MobileEventCard({ event }: { event: CalendarEvent }) {
         <div className="mb-0.5 flex items-center gap-2">
         <EventTypeChip type={event.type} overdue={event.overdue} className="text-[0.6rem]" />
           {event.overdue && (
-            <span className="chip border-red-400/30 bg-red-400/10 text-red-300 text-[0.6rem]">
+            <span className="chip border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300 text-[0.6rem]">
               Atrasado
             </span>
           )}

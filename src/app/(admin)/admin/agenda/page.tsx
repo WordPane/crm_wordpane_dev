@@ -153,7 +153,7 @@ export default async function AgendaPage({
             </CardHeader>
             <CardContent>
               <p
-                className={`text-3xl font-extrabold ${card.alert ? "text-[#ff6b6b]" : "text-primary"}`}
+                className={`text-3xl font-extrabold ${card.alert ? "text-destructive" : "text-primary"}`}
               >
                 {card.value}
               </p>

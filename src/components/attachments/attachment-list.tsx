@@ -110,7 +110,7 @@ function AttachmentCard({
   );
 
   return (
-    <div className="group relative flex flex-col gap-3 rounded-xl bg-white/[0.02] p-4 ring-1 ring-foreground/10 transition-colors hover:bg-white/[0.04]">
+    <div className="group relative flex flex-col gap-3 rounded-xl bg-foreground/[0.02] p-4 ring-1 ring-foreground/10 transition-colors hover:bg-foreground/[0.04]">
       {canDelete && (
         <Button
           variant="ghost"
@@ -188,7 +188,7 @@ function AttachmentRow({
   );
 
   return (
-    <li className="flex items-center gap-3 rounded-xl bg-white/[0.02] p-3 ring-1 ring-foreground/10">
+    <li className="flex items-center gap-3 rounded-xl bg-foreground/[0.02] p-3 ring-1 ring-foreground/10">
       <FileTypeIcon
         mimeType={attachment.mimeType}
         className="size-5 shrink-0 text-muted-foreground"
