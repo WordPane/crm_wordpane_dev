@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition, type ChangeEvent } from "react";
+import { createElement, useRef, useState, useTransition, type ChangeEvent } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -47,6 +47,17 @@ type AttachmentListProps = {
   /** Visualização em grade (padrão) ou lista. */
   layout?: "grid" | "list";
 };
+
+/** Ícone do tipo de arquivo (componente estático para o React Compiler). */
+function FileTypeIcon({
+  mimeType,
+  className,
+}: {
+  mimeType: string | null;
+  className?: string;
+}) {
+  return createElement(fileIcon(mimeType), { className });
+}
 
 function fileIcon(mimeType: string | null) {
   if (!mimeType) return File;
@@ -91,7 +102,6 @@ function AttachmentCard({
   taskHrefBase: string;
   onDelete: () => void;
 }) {
-  const Icon = fileIcon(attachment.mimeType);
   const canDelete = canDeleteAttachment(
     readOnly,
     attachment,
@@ -123,7 +133,7 @@ function AttachmentCard({
       >
         <div className="flex items-start gap-3">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-            <Icon className="size-5 text-primary" />
+            <FileTypeIcon mimeType={attachment.mimeType} className="size-5 text-primary" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-foreground">
@@ -170,7 +180,6 @@ function AttachmentRow({
   taskHrefBase: string;
   onDelete: () => void;
 }) {
-  const Icon = fileIcon(attachment.mimeType);
   const canDelete = canDeleteAttachment(
     readOnly,
     attachment,
@@ -180,7 +189,10 @@ function AttachmentRow({
 
   return (
     <li className="flex items-center gap-3 rounded-xl bg-white/[0.02] p-3 ring-1 ring-foreground/10">
-      <Icon className="size-5 shrink-0 text-muted-foreground" />
+      <FileTypeIcon
+        mimeType={attachment.mimeType}
+        className="size-5 shrink-0 text-muted-foreground"
+      />
       <div className="min-w-0 flex-1">
         <a
           href={`/api/files/${attachment.id}`}

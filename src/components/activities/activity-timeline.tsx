@@ -10,6 +10,7 @@ import {
   Link2,
   ListChecks,
   MessageSquare,
+  Target,
   Paperclip,
   Users,
   Wallet,
@@ -33,6 +34,7 @@ const ICONS: Record<string, LucideIcon> = {
   quote: FileText,
   charge: Wallet,
   service: Wallet,
+  deal: Target,
 };
 
 function str(value: unknown): string | null {
@@ -144,10 +146,38 @@ function describe(activity: ActivityItem): string {
       return `ativou o serviço "${str(m.service) ?? ""}" (${str(m.value) ?? ""})`;
     case "service.deactivated":
       return `cancelou a assinatura de "${str(m.service) ?? ""}"`;
+    case "deal.created":
+      return `criou a oportunidade em "${str(m.stage) ?? ""}"`;
+    case "deal.updated":
+      return "editou a oportunidade";
+    case "deal.stage_changed":
+      return str(m.from)
+        ? `moveu de "${str(m.from)}" para "${str(m.to) ?? ""}"`
+        : `moveu para "${str(m.to) ?? ""}"`;
+    case "deal.won":
+      return "marcou a venda como ganha";
+    case "deal.lost":
+      return `marcou como perdida — ${str(m.reason) ?? "sem motivo"}`;
+    case "deal.contact":
+      return `registrou contato por ${(str(m.channel) ?? "").toLowerCase()}: ${str(m.text) ?? ""}${str(m.next) ? ` · próximo retorno em ${str(m.next)}` : ""}`;
+    case "deal.meeting_scheduled":
+      return `agendou a reunião "${str(m.title) ?? ""}" para ${str(m.when) ?? ""}`;
+    case "deal.meeting_done":
+      return `concluiu a reunião "${str(m.title) ?? ""}"${str(m.text) ? `: ${str(m.text)}` : ""}`;
+    case "deal.meeting_cancelled":
+      return `cancelou a reunião "${str(m.title) ?? ""}"`;
+    case "deal.note":
+      return `anotou: ${str(m.text) ?? ""}`;
+    case "deal.converted":
+      return `converteu o contato em cliente (${str(m.company) ?? ""})`;
+    case "deal.quote_created":
+      return `gerou o orçamento ${str(m.number) ?? ""}`;
     case "company.created":
       return m.origin === "cadastro_publico"
         ? "aprovou o cadastro público e criou a empresa"
-        : "criou a empresa";
+        : m.origin === "funil_vendas"
+          ? "criou a empresa a partir do funil de vendas"
+          : "criou a empresa";
     case "auth.impersonated":
       return `acessou o portal como ${str(m.user) ?? ""}`;
     default:
@@ -247,6 +277,14 @@ function describeSystem(activity: ActivityItem): string {
   ) {
     const verb = activity.action === "quote.approved" ? "aprovou" : "recusou";
     return `${str(m.name) ?? "O cliente"} ${verb} o orçamento ${str(m.number) ?? ""}`;
+  }
+  if (activity.action === "deal.lead_captured") {
+    const utm = str(m.utm);
+    return `${str(m.name) ?? "Um visitante"} preencheu o formulário do site e entrou em "${str(m.stage) ?? ""}"${utm ? ` (campanha: ${utm})` : ""}`;
+  }
+  if (activity.action === "deal.lead_again") {
+    const extra = str(m.text) ?? (str(m.service) ? `interesse em ${str(m.service)}` : null);
+    return `${str(m.name) ?? "O contato"} enviou o formulário do site de novo${extra ? `: ${extra}` : ""}`;
   }
   if (activity.action === "auth.impersonated") {
     return `${str(m.admin) ?? "O super admin"} acessou o portal como ${str(m.user) ?? ""}`;

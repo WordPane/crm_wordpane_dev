@@ -122,6 +122,9 @@ function highlightMentions(
 
   if (tokens.length === 0) return linkifyText(text, key);
 
+  // Adiciona o texto restante após a última menção
+  tokens.push(text);
+
   return (
     <Fragment key={key}>
       {tokens.map((token, idx) =>
@@ -138,17 +141,6 @@ function highlightMentions(
 }
 
 type RenderContext = { inAnchor: boolean };
-
-type RenderRichCommentProps = {
-  html: string;
-  mentionNames: string[];
-  taskMentions: { id: string; title: string }[];
-  taskHref: (taskId: string) => string;
-  /** Usuários que podem ser mencionados (para destacar @nome digitado manualmente). */
-  knownUsers?: { name: string }[];
-  /** Tarefas que podem ser mencionadas (para destacar #tarefa digitada manualmente). */
-  knownTasks?: { title: string }[];
-};
 
 /**
  * Transforma um HTML de comentário em React nodes.

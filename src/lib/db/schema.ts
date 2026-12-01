@@ -127,6 +127,23 @@ export const invoiceEmissionEnum = pgEnum("invoice_emission", [
   "nao_emitir",
 ]);
 export const personTypeEnum = pgEnum("person_type", ["pj", "pf"]);
+export const meetingStatusEnum = pgEnum("meeting_status", [
+  "agendada",
+  "realizada",
+  "cancelada",
+]);
+export const dealSourceEnum = pgEnum("deal_source", [
+  "site",
+  "indicacao",
+  "whatsapp",
+  "instagram",
+  "google",
+  "linkedin",
+  "prospeccao",
+  "evento",
+  "cliente_atual",
+  "outro",
+]);
 
 // ─────────────────────────── Empresas (clientes) ───────────────────────────
 
@@ -421,6 +438,69 @@ export const taskDependenciesRelations = relations(
     dependsOnTask: one(tasks, {
       fields: [taskDependencies.dependsOnTaskId],
       references: [tasks.id],
+    }),
+  }),
+);
+
+// ─────────────────────────── Tarefas recorrentes ───────────────────────────
+
+export const taskRecurrenceRules = pgTable(
+  "task_recurrence_rules",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    milestoneId: uuid("milestone_id").references(() => milestones.id, {
+      onDelete: "set null",
+    }),
+    title: varchar("title", { length: 220 }).notNull(),
+    description: text("description"),
+    ownerId: uuid("owner_id").references(() => users.id),
+    priority: priorityEnum("priority").notNull().default("media"),
+    statusId: uuid("status_id").references(() => taskStatuses.id),
+    visibleToClient: boolean("visible_to_client").notNull().default(true),
+    createdBy: uuid("created_by").references(() => users.id),
+    /** semanal | quinzenal | mensal */
+    frequency: varchar("frequency", { length: 20 }).notNull(),
+    /** Data da primeira ocorrência (yyyy-MM-dd). */
+    startDate: date("start_date").notNull(),
+    /** Data limite da série, se houver. */
+    endDate: date("end_date"),
+    /** Última ocorrência já gerada (yyyy-MM-dd). */
+    lastGeneratedDate: date("last_generated_date"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("task_recurrence_rules_project_idx").on(t.projectId),
+    index("task_recurrence_rules_active_idx").on(t.active),
+  ],
+);
+
+export const taskRecurrenceRulesRelations = relations(
+  taskRecurrenceRules,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [taskRecurrenceRules.projectId],
+      references: [projects.id],
+    }),
+    milestone: one(milestones, {
+      fields: [taskRecurrenceRules.milestoneId],
+      references: [milestones.id],
+    }),
+    owner: one(users, {
+      fields: [taskRecurrenceRules.ownerId],
+      references: [users.id],
+    }),
+    status: one(taskStatuses, {
+      fields: [taskRecurrenceRules.statusId],
+      references: [taskStatuses.id],
     }),
   }),
 );
@@ -1062,6 +1142,155 @@ export const clientRegistrations = pgTable(
   ],
 );
 
+// ─────────────────────────── Vendas (funil) ───────────────────────────
+
+/** Dados de rastreamento do lead vindo do site (sem dados pessoais). */
+export type LeadMeta = {
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmTerm?: string;
+  utmContent?: string;
+  /** Página onde o formulário foi enviado. */
+  page?: string;
+  referrer?: string;
+  /** "api" (formulário próprio do site) ou "formulario" (página pronta). */
+  channel?: "api" | "formulario";
+};
+
+/**
+ * Etapas do funil de vendas (configuráveis em Configurações).
+ * isFinal = encerra a oportunidade; isWon (com isFinal) = venda ganha,
+ * isFinal sem isWon = perdida.
+ */
+export const dealStages = pgTable("deal_stages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 80 }).notNull().unique(),
+  color: varchar("color", { length: 20 }).notNull().default("#00d164"),
+  position: integer("position").notNull().default(0),
+  isFinal: boolean("is_final").notNull().default(false),
+  isWon: boolean("is_won").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Oportunidade de venda (lead no funil). Pode existir sem empresa
+ * cadastrada — o contato vira cliente quando a venda é ganha.
+ */
+export const deals = pgTable(
+  "deals",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    number: serial("number").notNull(),
+    title: varchar("title", { length: 220 }).notNull(),
+    // Contato (lead ainda não é cliente)
+    contactName: varchar("contact_name", { length: 160 }).notNull(),
+    contactEmail: varchar("contact_email", { length: 255 }),
+    contactPhone: varchar("contact_phone", { length: 20 }),
+    contactCompany: varchar("contact_company", { length: 255 }),
+    contactPosition: varchar("contact_position", { length: 120 }),
+    /** Empresa cliente vinculada (existente ou criada na conversão). */
+    companyId: uuid("company_id").references(() => companies.id, {
+      onDelete: "set null",
+    }),
+    stageId: uuid("stage_id").references(() => dealStages.id, {
+      onDelete: "set null",
+    }),
+    source: dealSourceEnum("source").notNull().default("outro"),
+    /** Valor estimado em centavos. */
+    valueCents: integer("value_cents").notNull().default(0),
+    /** Valor mensal recorrente (plano) em vez de venda única. */
+    recurring: boolean("recurring").notNull().default(false),
+    serviceId: uuid("service_id").references(() => services.id, {
+      onDelete: "set null",
+    }),
+    ownerId: uuid("owner_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    expectedCloseDate: date("expected_close_date"),
+    /** Próximo contato agendado (follow-up). */
+    nextContactAt: timestamp("next_contact_at", { withTimezone: true }),
+    /** Último contato registrado com o lead. */
+    lastContactAt: timestamp("last_contact_at", { withTimezone: true }),
+    /** Último lembrete de retorno enviado (evita duplicar no mesmo dia). */
+    followUpRemindedAt: timestamp("follow_up_reminded_at", {
+      withTimezone: true,
+    }),
+    notes: text("notes"),
+    /** Origem do lead capturado (UTM, página, referrer). */
+    leadMeta: jsonb("lead_meta").$type<LeadMeta>(),
+    lostReason: text("lost_reason"),
+    quoteId: uuid("quote_id").references(() => quotes.id, {
+      onDelete: "set null",
+    }),
+    /** Ordem do cartão dentro da coluna do kanban. */
+    position: integer("position").notNull().default(0),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("deals_number_key").on(t.number),
+    index("deals_stage_idx").on(t.stageId, t.position),
+    index("deals_owner_idx").on(t.ownerId),
+    index("deals_company_idx").on(t.companyId),
+    index("deals_next_contact_idx").on(t.nextContactAt),
+  ],
+);
+
+/** Reuniões com leads/clientes (aparecem na agenda). */
+export const meetings = pgTable(
+  "meetings",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: varchar("title", { length: 220 }).notNull(),
+    dealId: uuid("deal_id").references(() => deals.id, {
+      onDelete: "cascade",
+    }),
+    companyId: uuid("company_id").references(() => companies.id, {
+      onDelete: "set null",
+    }),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    /** Endereço ou link da chamada (Meet, Zoom, Teams…). */
+    location: varchar("location", { length: 500 }),
+    status: meetingStatusEnum("status").notNull().default("agendada"),
+    notes: text("notes"),
+    /** Resumo do que foi conversado (preenchido ao concluir). */
+    outcome: text("outcome"),
+    ownerId: uuid("owner_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** E-mail do convidado externo (convite .ics). */
+    guestEmail: varchar("guest_email", { length: 255 }),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("meetings_starts_idx").on(t.startsAt),
+    index("meetings_deal_idx").on(t.dealId),
+    index("meetings_owner_idx").on(t.ownerId),
+  ],
+);
+
 // ─────────────────────────── Links temporários ───────────────────────────
 
 export const projectLinks = pgTable(
@@ -1439,6 +1668,7 @@ export type ProjectStatus = typeof projectStatuses.$inferSelect;
 export type TaskStatus = typeof taskStatuses.$inferSelect;
 export type Milestone = typeof milestones.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
+export type TaskRecurrenceRule = typeof taskRecurrenceRules.$inferSelect;
 export type TaskChecklistItem = typeof taskChecklistItems.$inferSelect;
 export type ProjectTemplate = typeof projectTemplates.$inferSelect;
 export type ProjectTemplateMilestone =
@@ -1472,4 +1702,8 @@ export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type AppSetting = typeof appSettings.$inferSelect;
 export type SavedView = typeof savedViews.$inferSelect;
+export type DealStage = typeof dealStages.$inferSelect;
+export type Deal = typeof deals.$inferSelect;
+export type NewDeal = typeof deals.$inferInsert;
+export type Meeting = typeof meetings.$inferSelect;
 export type NewSavedView = typeof savedViews.$inferInsert;

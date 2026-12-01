@@ -1,5 +1,6 @@
 "use server";
 
+import { addDays, addMonths, parseISO, format } from "date-fns";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -20,12 +21,20 @@ import {
   projects,
   taskChecklistItems,
   taskDependencies,
+  taskRecurrenceRules,
   tasks,
   taskStatuses,
+  users,
 } from "@/lib/db/schema";
 import { notifyTaskAssigned } from "@/lib/notifications";
 import { getStorage } from "@/lib/storage";
-import { checklistItemSchema, taskFormSchema, taskUpdateSchema } from "@/lib/validations/task";
+import { businessToday } from "@/lib/utils/format";
+import {
+  checklistItemSchema,
+  taskFormSchema,
+  taskRecurrenceSchema,
+  taskUpdateSchema,
+} from "@/lib/validations/task";
 import {
   actionError,
   nullIfEmpty,
@@ -683,6 +692,297 @@ export async function removeTaskDependency(
         )!,
       );
     revalidatePath(`/admin/tarefas/${taskId}`);
+    return { success: true };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+// ─────────────────────────── Tarefas recorrentes ───────────────────────────
+
+/** Avança uma data yyyy-MM-dd conforme a frequência da regra. */
+function nextRecurrenceDate(dateStr: string, frequency: string): string {
+  const d = parseISO(dateStr);
+  switch (frequency) {
+    case "semanal":
+      return format(addDays(d, 7), "yyyy-MM-dd");
+    case "quinzenal":
+      return format(addDays(d, 14), "yyyy-MM-dd");
+    case "mensal":
+      return format(addMonths(d, 1), "yyyy-MM-dd");
+    default:
+      return format(addDays(d, 7), "yyyy-MM-dd");
+  }
+}
+
+async function resolveStatusId(
+  projectId: string,
+  statusId: string | undefined | null,
+): Promise<string | null> {
+  if (statusId) return statusId;
+  const [first] = await db
+    .select({ id: taskStatuses.id })
+    .from(taskStatuses)
+    .where(eq(taskStatuses.active, true))
+    .orderBy(asc(taskStatuses.position))
+    .limit(1);
+  return first?.id ?? null;
+}
+
+/**
+ * Gera ocorrências pendentes de uma regra e atualiza lastGeneratedDate.
+ * Retorna os IDs das tarefas criadas.
+ */
+export async function generateRecurrenceOccurrences(
+  rule: typeof taskRecurrenceRules.$inferSelect,
+  today: string,
+): Promise<string[]> {
+  if (!rule.active) return [];
+
+  const createdIds: string[] = [];
+  const statusId = await resolveStatusId(rule.projectId, rule.statusId);
+
+  // Primeira ocorrência: quando ainda não geramos nada e o início já chegou,
+  // criamos uma tarefa exatamente em startDate.
+  let cursor = rule.lastGeneratedDate;
+  if (!cursor) {
+    if (rule.startDate <= today && (!rule.endDate || rule.startDate <= rule.endDate)) {
+      const [task] = await db
+        .insert(tasks)
+        .values({
+          projectId: rule.projectId,
+          milestoneId: rule.milestoneId,
+          title: rule.title,
+          description: rule.description,
+          ownerId: rule.ownerId,
+          priority: rule.priority,
+          dueDate: rule.startDate,
+          statusId,
+          visibleToClient: rule.visibleToClient,
+          createdBy: rule.createdBy,
+          origin: "interna",
+        })
+        .returning({ id: tasks.id });
+      createdIds.push(task.id);
+    }
+    cursor = rule.startDate;
+  }
+
+  if (cursor < rule.startDate) cursor = rule.startDate;
+
+  while (true) {
+    let next = nextRecurrenceDate(cursor, rule.frequency);
+    if (rule.frequency === "mensal") {
+      // Garante que mensal não retroceda quando o dia não existe no mês seguinte
+      const candidate = addMonths(parseISO(cursor), 1);
+      next = format(candidate, "yyyy-MM-dd");
+    }
+
+    if (next > today) break;
+    if (rule.endDate && next > rule.endDate) break;
+
+    const [task] = await db
+      .insert(tasks)
+      .values({
+        projectId: rule.projectId,
+        milestoneId: rule.milestoneId,
+        title: rule.title,
+        description: rule.description,
+        ownerId: rule.ownerId,
+        priority: rule.priority,
+        dueDate: next,
+        statusId,
+        visibleToClient: rule.visibleToClient,
+        createdBy: rule.createdBy,
+        origin: "interna",
+      })
+      .returning({ id: tasks.id });
+
+    createdIds.push(task.id);
+    cursor = next;
+  }
+
+  if (createdIds.length > 0) {
+    await db
+      .update(taskRecurrenceRules)
+      .set({ lastGeneratedDate: cursor, updatedAt: new Date() })
+      .where(eq(taskRecurrenceRules.id, rule.id));
+
+    const [project, owner] = await Promise.all([
+      db
+        .select({ id: projects.id, name: projects.name, companyId: projects.companyId })
+        .from(projects)
+        .where(eq(projects.id, rule.projectId))
+        .limit(1)
+        .then((rows) => rows[0]),
+      rule.ownerId
+        ? db
+            .select({ id: users.id, name: users.name })
+            .from(users)
+            .where(eq(users.id, rule.ownerId))
+            .limit(1)
+            .then((rows) => rows[0])
+        : Promise.resolve(null),
+    ]);
+
+    if (owner && project) {
+      await notifyTaskAssigned({
+        actorId: rule.createdBy || owner.id,
+        actorName: "Sistema",
+        ownerId: owner.id,
+        taskId: createdIds[createdIds.length - 1],
+        taskTitle: rule.title,
+        projectId: project.id,
+        projectName: project.name,
+      });
+    }
+  }
+
+  return createdIds;
+}
+
+export async function createTaskRecurrence(
+  projectId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    requireTeam(user);
+    const data = taskRecurrenceSchema.parse(input);
+
+    const [project] = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .limit(1);
+    if (!project) return { error: "Projeto não encontrado." };
+    await assertProjectAccess(user, project);
+
+    if (data.startDate > (data.endDate || "")) {
+      return { error: "Data de início não pode ser posterior à data de término." };
+    }
+
+    const statusId = await resolveStatusId(projectId, data.statusId || null);
+
+    const [rule] = await db
+      .insert(taskRecurrenceRules)
+      .values({
+        projectId,
+        milestoneId: data.milestoneId || null,
+        title: data.title,
+        description: nullIfEmpty(data.description),
+        ownerId: data.ownerId || null,
+        priority: data.priority,
+        statusId,
+        visibleToClient: data.visibleToClient,
+        createdBy: user.id,
+        frequency: data.frequency,
+        startDate: data.startDate,
+        endDate: data.endDate || null,
+      })
+      .returning({ id: taskRecurrenceRules.id });
+
+    await logActivity({
+      actorId: user.id,
+      companyId: project.companyId,
+      projectId,
+      entityType: "task_recurrence",
+      entityId: rule.id,
+      action: "task_recurrence.created",
+      metadata: { title: data.title, frequency: data.frequency },
+    });
+
+    // Gera a primeira ocorrência se o início já for hoje ou anterior
+    const today = businessToday();
+    if (data.startDate <= today) {
+      const [created] = await db
+        .select()
+        .from(taskRecurrenceRules)
+        .where(eq(taskRecurrenceRules.id, rule.id))
+        .limit(1);
+      if (created) {
+        await generateRecurrenceOccurrences(created, today);
+      }
+    }
+
+    revalidatePath(`/admin/projetos/${projectId}`);
+    return { success: true, id: rule.id };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function updateTaskRecurrence(
+  ruleId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    requireTeam(user);
+    const data = taskRecurrenceSchema.partial().parse(input);
+
+    const [rule] = await db
+      .select()
+      .from(taskRecurrenceRules)
+      .innerJoin(projects, eq(taskRecurrenceRules.projectId, projects.id))
+      .where(eq(taskRecurrenceRules.id, ruleId))
+      .limit(1);
+    if (!rule) return { error: "Regra de recorrência não encontrada." };
+    await assertProjectAccess(user, rule.projects);
+
+    const startDate = data.startDate ?? rule.task_recurrence_rules.startDate;
+    const endDate = data.endDate === "" ? null : (data.endDate ?? rule.task_recurrence_rules.endDate);
+    if (startDate && endDate && startDate > endDate) {
+      return { error: "Data de início não pode ser posterior à data de término." };
+    }
+
+    await db
+      .update(taskRecurrenceRules)
+      .set({
+        ...(data.title !== undefined ? { title: data.title } : {}),
+        ...(data.description !== undefined
+          ? { description: nullIfEmpty(data.description) }
+          : {}),
+        ...(data.milestoneId !== undefined
+          ? { milestoneId: data.milestoneId || null }
+          : {}),
+        ...(data.ownerId !== undefined ? { ownerId: data.ownerId || null } : {}),
+        ...(data.priority !== undefined ? { priority: data.priority } : {}),
+        ...(data.statusId !== undefined ? { statusId: data.statusId || null } : {}),
+        ...(data.visibleToClient !== undefined
+          ? { visibleToClient: data.visibleToClient }
+          : {}),
+        ...(data.frequency !== undefined ? { frequency: data.frequency } : {}),
+        ...(data.startDate !== undefined ? { startDate: data.startDate } : {}),
+        ...(endDate !== undefined ? { endDate } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(taskRecurrenceRules.id, ruleId));
+
+    revalidatePath(`/admin/projetos/${rule.task_recurrence_rules.projectId}`);
+    return { success: true };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function deleteTaskRecurrence(ruleId: string): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    requireTeam(user);
+
+    const [rule] = await db
+      .select()
+      .from(taskRecurrenceRules)
+      .innerJoin(projects, eq(taskRecurrenceRules.projectId, projects.id))
+      .where(eq(taskRecurrenceRules.id, ruleId))
+      .limit(1);
+    if (!rule) return { error: "Regra de recorrência não encontrada." };
+    await assertProjectAccess(user, rule.projects);
+
+    await db.delete(taskRecurrenceRules).where(eq(taskRecurrenceRules.id, ruleId));
+
+    revalidatePath(`/admin/projetos/${rule.task_recurrence_rules.projectId}`);
     return { success: true };
   } catch (error) {
     return actionError(error);

@@ -42,6 +42,8 @@ const TYPE_OPTIONS: { id: CalendarEventType; label: string }[] = [
   { id: "milestone", label: "Etapas" },
   { id: "task", label: "Tarefas" },
   { id: "charge", label: "Cobranças" },
+  { id: "meeting", label: "Reuniões" },
+  { id: "followup", label: "Retornos de vendas" },
 ];
 
 type SelectOption = { id: string; name: string };
@@ -81,6 +83,7 @@ export function AgendaControls({
   type,
   companies,
   projects,
+  showSalesTypes = false,
 }: {
   view: CalendarView;
   /** Data de referência yyyy-MM-dd (já validada pelo servidor). */
@@ -91,8 +94,13 @@ export function AgendaControls({
   type: string;
   companies: SelectOption[];
   projects: ProjectOption[];
+  /** Reuniões/retornos de vendas — só na agenda da equipe. */
+  showSalesTypes?: boolean;
 }) {
   const router = useRouter();
+  const typeOptions = showSalesTypes
+    ? TYPE_OPTIONS
+    : TYPE_OPTIONS.filter((t) => t.id !== "meeting" && t.id !== "followup");
   const pathname = usePathname();
   const reference = parseISO(date);
 
@@ -214,13 +222,13 @@ export function AgendaControls({
               {(value: string | null) =>
                 !value || value === ALL
                   ? "Todos os tipos"
-                  : (TYPE_OPTIONS.find((t) => t.id === value)?.label ?? "Tipo")
+                  : (typeOptions.find((t) => t.id === value)?.label ?? "Tipo")
               }
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>Todos os tipos</SelectItem>
-            {TYPE_OPTIONS.map((t) => (
+            {typeOptions.map((t) => (
               <SelectItem key={t.id} value={t.id}>
                 {t.label}
               </SelectItem>

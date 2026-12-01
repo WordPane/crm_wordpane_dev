@@ -25,18 +25,24 @@ import { db } from "@/lib/db";
 import {
   charges,
   companies,
+  dealStages,
+  deals,
+  meetings,
   milestones,
   projects,
   projectStatuses,
   tasks,
   taskStatuses,
 } from "@/lib/db/schema";
+import { dealScope } from "@/lib/queries/deals";
+import { meetingScope } from "@/lib/queries/meetings";
 import { chargeStatusLabels } from "@/lib/validations/finance";
 import { milestoneStatusLabels } from "@/lib/validations/project";
 import { businessToday, formatCurrency } from "@/lib/utils/format";
 
 import {
   CHARGE_EVENT_COLOR,
+  MEETING_EVENT_COLOR,
   type CalendarEvent,
   type CalendarEventFilters,
   type CalendarEventType,
@@ -47,6 +53,9 @@ import {
 export * from "./calendar.types";
 
 const companyName = sql<string>`coalesce(${companies.nomeFantasia}, ${companies.razaoSocial})`;
+
+/** Fuso do negócio (mesmo de SQL_TODAY). */
+const BUSINESS_TZ = "America/Sao_Paulo";
 
 /** Data de hoje no fuso da aplicação — comparação lexicográfica funciona. */
 function todayStr(): string {
@@ -107,8 +116,145 @@ function scopeConditions(
   return conditions;
 }
 
-/** Eventos de vencimento (projetos, etapas e tarefas) no intervalo visível. */
+/**
+ * Eventos da agenda da equipe: vencimentos (projetos, etapas, tarefas,
+ * cobranças) + reuniões e retornos de vendas, ordenados por data/hora.
+ */
 export async function getCalendarEvents(
+  user: SessionUser,
+  filters: CalendarEventFilters,
+): Promise<CalendarEvent[]> {
+  const [projectEvents, salesEvents] = await Promise.all([
+    getProjectCalendarEvents(user, filters),
+    filters.projectId ? Promise.resolve([]) : getSalesCalendarEvents(user, filters),
+  ]);
+  const events = [...projectEvents, ...salesEvents];
+
+  const typeOrder: Record<CalendarEventType, number> = {
+    meeting: 0,
+    followup: 1,
+    project: 2,
+    milestone: 3,
+    task: 4,
+    charge: 5,
+  };
+  // Filtro por tipo (a query é a mesma; filtrar aqui mantém as consultas paralelas)
+  const typeFilter = filters.types?.length ? filters.types : null;
+  const filtered = typeFilter
+    ? events.filter((event) => typeFilter.includes(event.type))
+    : events;
+  filtered.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      (a.time ?? "99").localeCompare(b.time ?? "99") ||
+      typeOrder[a.type] - typeOrder[b.type] ||
+      a.title.localeCompare(b.title, "pt-BR"),
+  );
+  return filtered;
+}
+
+/** Reuniões (não canceladas) e próximos contatos de oportunidades abertas. */
+async function getSalesCalendarEvents(
+  user: SessionUser,
+  filters: CalendarEventFilters,
+): Promise<CalendarEvent[]> {
+  const [mScope, dScope] = await Promise.all([
+    meetingScope(user),
+    dealScope(user),
+  ]);
+  const today = todayStr();
+  const localDate = (column: typeof meetings.startsAt | typeof deals.nextContactAt) =>
+    sql<string>`to_char(${column} AT TIME ZONE ${BUSINESS_TZ}, 'YYYY-MM-DD')`;
+  const localTime = (column: typeof meetings.startsAt | typeof deals.nextContactAt) =>
+    sql<string>`to_char(${column} AT TIME ZONE ${BUSINESS_TZ}, 'HH24:MI')`;
+  const inRange = (column: typeof meetings.startsAt | typeof deals.nextContactAt) =>
+    sql`(${column} AT TIME ZONE ${BUSINESS_TZ})::date between ${filters.from}::date and ${filters.to}::date`;
+
+  const [meetingRows, followUpRows] = await Promise.all([
+    db
+      .select({
+        id: meetings.id,
+        title: meetings.title,
+        date: localDate(meetings.startsAt),
+        time: localTime(meetings.startsAt),
+        status: meetings.status,
+        dealId: meetings.dealId,
+        contactName: deals.contactName,
+        companyName,
+      })
+      .from(meetings)
+      .leftJoin(deals, eq(meetings.dealId, deals.id))
+      .leftJoin(companies, eq(meetings.companyId, companies.id))
+      .where(
+        and(
+          ne(meetings.status, "cancelada"),
+          inRange(meetings.startsAt),
+          mScope,
+          filters.companyId ? eq(meetings.companyId, filters.companyId) : undefined,
+        ),
+      ),
+    db
+      .select({
+        id: deals.id,
+        title: deals.title,
+        date: localDate(deals.nextContactAt),
+        time: localTime(deals.nextContactAt),
+        overdue: sql<boolean>`${deals.nextContactAt} < now()`,
+        contactName: deals.contactName,
+        contactCompany: deals.contactCompany,
+        stageName: dealStages.name,
+        stageColor: dealStages.color,
+      })
+      .from(deals)
+      .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
+      .where(
+        and(
+          isNotNull(deals.nextContactAt),
+          or(isNull(deals.stageId), eq(dealStages.isFinal, false)),
+          inRange(deals.nextContactAt),
+          dScope,
+          filters.companyId ? eq(deals.companyId, filters.companyId) : undefined,
+        ),
+      ),
+  ]);
+
+  return [
+    ...meetingRows.map((r): CalendarEvent => {
+      const done = r.status === "realizada";
+      return {
+        id: r.id,
+        date: r.date,
+        time: r.time,
+        type: "meeting",
+        title: `${r.time} · ${r.title}`,
+        subtitle: [r.contactName, r.companyName].filter(Boolean).join(" · ") || "Reunião",
+        href: r.dealId ? `/admin/vendas/${r.dealId}` : "/admin/agenda",
+        done,
+        overdue: false,
+        statusName: done ? "Realizada" : r.date < today ? "Sem resultado" : "Agendada",
+        statusColor: MEETING_EVENT_COLOR,
+      };
+    }),
+    ...followUpRows.map(
+      (r): CalendarEvent => ({
+        id: `followup-${r.id}`,
+        date: r.date,
+        time: r.time,
+        type: "followup",
+        title: `${r.time} · Retornar: ${r.contactName}`,
+        subtitle: [r.title, r.contactCompany].filter(Boolean).join(" · "),
+        href: `/admin/vendas/${r.id}`,
+        done: false,
+        overdue: r.overdue,
+        statusName: r.stageName ?? undefined,
+        statusColor: r.stageColor ?? undefined,
+      }),
+    ),
+  ];
+}
+
+/** Vencimentos (projetos, etapas, tarefas e cobranças) no intervalo visível. */
+async function getProjectCalendarEvents(
   user: SessionUser,
   filters: CalendarEventFilters,
 ): Promise<CalendarEvent[]> {
@@ -285,24 +431,7 @@ export async function getCalendarEvents(
     }),
   ];
 
-  const typeOrder: Record<CalendarEventType, number> = {
-    project: 0,
-    milestone: 1,
-    task: 2,
-    charge: 3,
-  };
-  // Filtro por tipo (a query é a mesma; filtrar aqui mantém as 4 consultas paralelas)
-  const typeFilter = filters.types?.length ? filters.types : null;
-  const filtered = typeFilter
-    ? events.filter((event) => typeFilter.includes(event.type))
-    : events;
-  filtered.sort(
-    (a, b) =>
-      a.date.localeCompare(b.date) ||
-      typeOrder[a.type] - typeOrder[b.type] ||
-      a.title.localeCompare(b.title, "pt-BR"),
-  );
-  return filtered;
+  return events;
 }
 
 /** Contagens de vencimentos não concluídos (escopo do usuário, sem filtros). */

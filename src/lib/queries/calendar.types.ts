@@ -5,12 +5,18 @@ export const calendarEventTypes = [
   "milestone",
   "task",
   "charge",
+  "meeting",
+  "followup",
 ] as const;
 
 export type CalendarEventType = (typeof calendarEventTypes)[number];
 
 /** Cor do tipo "cobrança" (ponto/chip no calendário). */
 export const CHARGE_EVENT_COLOR = "#a78bfa";
+
+/** Reuniões e retornos de vendas. */
+export const MEETING_EVENT_COLOR = "#f472b6";
+export const FOLLOWUP_EVENT_COLOR = "#fb923c";
 
 export type CalendarEvent = {
   id: string;
@@ -27,6 +33,8 @@ export type CalendarEvent = {
   priority?: Project["priority"];
   statusName?: string;
   statusColor?: string;
+  /** "HH:mm" para eventos com horário (reuniões, retornos). */
+  time?: string;
 };
 
 export type CalendarEventFilters = {

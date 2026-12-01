@@ -1,0 +1,617 @@
+"use client";
+
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import {
+  CalendarClock,
+  MessageCircle,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Target,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useOptimistic, useState, useTransition } from "react";
+import { toast } from "sonner";
+
+import { StatusColorChip } from "@/components/chips";
+import {
+  DealFormDialog,
+  type DealFormOptions,
+} from "@/components/deals/deal-form-dialog";
+import { DealLostDialog } from "@/components/deals/deal-lost-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ViewToggle, type ViewMode } from "@/components/ui/view-toggle";
+import type { DealListItem, DealStageOption } from "@/lib/queries/deals";
+import { whatsappHref } from "@/lib/format";
+import { useViewPreference } from "@/lib/use-view-preference";
+import { cn } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils/format";
+import { dealSourceLabels, dealSources } from "@/lib/validations/deal";
+import { moveDeal } from "@/server/actions/deals";
+
+const ALL = "todos";
+/** Etapas finais mostram só o que fechou nos últimos 30 dias. */
+const CLOSED_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+function isPast(value: Date | null): boolean {
+  return !!value && new Date(value).getTime() < Date.now();
+}
+
+export function DealBoard({
+  deals,
+  options,
+  currentUserId,
+}: {
+  deals: DealListItem[];
+  options: DealFormOptions;
+  currentUserId: string;
+}) {
+  const router = useRouter();
+  const { stages } = options;
+  const [view, setView] = useViewPreference<ViewMode>("view:deals", "kanban");
+  const [ownerFilter, setOwnerFilter] = useViewPreference<string>(
+    "filter:deals-owner",
+    ALL,
+  );
+  const [sourceFilter, setSourceFilter] = useState<string>(ALL);
+  const [search, setSearch] = useState("");
+  const [dialogStage, setDialogStage] = useState<string | null>(null);
+  const [lostTarget, setLostTarget] = useState<{
+    dealId: string;
+    stageId: string;
+  } | null>(null);
+  const [activeDeal, setActiveDeal] = useState<DealListItem | null>(null);
+  const [pending, startTransition] = useTransition();
+  const [optimisticDeals, applyMove] = useOptimistic(
+    deals,
+    (state, move: { dealId: string; stageId: string }) =>
+      state.map((d) =>
+        d.id === move.dealId
+          ? { ...d, stageId: move.stageId, position: -Infinity }
+          : d,
+      ),
+  );
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+  );
+
+  const term = search.trim().toLowerCase();
+  const visible = optimisticDeals.filter((d) => {
+    if (ownerFilter === "minhas" && d.ownerId !== currentUserId) return false;
+    if (ownerFilter !== ALL && ownerFilter !== "minhas" && d.ownerId !== ownerFilter)
+      return false;
+    if (sourceFilter !== ALL && d.source !== sourceFilter) return false;
+    if (term) {
+      const haystack = [
+        d.title,
+        d.contactName,
+        d.contactCompany,
+        d.companyName,
+        d.contactEmail,
+        d.contactPhone,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(term)) return false;
+    }
+    return true;
+  });
+
+  const stageById = new Map(stages.map((s) => [s.id, s]));
+  const columns = stages.map((stage) => {
+    const items = visible
+      .filter((d) => d.stageId === stage.id)
+      .filter(
+        (d) =>
+          !stage.isFinal ||
+          !d.closedAt ||
+          Date.now() - new Date(d.closedAt).getTime() < CLOSED_WINDOW_MS,
+      )
+      .sort((a, b) => a.position - b.position);
+    return {
+      stage,
+      items,
+      total: items.reduce((sum, d) => sum + d.valueCents, 0),
+    };
+  });
+
+  function move(dealId: string, stageId: string, reason?: string) {
+    const stage = stageById.get(stageId);
+    if (stage?.isFinal && !stage.isWon && !reason) {
+      setLostTarget({ dealId, stageId });
+      return;
+    }
+    startTransition(async () => {
+      applyMove({ dealId, stageId });
+      const result = await moveDeal(dealId, stageId, reason);
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        stage?.isWon ? "Venda ganha! Parabéns." : `Movida para ${stage?.name}.`,
+      );
+      router.refresh();
+    });
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    setActiveDeal(deals.find((d) => d.id === event.active.id) ?? null);
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    setActiveDeal(null);
+    const overId = event.over?.id;
+    if (typeof overId !== "string") return;
+    const deal = deals.find((d) => d.id === event.active.id);
+    if (!deal || deal.stageId === overId) return;
+    move(deal.id, overId);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar contato, empresa, título…"
+            className="pl-8"
+            aria-label="Buscar oportunidades"
+          />
+        </div>
+
+        <Select
+          value={ownerFilter}
+          onValueChange={(v) => setOwnerFilter(v ?? ALL)}
+        >
+          <SelectTrigger className="w-44" aria-label="Filtrar por responsável">
+            <SelectValue>
+              {(value: string | null) => {
+                if (!value || value === ALL) return "Todos os responsáveis";
+                if (value === "minhas") return "Só as minhas";
+                return (
+                  options.owners.find((o) => o.id === value)?.name ?? "Responsável"
+                );
+              }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Todos os responsáveis</SelectItem>
+            <SelectItem value="minhas">Só as minhas</SelectItem>
+            {options.owners.map((o) => (
+              <SelectItem key={o.id} value={o.id}>
+                {o.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={sourceFilter}
+          onValueChange={(v) => setSourceFilter(v ?? ALL)}
+        >
+          <SelectTrigger className="w-44" aria-label="Filtrar por origem">
+            <SelectValue>
+              {(value: string | null) =>
+                !value || value === ALL
+                  ? "Todas as origens"
+                  : dealSourceLabels[value as DealListItem["source"]]
+              }
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Todas as origens</SelectItem>
+            {dealSources.map((s) => (
+              <SelectItem key={s} value={s}>
+                {dealSourceLabels[s]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <ViewToggle value={view} onChange={setView} />
+
+        <Button className="sm:ml-auto" onClick={() => setDialogStage("")}>
+          <Plus />
+          Nova oportunidade
+        </Button>
+      </div>
+
+      {stages.length === 0 ? (
+        <EmptyState
+          title="Nenhuma etapa configurada"
+          text="Cadastre as etapas do funil em Configurações para começar."
+        />
+      ) : view === "kanban" ? (
+        <DndContext
+          sensors={sensors}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onDragCancel={() => setActiveDeal(null)}
+        >
+          <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3">
+            {columns.map((column) => (
+              <StageColumn
+                key={column.stage.id}
+                stage={column.stage}
+                count={column.items.length}
+                total={column.total}
+                onAdd={
+                  column.stage.isFinal
+                    ? undefined
+                    : () => setDialogStage(column.stage.id)
+                }
+              >
+                {column.items.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-border/70 px-3 py-6 text-center text-xs text-muted-foreground">
+                    {column.stage.isFinal
+                      ? "Nada nos últimos 30 dias."
+                      : "Arraste uma oportunidade para cá."}
+                  </p>
+                ) : (
+                  column.items.map((deal) => (
+                    <DraggableDealCard
+                      key={deal.id}
+                      deal={deal}
+                      stages={stages}
+                      pending={pending}
+                      onMove={move}
+                    />
+                  ))
+                )}
+              </StageColumn>
+            ))}
+          </div>
+          <DragOverlay>
+            {activeDeal ? <DealCardBody deal={activeDeal} dragging /> : null}
+          </DragOverlay>
+        </DndContext>
+      ) : visible.length === 0 ? (
+        <EmptyState
+          title={deals.length === 0 ? "Nenhuma oportunidade ainda" : "Nada nos filtros"}
+          text={
+            deals.length === 0
+              ? "Cadastre o primeiro lead para começar a acompanhar suas vendas."
+              : "Ajuste a busca ou os filtros para ver mais oportunidades."
+          }
+        />
+      ) : (
+        <DealTable deals={visible} stageById={stageById} />
+      )}
+
+      {dialogStage !== null && (
+        <DealFormDialog
+          open
+          onOpenChange={(open) => !open && setDialogStage(null)}
+          options={options}
+          defaultStageId={dialogStage || undefined}
+          currentUserId={currentUserId}
+        />
+      )}
+
+      <DealLostDialog
+        open={lostTarget !== null}
+        onOpenChange={(open) => !open && setLostTarget(null)}
+        onConfirm={async (reason) => {
+          if (!lostTarget) return null;
+          const result = await moveDeal(lostTarget.dealId, lostTarget.stageId, reason);
+          if ("error" in result) return result.error;
+          toast.success("Oportunidade marcada como perdida.");
+          router.refresh();
+          return null;
+        }}
+      />
+    </div>
+  );
+}
+
+function EmptyState({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-xl bg-card py-16 text-center ring-1 ring-foreground/10">
+      <Target className="size-12 text-muted-foreground/40" />
+      <p className="font-medium">{title}</p>
+      <p className="max-w-sm text-sm text-muted-foreground">{text}</p>
+    </div>
+  );
+}
+
+function StageColumn({
+  stage,
+  count,
+  total,
+  onAdd,
+  children,
+}: {
+  stage: DealStageOption;
+  count: number;
+  total: number;
+  onAdd?: () => void;
+  children: React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: stage.id });
+  return (
+    <section
+      ref={setNodeRef}
+      className={cn(
+        "flex w-72 shrink-0 flex-col gap-2 rounded-xl p-2 ring-1 transition-colors",
+        isOver ? "bg-primary/5 ring-primary/40" : "bg-white/[0.02] ring-foreground/5",
+      )}
+    >
+      <header className="space-y-1 px-1 pt-1">
+        <div className="flex items-center justify-between gap-2">
+          <StatusColorChip name={stage.name} color={stage.color} />
+          <div className="flex items-center gap-1">
+            <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+            {onAdd && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Nova oportunidade em ${stage.name}`}
+                onClick={onAdd}
+              >
+                <Plus />
+              </Button>
+            )}
+          </div>
+        </div>
+        <p className="text-sm font-semibold tabular-nums">
+          {formatCurrency(total)}
+        </p>
+      </header>
+      <div className="flex flex-col gap-2">{children}</div>
+    </section>
+  );
+}
+
+function DraggableDealCard({
+  deal,
+  stages,
+  pending,
+  onMove,
+}: {
+  deal: DealListItem;
+  stages: DealStageOption[];
+  pending: boolean;
+  onMove: (dealId: string, stageId: string) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } =
+    useDraggable({ id: deal.id });
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={
+        transform
+          ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
+          : undefined
+      }
+      {...listeners}
+      {...attributes}
+      className={cn("cursor-grab active:cursor-grabbing", isDragging && "opacity-40")}
+    >
+      <DealCardBody
+        deal={deal}
+        menu={
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Mover oportunidade"
+                  disabled={pending}
+                />
+              }
+            >
+              <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {stages
+                .filter((s) => s.id !== deal.stageId)
+                .map((s) => (
+                  <DropdownMenuItem key={s.id} onClick={() => onMove(deal.id, s.id)}>
+                    Mover para {s.name}
+                  </DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />
+    </div>
+  );
+}
+
+function DealCardBody({
+  deal,
+  menu,
+  dragging,
+}: {
+  deal: DealListItem;
+  menu?: React.ReactNode;
+  dragging?: boolean;
+}) {
+  const org = deal.companyName ?? deal.contactCompany;
+  const wa = whatsappHref(deal.contactPhone);
+  const overdue = isPast(deal.nextContactAt) && !deal.closedAt;
+
+  return (
+    <article
+      className={cn(
+        "space-y-2.5 rounded-lg bg-background p-3 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/20",
+        dragging && "shadow-xl ring-primary/40",
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link
+            href={`/admin/vendas/${deal.id}`}
+            className="line-clamp-2 text-sm font-medium hover:text-primary"
+          >
+            {deal.title}
+          </Link>
+          <p className="truncate text-xs text-muted-foreground">
+            {deal.contactName}
+            {org && ` · ${org}`}
+          </p>
+        </div>
+        {menu}
+      </div>
+
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold tabular-nums">
+          {formatCurrency(deal.valueCents)}
+          {deal.recurring && (
+            <span className="text-xs font-normal text-muted-foreground">/mês</span>
+          )}
+        </span>
+        {wa && (
+          <a
+            href={wa}
+            target="_blank"
+            rel="noreferrer"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-green transition-colors hover:bg-green/10"
+            aria-label={`Abrir WhatsApp de ${deal.contactName}`}
+          >
+            <MessageCircle className="size-3.5" />
+            WhatsApp
+          </a>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        {deal.nextContactAt && !deal.closedAt ? (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1",
+              overdue && "font-medium text-red-300",
+            )}
+            title="Próximo contato"
+          >
+            <CalendarClock className="size-3.5" />
+            {formatDateTime(deal.nextContactAt)}
+          </span>
+        ) : (
+          <span>{dealSourceLabels[deal.source]}</span>
+        )}
+        <span className="truncate">{deal.ownerName ?? "Sem responsável"}</span>
+      </div>
+    </article>
+  );
+}
+
+function DealTable({
+  deals,
+  stageById,
+}: {
+  deals: DealListItem[];
+  stageById: Map<string, DealStageOption>;
+}) {
+  return (
+    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+      <div className="overflow-x-auto">
+        <Table className="min-w-[60rem]">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-4">Oportunidade</TableHead>
+              <TableHead>Etapa</TableHead>
+              <TableHead className="text-right">Valor</TableHead>
+              <TableHead>Origem</TableHead>
+              <TableHead>Próximo contato</TableHead>
+              <TableHead>Previsão</TableHead>
+              <TableHead className="pr-4">Responsável</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {deals.map((d) => {
+              const stage = d.stageId ? stageById.get(d.stageId) : undefined;
+              return (
+                <TableRow key={d.id}>
+                  <TableCell className="pl-4">
+                    <Link
+                      href={`/admin/vendas/${d.id}`}
+                      className="block font-medium hover:text-primary"
+                    >
+                      {d.title}
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {d.contactName}
+                        {(d.companyName ?? d.contactCompany) &&
+                          ` · ${d.companyName ?? d.contactCompany}`}
+                      </span>
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    {stage ? (
+                      <StatusColorChip name={stage.name} color={stage.color} />
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCurrency(d.valueCents)}
+                    {d.recurring && (
+                      <span className="text-xs text-muted-foreground">/mês</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {dealSourceLabels[d.source]}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "whitespace-nowrap text-muted-foreground",
+                      isPast(d.nextContactAt) && !d.closedAt && "text-red-300",
+                    )}
+                  >
+                    {d.nextContactAt ? formatDateTime(d.nextContactAt) : "—"}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
+                    {d.expectedCloseDate ? formatDate(d.expectedCloseDate) : "—"}
+                  </TableCell>
+                  <TableCell className="pr-4 text-muted-foreground">
+                    {d.ownerName ?? "—"}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}

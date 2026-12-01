@@ -2,13 +2,18 @@ import type { Metadata } from "next";
 import {
   ArrowDownToLine,
   CalendarClock,
+  ChevronRight,
   Clock3,
   FileText,
   FolderKanban,
   ListChecks,
   MessageSquare,
   Paperclip,
+  PhoneCall,
+  Sparkles,
+  Target,
   TriangleAlert,
+  Trophy,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -17,6 +22,8 @@ import Link from "next/link";
 import { ActivityTimeline } from "@/components/activities/activity-timeline";
 import { CommentExcerpt } from "@/components/dashboard/comment-excerpt";
 import { RevenueChart } from "@/components/dashboard/revenue-chart";
+import { SalesToday } from "@/components/dashboard/sales-today";
+import { StatCard, StatGrid, type StatCardProps } from "@/components/stat-card";
 import {
   Card,
   CardContent,
@@ -26,6 +33,8 @@ import {
 } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { getAdminDashboard } from "@/lib/queries/dashboard";
+import { getDealSummary } from "@/lib/queries/deals";
+import { getSalesToday } from "@/lib/queries/meetings";
 import { formatCurrency, formatDate, formatFileSize, timeAgo } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -44,6 +53,18 @@ function DueChip({ daysLeft }: { daysLeft: number }) {
     <span className="chip">
       em {daysLeft} {daysLeft === 1 ? "dia" : "dias"}
     </span>
+  );
+}
+
+function SectionLabel({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+    >
+      {children}
+      <ChevronRight className="size-3.5" />
+    </Link>
   );
 }
 
@@ -121,13 +142,53 @@ export default async function AdminDashboardPage() {
     uploads,
     comments,
   } = await getAdminDashboard(user);
+  const [salesToday, sales] = await Promise.all([
+    getSalesToday(user),
+    getDealSummary(user),
+  ]);
 
-  const financeCards = [
+  const salesCards: StatCardProps[] = [
+    {
+      label: "Em negociação",
+      value: formatCurrency(sales.openValueCents),
+      hint: `${sales.openCount} ${sales.openCount === 1 ? "oportunidade aberta" : "oportunidades abertas"}`,
+      icon: Target,
+      href: "/admin/vendas",
+    },
+    {
+      label: "Novos leads",
+      value: sales.newLast7Days,
+      hint:
+        sales.newFromSiteLast7Days > 0
+          ? `últimos 7 dias · ${sales.newFromSiteLast7Days} pelo site`
+          : "últimos 7 dias",
+      icon: Sparkles,
+      href: "/admin/vendas",
+    },
+    {
+      label: "Ganho no mês",
+      value: formatCurrency(sales.wonMonthValueCents),
+      hint: `${sales.wonMonthCount} ${sales.wonMonthCount === 1 ? "venda fechada" : "vendas fechadas"}`,
+      icon: Trophy,
+      positive: sales.wonMonthCount > 0,
+      href: "/admin/vendas",
+    },
+    {
+      label: "Retornos atrasados",
+      value: sales.overdueFollowUps,
+      hint: sales.overdueFollowUps > 0 ? "clientes esperando contato" : "tudo em dia",
+      icon: PhoneCall,
+      alert: sales.overdueFollowUps > 0,
+      href: "/admin/vendas",
+    },
+  ];
+
+  const financeCards: StatCardProps[] = [
     {
       label: "Recebido no mês",
       value: formatCurrency(counts.chargesReceivedMonthCents),
       icon: ArrowDownToLine,
-      alert: false,
+      positive: counts.chargesReceivedMonthCents > 0,
       href: "/admin/financeiro",
     },
     {
@@ -135,7 +196,6 @@ export default async function AdminDashboardPage() {
       value: formatCurrency(counts.chargesOpenCents),
       hint: `${counts.chargesOpen} ${counts.chargesOpen === 1 ? "cobrança" : "cobranças"}`,
       icon: Clock3,
-      alert: false,
       href: "/admin/financeiro",
     },
     {
@@ -149,7 +209,6 @@ export default async function AdminDashboardPage() {
       label: "Orçamentos aguardando",
       value: counts.quotesPending,
       icon: FileText,
-      alert: false,
       href: "/admin/orcamentos?status=sent",
     },
   ];
@@ -159,43 +218,32 @@ export default async function AdminDashboardPage() {
       <div>
         <h1 className="text-2xl font-extrabold">Dashboard</h1>
         <p className="text-sm text-muted-foreground">
-          Olá, {user.name.split(" ")[0]} — visão geral da operação.
+          Olá, {user.name.split(" ")[0]} — vendas, clientes e operação num só lugar.
         </p>
       </div>
 
-      {/* ─── KPIs financeiros ─── */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {financeCards.map((card) => (
-          <Link key={card.label} href={card.href}>
-            <Card className="h-full transition-colors hover:border-primary/40">
-              <CardContent className="flex items-center gap-4 py-5">
-                <span
-                  className={`flex size-11 shrink-0 items-center justify-center rounded-xl ring-1 ${
-                    card.alert
-                      ? "bg-[rgba(255,107,107,0.1)] text-[#ff6b6b] ring-[rgba(255,107,107,0.3)]"
-                      : "bg-primary/10 text-primary ring-primary/25"
-                  }`}
-                >
-                  <card.icon className="size-5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs text-muted-foreground">
-                    {card.label}
-                  </p>
-                  <p
-                    className={`truncate text-2xl font-extrabold ${card.alert ? "text-[#ff6b6b]" : ""}`}
-                  >
-                    {card.value}
-                  </p>
-                  {"hint" in card && card.hint && (
-                    <p className="text-xs text-muted-foreground">{card.hint}</p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-        ))}
-      </div>
+      {/* ─── Vendas ─── */}
+      <section className="space-y-2">
+        <SectionLabel href="/admin/vendas">Vendas</SectionLabel>
+        <StatGrid>
+          {salesCards.map((card) => (
+            <StatCard key={card.label} {...card} />
+          ))}
+        </StatGrid>
+      </section>
+
+      {/* ─── Financeiro ─── */}
+      <section className="space-y-2">
+        <SectionLabel href="/admin/financeiro">Financeiro</SectionLabel>
+        <StatGrid>
+          {financeCards.map((card) => (
+            <StatCard key={card.label} {...card} />
+          ))}
+        </StatGrid>
+      </section>
+
+      {/* ─── Vendas do dia ─── */}
+      <SalesToday items={salesToday} />
 
       {/* ─── Receita (largura total) ─── */}
       <Card>
@@ -232,7 +280,7 @@ export default async function AdminDashboardPage() {
                   return (
                     <li
                       key={`${item.kind}-${item.id}`}
-                      className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+                      className="flex items-center gap-3 py-3 first:rounded-t-xl first:pt-0 last:rounded-b-xl last:pb-0"
                     >
                       <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted ring-1 ring-border">
                         <Icon className="size-3.5 text-muted-foreground" />
@@ -290,7 +338,7 @@ export default async function AdminDashboardPage() {
                 {receivables.map((charge) => (
                   <li
                     key={charge.id}
-                    className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+                    className="flex items-center gap-3 py-3 first:rounded-t-xl first:pt-0 last:rounded-b-xl last:pb-0"
                   >
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted ring-1 ring-border">
                       <Wallet className="size-3.5 text-muted-foreground" />
@@ -375,7 +423,7 @@ export default async function AdminDashboardPage() {
                 {uploads.map((file) => (
                   <li
                     key={file.id}
-                    className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+                    className="flex items-center gap-3 py-3 first:rounded-t-xl first:pt-0 last:rounded-b-xl last:pb-0"
                   >
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted ring-1 ring-border">
                       <Paperclip className="size-3.5 text-muted-foreground" />
@@ -421,7 +469,7 @@ export default async function AdminDashboardPage() {
                 {comments.map((comment) => (
                   <li
                     key={comment.id}
-                    className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
+                    className="flex items-start gap-3 py-3 first:rounded-t-xl first:pt-0 last:rounded-b-xl last:pb-0"
                   >
                     <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted ring-1 ring-border">
                       <MessageSquare className="size-3.5 text-muted-foreground" />

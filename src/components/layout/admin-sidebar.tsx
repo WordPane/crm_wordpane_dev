@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Settings,
+  Target,
   UserPlus,
   Users,
   Wallet,
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/agenda", label: "Agenda", icon: CalendarDays },
+  { href: "/admin/vendas", label: "Vendas", icon: Target },
   { href: "/admin/clientes", label: "Clientes", icon: Building2 },
   { href: "/admin/projetos", label: "Projetos", icon: FolderKanban },
   { href: "/admin/demandas", label: "Demandas", icon: Inbox },

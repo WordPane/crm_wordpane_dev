@@ -15,6 +15,14 @@
     {
       "path": "/api/cron/lembretes-tarefas",
       "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/tarefas-recorrentes",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/lembretes-vendas",
+      "schedule": "0 11 * * 1-6"
     }
   ]
 }

@@ -20,13 +20,15 @@ import {
   Loader2,
   MoreHorizontal,
   Plus,
+  RefreshCw,
   ShieldAlert,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { z } from "zod";
 
 import { PriorityChip, StatusColorChip } from "@/components/chips";
 import { Button } from "@/components/ui/button";
@@ -72,14 +74,17 @@ import {
 import { ViewToggle, type ViewMode } from "@/components/ui/view-toggle";
 import type { ProjectTaskItem, StatusInfo } from "@/lib/queries/projects";
 import { useViewPreference } from "@/lib/use-view-preference";
-import { formatDate, isOverdue } from "@/lib/utils/format";
+import { businessToday, formatDate, isOverdue } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import {
   priorityLabels,
   priorities,
 } from "@/lib/validations/project";
-import { taskFormSchema, type TaskFormValues } from "@/lib/validations/task";
-import { createTask, updateTaskStatus } from "@/server/actions/tasks";
+import {
+  taskFormSchema,
+  taskRecurrenceSchema,
+} from "@/lib/validations/task";
+import { createTask, createTaskRecurrence, updateTaskStatus } from "@/server/actions/tasks";
 
 type SelectOption = { id: string; name: string };
 
@@ -96,7 +101,7 @@ function TaskRow({
 }) {
   const overdue = !task.completedAt && isOverdue(task.dueDate);
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 first:rounded-t-xl last:rounded-b-xl">
       <Link
         href={`/admin/tarefas/${task.id}?from=projeto`}
         className="font-medium text-foreground transition-colors hover:text-primary"
@@ -417,7 +422,7 @@ export function ProjectTasksSection({
             </DragOverlay>
           </DndContext>
         ) : order === "vencimento" ? (
-          <ul className="divide-y divide-border/60">
+          <ul className="divide-y divide-border/60 overflow-hidden rounded-xl">
             {[...visibleTasks].sort(byDueDate).map((t) => (
               <TaskRow
                 key={t.id}
@@ -467,7 +472,7 @@ export function ProjectTasksSection({
                         Nenhuma tarefa nesta etapa.
                       </p>
                     ) : (
-                      <ul className="divide-y divide-border/60">
+                      <ul className="divide-y divide-border/60 overflow-hidden rounded-xl">
                         {group.tasks.map((t) => (
                           <TaskRow key={t.id} task={t} />
                         ))}
@@ -649,6 +654,23 @@ function TaskCardPreview({ task }: { task: ProjectTaskItem }) {
   );
 }
 
+const recurrenceFormSchema = z.object({
+  title: taskFormSchema.shape.title,
+  description: taskFormSchema.shape.description,
+  milestoneId: taskFormSchema.shape.milestoneId,
+  ownerId: taskFormSchema.shape.ownerId,
+  priority: taskFormSchema.shape.priority,
+  statusId: taskFormSchema.shape.statusId,
+  visibleToClient: taskFormSchema.shape.visibleToClient,
+  dueDate: taskFormSchema.shape.dueDate,
+  isRecurrent: z.boolean(),
+  frequency: z.enum(["semanal", "quinzenal", "mensal"]).optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+});
+
+type RecurrenceFormValues = z.infer<typeof recurrenceFormSchema>;
+
 function TaskDialog({
   projectId,
   milestones,
@@ -670,8 +692,8 @@ function TaskDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const form = useForm<TaskFormValues>({
-    resolver: zodResolver(taskFormSchema),
+  const form = useForm<RecurrenceFormValues>({
+    resolver: zodResolver(recurrenceFormSchema),
     defaultValues: {
       title: "",
       description: "",
@@ -681,19 +703,58 @@ function TaskDialog({
       dueDate: "",
       statusId: statuses[0]?.id ?? "",
       visibleToClient: true,
+      isRecurrent: false,
+      frequency: "semanal",
+      startDate: businessToday(),
+      endDate: "",
     },
   });
   const { errors } = form.formState;
+  const isRecurrent = useWatch({ control: form.control, name: "isRecurrent" });
 
-  function onSubmit(values: TaskFormValues) {
+  function onSubmit(values: RecurrenceFormValues) {
     setError(null);
     startTransition(async () => {
-      const result = await createTask(projectId, values);
+      const base = {
+        title: values.title,
+        description: values.description,
+        milestoneId: values.milestoneId,
+        ownerId: values.ownerId,
+        priority: values.priority,
+        statusId: values.statusId,
+        visibleToClient: values.visibleToClient,
+      };
+
+      let result;
+      if (values.isRecurrent) {
+        const recurrence = taskRecurrenceSchema.safeParse({
+          ...base,
+          frequency: values.frequency,
+          startDate: values.startDate,
+          endDate: values.endDate,
+        });
+        if (!recurrence.success) {
+          setError(recurrence.error.issues.map((e) => e.message).join(" "));
+          return;
+        }
+        result = await createTaskRecurrence(projectId, recurrence.data);
+      } else {
+        const task = taskFormSchema.safeParse({
+          ...base,
+          dueDate: values.dueDate,
+        });
+        if (!task.success) {
+          setError(task.error.issues.map((e) => e.message).join(" "));
+          return;
+        }
+        result = await createTask(projectId, task.data);
+      }
+
       if ("error" in result) {
         setError(result.error);
         return;
       }
-      toast.success("Tarefa criada.");
+      toast.success(values.isRecurrent ? "Recorrência criada." : "Tarefa criada.");
       onOpenChange(false);
       router.refresh();
     });
@@ -832,15 +893,62 @@ function TaskDialog({
                 )}
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="td-due">Prazo</Label>
-              <Input id="td-due" type="date" {...form.register("dueDate")} />
-              {errors.dueDate && (
-                <p className="text-xs text-destructive">
-                  {errors.dueDate.message}
-                </p>
-              )}
-            </div>
+            {!isRecurrent && (
+              <div className="space-y-1.5">
+                <Label htmlFor="td-due">Prazo</Label>
+                <Input id="td-due" type="date" {...form.register("dueDate")} />
+                {errors.dueDate && (
+                  <p className="text-xs text-destructive">
+                    {errors.dueDate.message}
+                  </p>
+                )}
+              </div>
+            )}
+            {isRecurrent && (
+              <div className="space-y-1.5">
+                <Label htmlFor="td-frequency">Frequência</Label>
+                <Controller
+                  control={form.control}
+                  name="frequency"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value || "semanal"}
+                      onValueChange={(value) => field.onChange(value)}
+                    >
+                      <SelectTrigger id="td-frequency" className="w-full">
+                        <SelectValue placeholder="Selecione" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="semanal">Semanal</SelectItem>
+                        <SelectItem value="quinzenal">Quinzenal</SelectItem>
+                        <SelectItem value="mensal">Mensal</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </div>
+            )}
+            {isRecurrent && (
+              <div className="space-y-1.5">
+                <Label htmlFor="td-start">Início</Label>
+                <Input
+                  id="td-start"
+                  type="date"
+                  {...form.register("startDate")}
+                />
+                {errors.startDate && (
+                  <p className="text-xs text-destructive">
+                    {errors.startDate.message}
+                  </p>
+                )}
+              </div>
+            )}
+            {isRecurrent && (
+              <div className="space-y-1.5">
+                <Label htmlFor="td-end">Término (opcional)</Label>
+                <Input id="td-end" type="date" {...form.register("endDate")} />
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label>Status</Label>
               <Controller
@@ -895,6 +1003,26 @@ function TaskDialog({
             </div>
           </div>
 
+          <div className="flex items-center gap-2 rounded-lg border border-dashed p-3">
+            <Controller
+              control={form.control}
+              name="isRecurrent"
+              render={({ field }) => (
+                <>
+                  <Checkbox
+                    id="td-recurrent"
+                    checked={field.value}
+                    onCheckedChange={(checked) => field.onChange(checked)}
+                  />
+                  <Label htmlFor="td-recurrent" className="flex items-center gap-2 font-normal">
+                    <RefreshCw className="size-4" />
+                    Tarefa recorrente
+                  </Label>
+                </>
+              )}
+            />
+          </div>
+
           {error && (
             <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {error}
@@ -912,7 +1040,7 @@ function TaskDialog({
             </Button>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2 className="animate-spin" />}
-              Criar tarefa
+              {isRecurrent ? "Criar recorrência" : "Criar tarefa"}
             </Button>
           </DialogFooter>
         </form>

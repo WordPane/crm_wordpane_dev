@@ -13,13 +13,15 @@ export default auth((req) => {
   const isPublic = isLogin || isCadastro || isPasswordReset;
   // Link público de orçamento: acessível com ou sem sessão
   const isPublicQuote = path.startsWith("/orcamento");
+  // Formulário público de captura de leads (link ou iframe no site)
+  const isPublicLeadForm = path.startsWith("/formulario/");
   // Assets do PWA podem ser acessados sem sessão
   const isPwaAsset =
     path === "/manifest.webmanifest" ||
     path === "/sw.js" ||
     path.startsWith("/api/brand/");
 
-  if (isPublicQuote || isPwaAsset) return NextResponse.next();
+  if (isPublicQuote || isPublicLeadForm || isPwaAsset) return NextResponse.next();
 
   // Wizard de instalação: a página faz a própria guarda de estado/sessão
   if (path === "/setup") return NextResponse.next();

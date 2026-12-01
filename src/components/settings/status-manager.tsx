@@ -67,6 +67,15 @@ const LISTS: ListConfig[] = [
   },
 ];
 
+/** Etapas do funil de vendas (usado na aba Vendas das configurações). */
+export const DEAL_STAGE_LIST: ListConfig = {
+  kind: "deal",
+  title: "Etapas do funil de vendas",
+  description:
+    "Colunas do kanban de vendas. Marque as etapas que encerram a oportunidade e qual delas conta como venda ganha.",
+  usageLabel: "oportunidade(s)",
+};
+
 export function StatusManager({
   projectStatuses,
   taskStatuses,
@@ -74,7 +83,7 @@ export function StatusManager({
   projectStatuses: StatusWithUsage[];
   taskStatuses: StatusWithUsage[];
 }) {
-  const items: Record<StatusKind, StatusWithUsage[]> = {
+  const items: Record<"project" | "task", StatusWithUsage[]> = {
     project: projectStatuses,
     task: taskStatuses,
   };
@@ -85,14 +94,14 @@ export function StatusManager({
         <StatusList
           key={config.kind}
           config={config}
-          statuses={items[config.kind]}
+          statuses={items[config.kind as "project" | "task"]}
         />
       ))}
     </div>
   );
 }
 
-function StatusList({
+export function StatusList({
   config,
   statuses,
 }: {
@@ -105,12 +114,16 @@ function StatusList({
   const [deleting, setDeleting] = useState<StatusWithUsage | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function toggle(s: StatusWithUsage, field: "isFinal" | "active") {
+  function toggle(s: StatusWithUsage, field: "isFinal" | "isWon" | "active") {
     startTransition(async () => {
+      const isWon = field === "isWon" ? !s.isWon : !!s.isWon;
       const result = await updateStatus(config.kind, s.id, {
         name: s.name,
         color: s.color,
-        isFinal: field === "isFinal" ? !s.isFinal : s.isFinal,
+        // Venda ganha sempre encerra a oportunidade
+        isFinal:
+          field === "isFinal" ? !s.isFinal : s.isFinal || (field === "isWon" && isWon),
+        isWon,
         active: field === "active" ? !s.active : s.active,
       });
       if ("error" in result) {
@@ -146,7 +159,7 @@ function StatusList({
             }}
           >
             <Plus />
-            Novo status
+            {config.kind === "deal" ? "Nova etapa" : "Novo status"}
           </Button>
         </CardAction>
       </CardHeader>
@@ -209,8 +222,20 @@ function StatusList({
                     onCheckedChange={() => toggle(s, "isFinal")}
                     aria-label={`${s.name} encerra o item`}
                   />
-                  Encerra o item
+                  {config.kind === "deal" ? "Encerra" : "Encerra o item"}
                 </label>
+
+                {config.kind === "deal" && (
+                  <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Checkbox
+                      checked={!!s.isWon}
+                      disabled={pending}
+                      onCheckedChange={() => toggle(s, "isWon")}
+                      aria-label={`${s.name} é venda ganha`}
+                    />
+                    Venda ganha
+                  </label>
+                )}
 
                 <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Checkbox
@@ -300,6 +325,7 @@ function StatusDialog({
       name: status?.name ?? "",
       color: status?.color ?? "#00d164",
       isFinal: status?.isFinal ?? false,
+      isWon: status?.isWon ?? false,
       active: status?.active ?? true,
     },
   });
@@ -327,11 +353,21 @@ function StatusDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Editar status" : "Novo status"}</DialogTitle>
+          <DialogTitle>
+            {kind === "deal"
+              ? isEdit
+                ? "Editar etapa"
+                : "Nova etapa"
+              : isEdit
+                ? "Editar status"
+                : "Novo status"}
+          </DialogTitle>
           <DialogDescription>
             {kind === "project"
               ? "Status aplicável aos projetos."
-              : "Status aplicável às tarefas."}
+              : kind === "task"
+                ? "Status aplicável às tarefas."
+                : "Etapa (coluna) do funil de vendas."}
           </DialogDescription>
         </DialogHeader>
 
@@ -389,11 +425,34 @@ function StatusDialog({
                     onCheckedChange={(checked) => field.onChange(checked)}
                   />
                   <Label htmlFor="st-final" className="font-normal">
-                    Encerra o item (marca como concluído)
+                    {kind === "deal"
+                      ? "Encerra a oportunidade"
+                      : "Encerra o item (marca como concluído)"}
                   </Label>
                 </div>
               )}
             />
+            {kind === "deal" && (
+              <Controller
+                control={form.control}
+                name="isWon"
+                render={({ field }) => (
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="st-won"
+                      checked={!!field.value}
+                      onCheckedChange={(checked) => {
+                        field.onChange(checked);
+                        if (checked) form.setValue("isFinal", true);
+                      }}
+                    />
+                    <Label htmlFor="st-won" className="font-normal">
+                      Conta como venda ganha
+                    </Label>
+                  </div>
+                )}
+              />
+            )}
             <Controller
               control={form.control}
               name="active"
@@ -429,7 +488,11 @@ function StatusDialog({
             </Button>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2 className="animate-spin" />}
-              {isEdit ? "Salvar alterações" : "Criar status"}
+              {isEdit
+                ? "Salvar alterações"
+                : kind === "deal"
+                  ? "Criar etapa"
+                  : "Criar status"}
             </Button>
           </DialogFooter>
         </form>
