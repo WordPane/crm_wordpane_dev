@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { NAV_GROUPS } from "@/components/layout/admin-sidebar";
+import { visibleNavGroups } from "@/components/layout/admin-sidebar";
 import { OPEN_SEARCH_EVENT } from "@/components/layout/search-palette";
 import {
   Dialog,
@@ -50,7 +50,7 @@ export function KeyboardShortcuts({ role }: { role: UserRole }) {
 
   const navItems = useMemo(
     () =>
-      NAV_GROUPS.filter((g) => !g.superOnly || role === "super_admin")
+      visibleNavGroups(role)
         .flatMap((g) => g.items)
         .filter((i) => i.shortcut),
     [role],

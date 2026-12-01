@@ -1068,6 +1068,8 @@ export const charges = pgTable(
     bankSlipUrl: text("bank_slip_url"),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     lastReminderAt: timestamp("last_reminder_at", { withTimezone: true }), // último lembrete enviado
+    /** Lembretes enviados depois do vencimento (limite configurável). */
+    overdueReminderCount: integer("overdue_reminder_count").notNull().default(0),
     createdBy: uuid("created_by").references(() => users.id), // null = via webhook
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -1081,6 +1083,52 @@ export const charges = pgTable(
     index("charges_company_idx").on(t.companyId),
     index("charges_status_idx").on(t.status),
     index("charges_due_idx").on(t.dueDate),
+  ],
+);
+
+// ─────────────────────────── Despesas ───────────────────────────
+
+export const expenseCategories = pgTable("expense_categories", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 60 }).notNull().unique(),
+  color: varchar("color", { length: 20 }).notNull().default("#64748b"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** Data da despesa (competência / vencimento). */
+    date: date("date").notNull(),
+    description: varchar("description", { length: 300 }).notNull(),
+    categoryId: uuid("category_id").references(() => expenseCategories.id, {
+      onDelete: "set null",
+    }),
+    amountCents: integer("amount_cents").notNull(),
+    /** Despesa ligada a um cliente/projeto (custo direto). */
+    companyId: uuid("company_id").references(() => companies.id, {
+      onDelete: "set null",
+    }),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
+    paid: boolean("paid").notNull().default(true),
+    notes: text("notes"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("expenses_date_idx").on(t.date),
+    index("expenses_category_idx").on(t.categoryId),
+    index("expenses_project_idx").on(t.projectId),
   ],
 );
 
@@ -1813,6 +1861,8 @@ export type Service = typeof services.$inferSelect;
 export type NewService = typeof services.$inferInsert;
 export type CompanyService = typeof companyServices.$inferSelect;
 export type Charge = typeof charges.$inferSelect;
+export type Expense = typeof expenses.$inferSelect;
+export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type NewCharge = typeof charges.$inferInsert;
 export type Invoice = typeof invoices.$inferSelect;
 export type NewInvoice = typeof invoices.$inferInsert;
