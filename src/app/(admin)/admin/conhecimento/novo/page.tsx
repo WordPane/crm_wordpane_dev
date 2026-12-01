@@ -1,17 +1,18 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 import { KbArticleForm } from "@/components/kb/kb-article-form";
 import { Card, CardContent } from "@/components/ui/card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import { listKbCategories } from "@/lib/queries/support";
 
 export const metadata: Metadata = { title: "Novo artigo" };
 
 export default async function NewKbArticlePage() {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "conhecimento");
   const categories = await listKbCategories(false);
   return (
     <div className="mx-auto max-w-4xl space-y-6">

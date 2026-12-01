@@ -10,6 +10,9 @@ import {
 } from "date-fns";
 import type { Metadata } from "next";
 
+import { AgendaMeetingActions } from "@/components/meetings/agenda-meeting-actions";
+import { listTeamSelectOptions } from "@/lib/queries/team";
+import { googleConnectionInfo } from "@/lib/meetings/google-account";
 import { PageHeader } from "@/components/page-header";
 import {
   AgendaControls,
@@ -25,7 +28,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
+import { hasTeamModule, type TeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import {
   calendarEventTypes,
   getCalendarEvents,
@@ -35,6 +40,15 @@ import {
 } from "@/lib/queries/calendar";
 
 export const metadata: Metadata = { title: "Agenda" };
+
+const eventModules: Record<CalendarEventType, TeamModule> = {
+  project: "projetos",
+  milestone: "projetos",
+  task: "tarefas",
+  charge: "financeiro",
+  meeting: "agenda",
+  followup: "vendas",
+};
 
 function first(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
@@ -86,10 +100,12 @@ export default async function AgendaPage({
     empresa?: string | string[];
     projeto?: string | string[];
     tipo?: string | string[];
+    google?: string;
+    googleErro?: string;
   }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "agenda");
 
   const params = await searchParams;
   const view = parseView(first(params.view));
@@ -97,15 +113,14 @@ export default async function AgendaPage({
   const companyId = first(params.empresa);
   const projectId = first(params.projeto);
   const typeParam = first(params.tipo);
-  const types: CalendarEventType[] | undefined = (
-    calendarEventTypes as readonly string[]
-  ).includes(typeParam)
+  const allowedTypes = calendarEventTypes.filter((type) => hasTeamModule(user, eventModules[type]));
+  const types: CalendarEventType[] | undefined = allowedTypes.includes(typeParam as CalendarEventType)
     ? [typeParam as CalendarEventType]
     : undefined;
 
   const range = visibleRange(view, reference);
 
-  const [events, summary, options] = await Promise.all([
+  const [events, summary, options, owners, google] = await Promise.all([
     getCalendarEvents(user, {
       from: format(range.from, "yyyy-MM-dd"),
       to: format(range.to, "yyyy-MM-dd"),
@@ -115,6 +130,8 @@ export default async function AgendaPage({
     }),
     getCalendarSummary(user),
     getCalendarFilterOptions(user),
+    listTeamSelectOptions(user),
+    googleConnectionInfo(user.id, user.role === "super_admin"),
   ]);
 
   // Sufixo dos links internos (visão dia/mês) preservando os filtros ativos
@@ -139,8 +156,12 @@ export default async function AgendaPage({
     <div className="space-y-6">
       <PageHeader
         title="Agenda"
+        actions={<AgendaMeetingActions connection={google} admin={user.role === "super_admin"} currentUserId={user.id} owners={owners} companies={options.companies} />}
         description="Reuniões, retornos de vendas e vencimentos de projetos, etapas, tarefas e cobranças."
       />
+
+      {params.google === "conectado" && <p role="status" className="text-sm text-primary">Conta Google conectada. Você já pode agendar reuniões com Meet.</p>}
+      {params.googleErro && <p role="alert" className="text-sm text-destructive">{params.googleErro.slice(0, 200)}</p>}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
@@ -169,7 +190,7 @@ export default async function AgendaPage({
         type={types?.[0] ?? ""}
         companies={options.companies}
         projects={options.projects}
-        showSalesTypes
+        allowedTypes={allowedTypes}
       />
 
       {view === "mes" && (

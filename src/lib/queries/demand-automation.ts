@@ -1,8 +1,8 @@
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
+import { companyInPortfolio } from "@/lib/access/company-portfolio";
 import { db, type DB } from "@/lib/db";
 import {
-  adminCompanyAssignments,
   appSettings,
   demands,
   users,
@@ -37,8 +37,9 @@ export async function getAutoCloseDays(
 
 export async function processDemandDeadlines() {
   const eligibleAssignee = sql`EXISTS (SELECT 1 FROM ${users} u WHERE u.id = ${demands.assigneeId}
-    AND u.status = 'active' AND (u.role = 'super_admin' OR (u.role = 'admin' AND EXISTS
-    (SELECT 1 FROM ${adminCompanyAssignments} a WHERE a.admin_id = u.id AND a.company_id = ${demands.companyId}))))`;
+    AND u.status = 'active' AND (u.role = 'super_admin' OR (u.role = 'admin'
+    AND (u.allowed_modules IS NULL OR 'demandas' = ANY(u.allowed_modules))
+    AND ${companyInPortfolio(sql`u.id`, sql`u.company_access_mode`, demands.companyId)})))`;
   const hasClients = sql`EXISTS (SELECT 1 FROM ${users} u WHERE u.company_id = ${demands.companyId} AND u.role = 'client' AND u.status = 'active')`;
   function overdue(kind: "response" | "resolution") {
     const clauses = Object.entries(slaHours).map(

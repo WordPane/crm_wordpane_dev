@@ -1,3 +1,4 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import { addMonths, endOfMonth, format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, CircleCheck, Clock, Receipt } from "lucide-react";
@@ -32,6 +33,7 @@ export default async function ExpensesPage({
   }>;
 }) {
   const user = await requireUser();
+  assertModulePage(user, "financeiro");
   if (user.role !== "super_admin") notFound();
 
   const params = await searchParams;

@@ -1,3 +1,5 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft, FolderKanban, Inbox, Pencil, Plus, Target, UserRound } from "lucide-react";
 import Link from "next/link";
@@ -32,7 +34,6 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ForbiddenError,
-  requireTeam,
   requireUser,
 } from "@/lib/access/permissions";
 import {
@@ -79,12 +80,19 @@ export default async function CompanyDetailPage({
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "clientes");
 
   const { id } = await params;
   const { tab } = await searchParams;
   const tabValue = Array.isArray(tab) ? tab[0] : tab;
-  const activeTab: TabValue = isTab(tabValue) ? tabValue : "dados";
+  const allowedTabs: Record<TabValue, boolean> = {
+    dados: true, usuarios: true,
+    contatos: hasTeamModule(user, "contatos"), vendas: hasTeamModule(user, "vendas"),
+    projetos: hasTeamModule(user, "projetos"), demandas: hasTeamModule(user, "demandas"),
+    manutencao: hasTeamModule(user, "financeiro"),
+  };
+  const canTasks = hasTeamModule(user, "tarefas");
+  const activeTab: TabValue = isTab(tabValue) && allowedTabs[tabValue] ? tabValue : "dados";
 
   let company;
   try {
@@ -101,15 +109,15 @@ export default async function CompanyDetailPage({
       user.role === "super_admin"
         ? listCompanyAdmins(id)
         : Promise.resolve(null),
-      listProjects(user, { companyId: id }),
-      listDemands(user, { companyId: id }),
-      listScopedMilestones(user),
+      allowedTabs.projetos || allowedTabs.manutencao || (allowedTabs.demandas && canTasks) ? listProjects(user, { companyId: id }) : [],
+      allowedTabs.demandas ? listDemands(user, { companyId: id }) : [],
+      allowedTabs.demandas && canTasks ? listScopedMilestones(user) : [],
       listTeamSelectOptions(user),
-      getCompanyPlanInstances(user, id),
-      listActiveMaintenancePlans(user),
-      listActiveMaintenancePackages(),
-      listCompanyContacts(user, id),
-      listDeals(user, { companyId: id }),
+      allowedTabs.manutencao ? getCompanyPlanInstances(user, id) : [],
+      allowedTabs.manutencao ? listActiveMaintenancePlans(user) : [],
+      allowedTabs.manutencao ? listActiveMaintenancePackages() : [],
+      allowedTabs.contatos ? listCompanyContacts(user, id) : [],
+      allowedTabs.vendas ? listDeals(user, { companyId: id }) : [],
       listDealStages(),
       listTags(),
       tagsByCompany([id]),
@@ -158,18 +166,18 @@ export default async function CompanyDetailPage({
       <Tabs key={tabValue ?? ""} defaultValue={activeTab} className="min-w-0">
         <TabsList layout="wrap" aria-label="Seções do cliente">
           <TabsTrigger value="dados">Dados</TabsTrigger>
-          <TabsTrigger value="contatos">
+          {allowedTabs.contatos && (<TabsTrigger value="contatos">
             Contatos
             <span className="text-xs text-muted-foreground tabular-nums">{contacts.length}</span>
-          </TabsTrigger>
-          <TabsTrigger value="vendas">
+          </TabsTrigger>)}
+          {allowedTabs.vendas && (<TabsTrigger value="vendas">
             Oportunidades
             <span className="text-xs text-muted-foreground tabular-nums">{companyDeals.length}</span>
-          </TabsTrigger>
+          </TabsTrigger>)}
           <TabsTrigger value="usuarios">Usuários do portal</TabsTrigger>
-          <TabsTrigger value="projetos">Projetos</TabsTrigger>
-          <TabsTrigger value="demandas">Demandas</TabsTrigger>
-          <TabsTrigger value="manutencao">Manutenção</TabsTrigger>
+          {allowedTabs.projetos && (<TabsTrigger value="projetos">Projetos</TabsTrigger>)}
+          {allowedTabs.demandas && (<TabsTrigger value="demandas">Demandas</TabsTrigger>)}
+          {allowedTabs.manutencao && (<TabsTrigger value="manutencao">Manutenção</TabsTrigger>)}
         </TabsList>
 
         <TabsContent value="dados" className="pt-4">
@@ -219,7 +227,7 @@ export default async function CompanyDetailPage({
           </Card>
         </TabsContent>
 
-        <TabsContent value="contatos" className="pt-4">
+        {allowedTabs.contatos && (<TabsContent value="contatos" className="pt-4">
           <Card>
             <CardHeader>
               <CardTitle>Contatos</CardTitle>
@@ -236,9 +244,9 @@ export default async function CompanyDetailPage({
               />
             </CardContent>
           </Card>
-        </TabsContent>
+        </TabsContent>)}
 
-        <TabsContent value="vendas" className="pt-4">
+        {allowedTabs.vendas && (<TabsContent value="vendas" className="pt-4">
           <Card>
             <CardHeader>
               <CardTitle>Oportunidades</CardTitle>
@@ -312,7 +320,7 @@ export default async function CompanyDetailPage({
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        </TabsContent>)}
 
         <TabsContent value="usuarios" className="pt-4">
           <CompanyUsersSection
@@ -322,7 +330,7 @@ export default async function CompanyDetailPage({
           />
         </TabsContent>
 
-        <TabsContent value="projetos" className="pt-4">
+        {allowedTabs.projetos && (<TabsContent value="projetos" className="pt-4">
           <Card>
             <CardHeader>
               <CardTitle>Projetos da empresa</CardTitle>
@@ -359,9 +367,9 @@ export default async function CompanyDetailPage({
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        </TabsContent>)}
 
-        <TabsContent value="demandas" className="pt-4">
+        {allowedTabs.demandas && (<TabsContent value="demandas" className="pt-4">
           <Card>
             <CardHeader>
               <CardTitle>Demandas da empresa</CardTitle>
@@ -386,6 +394,9 @@ export default async function CompanyDetailPage({
                 </div>
               ) : (
                 <DemandList
+                  canOpenCompany
+                  canOpenProjects={allowedTabs.projetos}
+                  canTasks={canTasks}
                   demands={companyDemands}
                   projects={companyProjects.map((p) => ({
                     id: p.id,
@@ -400,8 +411,8 @@ export default async function CompanyDetailPage({
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-        <TabsContent value="manutencao" className="pt-4">
+        </TabsContent>)}
+        {allowedTabs.manutencao && (<TabsContent value="manutencao" className="pt-4">
           <CompanyPlanSection
             companyId={company.id}
             instances={planInstances}
@@ -412,7 +423,7 @@ export default async function CompanyDetailPage({
             plans={maintenancePlans}
             packages={maintenancePackages}
           />
-        </TabsContent>
+        </TabsContent>)}
       </Tabs>
     </div>
   );

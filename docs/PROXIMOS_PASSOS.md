@@ -37,6 +37,12 @@ No build standalone, 54 rotas autenticadas da equipe e do portal foram abertas c
 
 O SLA usa horas corridas. Os pares de prazos para primeira resposta e solução são 1/8 na urgência, 4/24 na prioridade alta, 8/48 na média e 24/120 na baixa. O encerramento automático começa desativado. O administrador pode escolher o intervalo em Configurações → Suporte. O cliente recebe um aviso com pelo menos 24 horas de antecedência.
 
+### Agenda e administração da equipe
+
+- O aplicativo Google é configurado uma vez por um super administrador. Cada organizador conecta a própria conta na Agenda. O convite ao cliente é opcional. Consulte o [guia de configuração do Meet](GOOGLE_MEET.md).
+- A administração da equipe permite selecionar os módulos e liberar clientes específicos ou todos os clientes com exceções. Para aplicar a nova carteira a uma conta antiga, edite o membro em **Equipe**.
+- A homologação com uma conta real do Google depende da configuração OAuth da organização. Depois da conexão, valide a criação, o reagendamento e o cancelamento com uma caixa de e-mail de teste.
+
 ### Painéis da equipe e do cliente
 
 A **Visão geral** da equipe reúne negociações abertas, demandas, tarefas vencidas e contas a receber. A fila de atendimento prioriza o prazo de primeira resposta. A fila de entregas começa pelas tarefas de prazo mais antigo. A agenda mostra as reuniões e os retornos do responsável. O histórico financeiro cobre os últimos seis meses. Comentários, anexos e registros de atividade são consultados no módulo correspondente.
@@ -118,8 +124,7 @@ A implantação proposta começa com um funil padrão que receba as etapas e opo
   em `time_entries`).
 - [x] **Calendário unificado** (tarefas, reuniões, vencimentos de cobrança) na
   Agenda.
-- [ ] **Permissões finas** por papel (ex.: equipe sem acesso ao financeiro),
-  além de `super_admin` e equipe.
+- [x] **Permissões da equipe** por membro, com seleção de módulos e carteira de clientes com exceções.
 - [ ] **Auditoria:** tela de atividades globais com filtro (a tabela
   `activities` já existe).
 - [ ] **Importação** de clientes/contatos por CSV.

@@ -1,23 +1,23 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import {
   and,
   asc,
   desc,
   eq,
   gte,
-  inArray,
   isNull,
   lte,
   or,
   sql,
-  type SQL,
 } from "drizzle-orm";
 
 import {
   ForbiddenError,
-  getAssignedCompanyIds,
   requireTeam,
   type SessionUser,
 } from "@/lib/access/permissions";
+import { meetingScope } from "@/lib/access/meeting-scope";
+import { dealScope } from "@/lib/queries/deals";
 import { db } from "@/lib/db";
 import {
   companies,
@@ -28,26 +28,7 @@ import {
   type Meeting,
 } from "@/lib/db/schema";
 
-/**
- * Reuniões: super admin vê todas; admin vê as que são dele (responsável
- * ou criador), as das empresas atribuídas e as das oportunidades dele.
- */
-export async function meetingScope(user: SessionUser): Promise<SQL | undefined> {
-  requireTeam(user);
-  if (user.role === "super_admin") return undefined;
-  const companyIds = await getAssignedCompanyIds(user.id);
-  const conditions: SQL[] = [
-    eq(meetings.ownerId, user.id),
-    eq(meetings.createdBy, user.id),
-    eq(deals.ownerId, user.id),
-    eq(deals.createdBy, user.id),
-  ];
-  if (companyIds.length > 0) {
-    conditions.push(inArray(meetings.companyId, companyIds));
-    conditions.push(inArray(deals.companyId, companyIds));
-  }
-  return or(...conditions);
-}
+export { meetingScope } from "@/lib/access/meeting-scope";
 
 export async function assertMeetingAccess(
   user: SessionUser,
@@ -69,6 +50,11 @@ export type MeetingItem = {
   startsAt: Date;
   endsAt: Date;
   location: string | null;
+  googleManaged: boolean;
+  googleOrganizerRemoved: boolean;
+  googleMeetUrl: string | null;
+  googleInvite: boolean;
+  googleSyncPending: boolean;
   status: Meeting["status"];
   notes: string | null;
   outcome: string | null;
@@ -92,6 +78,13 @@ function baseSelect() {
       startsAt: meetings.startsAt,
       endsAt: meetings.endsAt,
       location: meetings.location,
+      googleOrganizerRemoved: sql<boolean>`(${meetings.googleAccountSub} is not null and not exists (
+        select 1 from ${users} where ${users.id} = ${meetings.googleOrganizerId} and ${users.deletedAt} is null
+      ))`,
+      googleManaged: sql<boolean>`${meetings.googleAccountSub} is not null`,
+      googleMeetUrl: meetings.googleMeetUrl,
+      googleSyncPending: meetings.googleSyncPending,
+      googleInvite: meetings.googleInvite,
       status: meetings.status,
       notes: meetings.notes,
       outcome: meetings.outcome,
@@ -111,9 +104,9 @@ function baseSelect() {
 }
 
 /** Reuniões de uma oportunidade (próximas primeiro, depois as passadas). */
-export async function listDealMeetings(dealId: string): Promise<MeetingItem[]> {
+export async function listDealMeetings(user: SessionUser, dealId: string): Promise<MeetingItem[]> {
   return baseSelect()
-    .where(eq(meetings.dealId, dealId))
+    .where(and(eq(meetings.dealId, dealId), await meetingScope(user)))
     .orderBy(desc(meetings.startsAt));
 }
 
@@ -160,6 +153,7 @@ export async function getSalesToday(user: SessionUser): Promise<SalesTodayItem[]
   const tz = "America/Sao_Paulo";
   const today = sql`(now() AT TIME ZONE ${tz})::date`;
 
+  const [visibleMeetings, visibleDeals] = await Promise.all([meetingScope(user), dealScope(user)]);
   const [meetingRows, followUpRows] = await Promise.all([
     db
       .select({
@@ -174,6 +168,7 @@ export async function getSalesToday(user: SessionUser): Promise<SalesTodayItem[]
       .where(
         and(
           eq(meetings.ownerId, user.id),
+          visibleMeetings,
           eq(meetings.status, "agendada"),
           sql`(${meetings.startsAt} AT TIME ZONE ${tz})::date = ${today}`,
         ),
@@ -189,7 +184,9 @@ export async function getSalesToday(user: SessionUser): Promise<SalesTodayItem[]
       .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
       .where(
         and(
+          hasTeamModule(user, "vendas") ? undefined : sql`false`,
           eq(deals.ownerId, user.id),
+          visibleDeals,
           or(isNull(deals.stageId), eq(dealStages.isFinal, false)),
           sql`(${deals.nextContactAt} AT TIME ZONE ${tz})::date <= ${today}`,
         ),
@@ -204,7 +201,7 @@ export async function getSalesToday(user: SessionUser): Promise<SalesTodayItem[]
       (m): SalesTodayItem => ({
         kind: "meeting",
         id: m.id,
-        href: m.dealId ? `/admin/vendas/${m.dealId}` : "/admin/agenda",
+        href: `/admin/agenda/reunioes/${m.id}`,
         title: m.title,
         subtitle: m.contactName ?? "Reunião",
         at: m.startsAt,

@@ -8,6 +8,8 @@ declare module "next-auth" {
       id: string;
       role: UserRole;
       companyId: string | null;
+      allowedModules?: string[] | null;
+      sessionVersion?: number;
       /** Super admin que iniciou a impersonação (auto-login), quando houver. */
       impersonatedBy?: string | null;
     } & DefaultSession["user"];
@@ -17,6 +19,8 @@ declare module "next-auth" {
     id: string;
     role: UserRole;
     companyId: string | null;
+    allowedModules?: string[] | null;
+    sessionVersion?: number;
   }
 }
 
@@ -25,6 +29,9 @@ declare module "@auth/core/jwt" {
     id: string;
     role: UserRole;
     companyId: string | null;
+    allowedModules?: string[] | null;
+    sessionVersion?: number;
+    impersonatorSessionVersion?: number;
     impersonatedBy?: string | null;
   }
 }

@@ -1,3 +1,6 @@
+import { RelatedRecordLink } from "@/components/related-record-link";
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft, Clock, Paperclip } from "lucide-react";
 import Link from "next/link";
@@ -18,7 +21,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { ForbiddenError, requireTeam, requireUser } from "@/lib/access/permissions";
+import { ForbiddenError, requireUser } from "@/lib/access/permissions";
 import { demandSla } from "@/lib/demand-sla";
 import { teamUsersOfCompany } from "@/lib/notifications";
 import { listScopedMilestones } from "@/lib/queries/demands";
@@ -39,7 +42,7 @@ export default async function AdminDemandDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "demandas");
   const { id } = await params;
 
   let detail;
@@ -52,11 +55,12 @@ export default async function AdminDemandDetailPage({
   if (!detail) notFound();
   const { demand, company, project, author } = detail;
 
+  const canTasks = hasTeamModule(user, "tarefas");
   const [messages, templates, projects, milestones, teamUsers, eligibleIds] = await Promise.all([
     listDemandMessages(demand.id, true),
     listReplyTemplates(),
-    listProjects(user),
-    listScopedMilestones(user),
+    canTasks || user.role === "super_admin" ? listProjects(user) : [],
+    canTasks ? listScopedMilestones(user) : [],
     listTeamSelectOptions(user),
     teamUsersOfCompany(company.id),
   ]);
@@ -150,6 +154,7 @@ export default async function AdminDemandDetailPage({
             </CardHeader>
             <CardContent className="space-y-4">
               <DemandTriage
+                canTasks={canTasks}
                 demand={demand}
                 projects={projects
                   .filter((p) => p.companyId === company.id)
@@ -174,18 +179,18 @@ export default async function AdminDemandDetailPage({
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Empresa</dt>
                   <dd className="text-right">
-                    <Link href={`/admin/clientes/${company.id}`} className="hover:text-primary">
+                    <RelatedRecordLink enabled={hasTeamModule(user, "clientes")} href={`/admin/clientes/${company.id}`} className="hover:text-primary">
                       {company.name}
-                    </Link>
+                    </RelatedRecordLink>
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Projeto</dt>
                   <dd className="text-right">
                     {project ? (
-                      <Link href={`/admin/projetos/${project.id}`} className="hover:text-primary">
+                      <RelatedRecordLink enabled={hasTeamModule(user, "projetos")} href={`/admin/projetos/${project.id}`} className="hover:text-primary">
                         {project.name}
-                      </Link>
+                      </RelatedRecordLink>
                     ) : (
                       "—"
                     )}

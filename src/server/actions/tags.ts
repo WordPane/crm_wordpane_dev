@@ -1,12 +1,13 @@
 "use server";
 
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import {
   requireSuperAdmin,
-  requireTeam,
   requireTeamCompanyAccess,
   requireUser,
 } from "@/lib/access/permissions";
@@ -30,7 +31,7 @@ const UNIQUE = { uniqueMessage: "Já existe uma etiqueta com este nome." };
 export async function createTag(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    if (!hasTeamModule(user, "vendas")) requireTeamModule(user, "clientes");
     const data = tagFormSchema.parse(input);
     const [created] = await db
       .insert(tags)
@@ -88,6 +89,7 @@ export async function setDealTags(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "vendas");
     await assertDealAccess(user, dealId);
     const ids = await existingTagIds([...new Set(tagIdsSchema.parse(tagIds))]);
     await db.transaction(async (tx) => {
@@ -111,6 +113,7 @@ export async function setCompanyTags(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "clientes");
     await requireTeamCompanyAccess(user, companyId);
     const ids = await existingTagIds([...new Set(tagIdsSchema.parse(tagIds))]);
     await db.transaction(async (tx) => {

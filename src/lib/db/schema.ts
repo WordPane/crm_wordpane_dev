@@ -26,6 +26,10 @@ export const userRoleEnum = pgEnum("user_role", [
   "admin",
   "client",
 ]);
+export const companyAccessModes = ["legacy", "selected", "all"] as const;
+export type CompanyAccessMode = (typeof companyAccessModes)[number];
+export const companyAccessModeEnum = pgEnum("company_access_mode", companyAccessModes);
+
 export const userStatusEnum = pgEnum("user_status", [
   "active",
   "invited",
@@ -224,6 +228,10 @@ export const users = pgTable(
     avatarUrl: text("avatar_url"),
     role: userRoleEnum("role").notNull().default("client"),
     status: userStatusEnum("status").notNull().default("active"),
+    companyAccessMode: companyAccessModeEnum("company_access_mode").notNull().default("legacy"),
+    allowedModules: text("allowed_modules").array(),
+    sessionVersion: integer("session_version").notNull().default(0),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     // Só tem significado para role "client": gerencia os usuários da própria empresa
     isCompanyAdmin: boolean("is_company_admin").notNull().default(false),
     // Preferência: receber popup na tela quando chega notificação nova
@@ -247,7 +255,7 @@ export const users = pgTable(
   ],
 );
 
-// Admins (não super) só enxergam empresas atribuídas
+// Empresas atribuídas nos modos de carteira selecionada e legado.
 export const adminCompanyAssignments = pgTable(
   "admin_company_assignments",
   {
@@ -266,6 +274,15 @@ export const adminCompanyAssignments = pgTable(
     uniqueIndex("admin_company_unique").on(t.adminId, t.companyId),
     index("admin_company_company_idx").on(t.companyId),
   ],
+);
+
+export const adminCompanyExclusions = pgTable(
+  "admin_company_exclusions",
+  {
+    adminId: uuid("admin_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.adminId, t.companyId] })],
 );
 
 // ─────────────────────────── Status configuráveis ───────────────────────────
@@ -1537,7 +1554,13 @@ export const meetings = pgTable(
     ownerId: uuid("owner_id").references(() => users.id, {
       onDelete: "set null",
     }),
-    /** E-mail do convidado externo (convite .ics). */
+    googleOrganizerId: uuid("google_organizer_id").references(() => users.id, { onDelete: "set null" }),
+    googleAccountSub: text("google_account_sub"),
+    googleMeetUrl: text("google_meet_url"),
+    googleRevision: integer("google_revision").notNull().default(0),
+    googleSyncPending: boolean("google_sync_pending").notNull().default(false),
+    googleInvite: boolean("google_invite").notNull().default(false),
+    /** E-mail do convidado externo (convite Google ou .ics). */
     guestEmail: varchar("guest_email", { length: 255 }),
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id, {
@@ -1619,6 +1642,8 @@ export const notifications = pgTable(
     title: varchar("title", { length: 220 }).notNull(),
     body: text("body"),
     href: text("href"),
+    companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }),
+    scopeRecorded: boolean("scope_recorded").notNull().default(false),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -1981,3 +2006,10 @@ export type Meeting = typeof meetings.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;
 export type Tag = typeof tags.$inferSelect;
 export type NewSavedView = typeof savedViews.$inferInsert;
+
+export const googleCalendarAccounts = pgTable("google_calendar_accounts", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  subject: text("subject").notNull(),
+  email: text("email").notNull(),
+  refreshToken: text("refresh_token").notNull(),
+});

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { teamModuleIds } from "@/lib/access/team-modules";
 
 export const userStatuses = ["active", "invited", "suspended"] as const;
 export const teamRoles = ["admin", "super_admin"] as const;
@@ -67,14 +68,24 @@ export type CompanyUserUpdateValues = z.infer<typeof companyUserUpdateSchema>;
 
 // ─────────────────────────── Equipe interna ───────────────────────────
 
+export const teamAccessSchema = z.object({
+  companyMode: z.enum(["selected", "all", "legacy"]),
+  companyIds: z.array(z.uuid("Cliente inválido.")),
+  allowedModules: z.array(z.enum(teamModuleIds)).nullable(),
+});
+
+export type TeamAccessValues = z.infer<typeof teamAccessSchema>;
+
 export const teamMemberCreateSchema = z.object({
   ...baseUserFields,
   role: z.enum(teamRoles),
   password: passwordCreate,
+  access: teamAccessSchema.optional(),
 });
 
 export const teamMemberUpdateSchema = teamMemberCreateSchema.extend({
   password: passwordUpdate,
+  expectedUpdatedAt: z.iso.datetime().optional(),
 });
 
 export type TeamMemberCreateValues = z.infer<typeof teamMemberCreateSchema>;

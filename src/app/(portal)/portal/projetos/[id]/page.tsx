@@ -144,7 +144,7 @@ export default async function PortalProjectDetailPage({
       </div>
 
       {/* ─── Tabs ─── */}
-      <ProjectTabsPersist initialTab={activeTab} hasExplicitTab={hasExplicitTab}>
+      <ProjectTabsPersist allowedTabs={TABS} initialTab={activeTab} hasExplicitTab={hasExplicitTab}>
         <TabsList layout="wrap" aria-label="Seções do projeto">
           <TabsTrigger value="visao">Visão geral</TabsTrigger>
           <TabsTrigger value="etapas">Etapas</TabsTrigger>

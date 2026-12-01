@@ -1,3 +1,6 @@
+import { RelatedRecordLink } from "@/components/related-record-link";
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft, Download, Eye, FolderKanban, Paperclip, Pencil } from "lucide-react";
 import Link from "next/link";
@@ -25,7 +28,6 @@ import {
 } from "@/components/ui/table";
 import {
   assertCompanyAccess,
-  requireTeam,
   requireUser,
 } from "@/lib/access/permissions";
 import { getQuoteById } from "@/lib/queries/quotes";
@@ -52,16 +54,18 @@ export default async function QuoteDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "orcamentos");
 
   const { id } = await params;
-  const detail = await getQuoteById(id);
+  const detail = await getQuoteById(user, id);
   if (!detail) notFound();
   await assertCompanyAccess(user, detail.quote.companyId);
 
   const { quote, items, company, creator, responder, project, origin, serviceName, attachments } = detail;
+  const canFinance = hasTeamModule(user, "financeiro");
+  const canProjects = hasTeamModule(user, "projetos");
   const charge =
-    quote.status === "approved" ? await getChargeByQuoteId(quote.id) : null;
+    canFinance && quote.status === "approved" ? await getChargeByQuoteId(quote.id) : null;
   const number = formatQuoteNumber(quote.number);
   const subtotalCents = quote.totalCents + quote.discountCents;
 
@@ -134,13 +138,13 @@ export default async function QuoteDetailPage({
               status={quote.status}
             />
           )}
-        {quote.status === "approved" && !project && (
+        {canProjects && quote.status === "approved" && !project && (
           <CreateProjectButton quoteId={quote.id} />
         )}
-        {quote.status === "approved" && !charge && (
+        {canFinance && quote.status === "approved" && !charge && (
           <ChargeFromQuoteButton quoteId={quote.id} />
         )}
-        {project && (
+        {canProjects && project && (
           <Button
             variant="outline"
             render={<Link href={`/admin/projetos/${project.id}`} />}
@@ -302,12 +306,12 @@ export default async function QuoteDetailPage({
           <CardContent className="space-y-2 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Empresa</span>
-              <Link
+              <RelatedRecordLink enabled={hasTeamModule(user, "clientes")}
                 href={`/admin/clientes/${company.id}`}
                 className="font-medium text-primary hover:underline"
               >
                 {company.name}
-              </Link>
+              </RelatedRecordLink>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Validade</span>

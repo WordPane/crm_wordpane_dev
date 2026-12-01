@@ -1,3 +1,4 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
@@ -13,7 +14,6 @@ import {
 } from "@/components/ui/card";
 import {
   assertCompanyAccess,
-  requireTeam,
   requireUser,
 } from "@/lib/access/permissions";
 import { listCompanies } from "@/lib/queries/companies";
@@ -42,11 +42,11 @@ export default async function EditQuotePage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "orcamentos");
 
   const { id } = await params;
   const [detail, companies, services] = await Promise.all([
-    getQuoteById(id),
+    getQuoteById(user, id),
     listCompanies(user),
     listActiveServices(user),
   ]);

@@ -1,3 +1,4 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { CalendarClock, Download, Repeat, TrendingDown, TrendingUp, Wallet } from "lucide-react";
@@ -48,6 +49,7 @@ export default async function FinanceReportsPage({
   searchParams: Promise<{ ano?: string | string[] }>;
 }) {
   const user = await requireUser();
+  assertModulePage(user, "financeiro");
   if (user.role !== "super_admin") notFound();
 
   const currentMonth = businessToday().slice(0, 7);

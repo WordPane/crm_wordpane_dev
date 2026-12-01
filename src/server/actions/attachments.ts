@@ -1,5 +1,7 @@
 "use server";
 
+import { attachmentModule } from "@/lib/access/team-modules";
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
@@ -142,6 +144,7 @@ export async function createAttachment(input: unknown): Promise<ActionResult> {
     requireTeam(user);
     const data = attachmentFormSchema.parse(input);
 
+    requireTeamModule(user, attachmentModule(data));
     const target = await resolveTarget(user, {
       taskId: data.taskId || undefined,
       projectId: data.projectId || undefined,
@@ -211,6 +214,7 @@ export async function deleteAttachment(id: string): Promise<ActionResult> {
       .limit(1);
     if (!attachment) return { error: "Arquivo não encontrado." };
 
+    requireTeamModule(user, attachmentModule(attachment));
     const owner = await resolveAttachmentOwner(attachment);
     if (!owner) return { error: "Arquivo não encontrado." };
     if (owner.projectId) {

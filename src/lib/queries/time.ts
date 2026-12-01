@@ -1,8 +1,10 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 import {
   assertProjectAccess,
   requireTeam,
+  inColumn,
+  visibleProjectScope,
   type SessionUser,
 } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
@@ -18,7 +20,8 @@ export type RunningTimer = {
 };
 
 /** Cronômetro em andamento da pessoa (no máximo um). */
-export async function getRunningTimer(userId: string): Promise<RunningTimer | null> {
+export async function getRunningTimer(user: SessionUser): Promise<RunningTimer | null> {
+  const scope = await visibleProjectScope(user);
   const [row] = await db
     .select({
       id: timeEntries.id,
@@ -31,7 +34,8 @@ export async function getRunningTimer(userId: string): Promise<RunningTimer | nu
     .from(timeEntries)
     .innerJoin(projects, eq(timeEntries.projectId, projects.id))
     .leftJoin(tasks, eq(timeEntries.taskId, tasks.id))
-    .where(and(eq(timeEntries.userId, userId), isNull(timeEntries.endedAt)))
+    .where(and(eq(timeEntries.userId, user.id), isNull(timeEntries.endedAt),
+      scope ? or(inColumn(projects.companyId, scope.companyIds), inColumn(projects.id, scope.projectIds)) : undefined))
     .limit(1);
   return row ?? null;
 }

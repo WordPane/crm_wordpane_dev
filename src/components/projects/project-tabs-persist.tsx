@@ -12,10 +12,12 @@ const STORAGE_KEY = "view:project-tab";
  * Link com ?tab= explícito vence e também vira a última lembrada.
  */
 export function ProjectTabsPersist({
+  allowedTabs,
   initialTab,
   hasExplicitTab,
   children,
 }: {
+  allowedTabs: readonly string[];
   initialTab: string;
   hasExplicitTab: boolean;
   children: React.ReactNode;
@@ -27,7 +29,7 @@ export function ProjectTabsPersist({
 
   return (
     <Tabs
-      value={tab}
+      value={allowedTabs.includes(tab) ? tab : "visao"}
       onValueChange={(value) => {
         setOverride(value);
         setStoredTab(value);

@@ -42,7 +42,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
  * Atalhos globais do painel:
  * G + letra navega, / abre a busca, Shift+T troca o tema, ? mostra a ajuda.
  */
-export function KeyboardShortcuts({ role }: { role: UserRole }) {
+export function KeyboardShortcuts({ role, allowedModules }: { role: UserRole; allowedModules?: string[] | null }) {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -50,10 +50,10 @@ export function KeyboardShortcuts({ role }: { role: UserRole }) {
 
   const navItems = useMemo(
     () =>
-      visibleNavGroups(role)
+      visibleNavGroups(role, allowedModules)
         .flatMap((g) => g.items)
         .filter((i) => i.shortcut),
-    [role],
+    [role, allowedModules],
   );
 
   useEffect(() => {

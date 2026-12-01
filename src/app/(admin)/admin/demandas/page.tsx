@@ -1,3 +1,5 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { Inbox } from "lucide-react";
 
@@ -6,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { DemandFilters } from "@/components/demands/demand-filters";
 import { DemandList } from "@/components/demands/demand-list";
 import { Card } from "@/components/ui/card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import type { Demand } from "@/lib/db/schema";
 import {
   countOpenDemands,
@@ -29,7 +31,7 @@ export default async function DemandsPage({
   searchParams: Promise<{ status?: string | string[]; minhas?: string; fila?: string | string[] }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "demandas");
 
   const params = await searchParams;
   const queue = demandQueueOptions.find((option) => option.value === first(params.fila))?.value;
@@ -39,12 +41,13 @@ export default async function DemandsPage({
     ? (statusParam as Demand["status"])
     : "";
 
+  const canTasks = hasTeamModule(user, "tarefas");
   const [items, openCount, projects, milestones, teamUsers] =
     await Promise.all([
       listDemands(user, { status: status || undefined, mine, queue }),
       countOpenDemands(user),
-      listProjects(user),
-      listScopedMilestones(user),
+      canTasks || user.role === "super_admin" ? listProjects(user) : [],
+      canTasks ? listScopedMilestones(user) : [],
       listTeamSelectOptions(user),
     ]);
 
@@ -80,6 +83,9 @@ export default async function DemandsPage({
         </Card>
       ) : (
         <DemandList
+          canOpenCompany={hasTeamModule(user, "clientes")}
+          canOpenProjects={hasTeamModule(user, "projetos")}
+          canTasks={canTasks}
           demands={items}
           projects={projects.map((p) => ({
             id: p.id,

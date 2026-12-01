@@ -1,3 +1,5 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import { CalendarClock, Percent, Trophy, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -5,7 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { DealBoard } from "@/components/deals/deal-board";
 import { DealForecast } from "@/components/deals/deal-forecast";
 import { StatCard, StatGrid, type StatCardProps } from "@/components/stat-card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import { listContactOptions } from "@/lib/queries/contacts";
 import {
   getDealForecast,
@@ -23,7 +25,7 @@ export const metadata: Metadata = { title: "Vendas" };
 
 export default async function SalesPage() {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "vendas");
 
   const [deals, stages, summary, owners, companies, services, contacts, tags, forecast] =
     await Promise.all([
@@ -33,7 +35,7 @@ export default async function SalesPage() {
       listTeamSelectOptions(user),
       listDealCompanyOptions(user),
       listDealServiceOptions(),
-      listContactOptions(user),
+      hasTeamModule(user, "contatos") ? listContactOptions(user) : [],
       listTags(),
       getDealForecast(user),
     ]);

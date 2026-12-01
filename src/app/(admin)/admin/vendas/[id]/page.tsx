@@ -1,3 +1,5 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import { ArrowLeft, Mail, MessageCircle, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -12,10 +14,11 @@ import {
 } from "@/components/deals/deal-detail-actions";
 import { DealTagPicker } from "@/components/deals/deal-tag-picker";
 import { LeadScoreDetail } from "@/components/deals/lead-score";
+import { linkedAccount } from "@/lib/meetings/google-account";
 import { MeetingList } from "@/components/meetings/meeting-list";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { companyPageScope, requireUser } from "@/lib/access/permissions";
 import { whatsappHref } from "@/lib/format";
 import { listContactOptions } from "@/lib/queries/contacts";
 import {
@@ -56,23 +59,30 @@ export default async function DealDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "vendas");
 
   const { id } = await params;
   const deal = await getDeal(user, id);
   if (!deal) notFound();
 
+  const canClients = hasTeamModule(user, "clientes");
+  const canContacts = hasTeamModule(user, "contatos");
+  const canAgenda = hasTeamModule(user, "agenda");
   const [activities, stages, owners, companies, services, meetings, contacts, tags] = await Promise.all([
     listDealActivities(user, id),
     listDealStages(),
     listTeamSelectOptions(user),
     listDealCompanyOptions(user),
     listDealServiceOptions(),
-    listDealMeetings(id),
-    listContactOptions(user),
+    canAgenda ? listDealMeetings(user, id) : [],
+    canContacts ? listContactOptions(user) : [],
     listTags(),
   ]);
 
+  const clientPageIds = await companyPageScope(user);
+  const canOpenCompany = deal.companyId !== null && (clientPageIds === null || clientPageIds.includes(deal.companyId));
+  const canQuoteCompany = deal.companyId ? companies.some(c => c.id === deal.companyId) : canClients && canContacts;
+  const googleAccount = canAgenda ? await linkedAccount(user.id) : null;
   const wa = whatsappHref(deal.contactPhone);
   const org = deal.companyName ?? deal.contactCompany;
   const followUpOverdue =
@@ -112,6 +122,9 @@ export default async function DealDetailPage({
             deal={deal}
             options={{ stages, owners, companies, services, contacts, tags }}
             currentUserId={user.id}
+            canOpenCompany={canOpenCompany}
+            canConvert={canClients && canContacts}
+            canQuotes={hasTeamModule(user, "orcamentos") && canQuoteCompany}
             canDelete={user.role === "super_admin" || deal.createdById === user.id}
           />
         </div>
@@ -205,7 +218,7 @@ export default async function DealDetailPage({
                   <span className="break-all">{deal.contactEmail ?? "—"}</span>
                 </Info>
                 <Info label="Cliente">
-                  {deal.companyId ? (
+                  {deal.companyId && !canClients ? deal.companyName : deal.companyId ? (
                     <Link
                       href={`/admin/clientes/${deal.companyId}`}
                       className="hover:text-primary"
@@ -216,7 +229,7 @@ export default async function DealDetailPage({
                     <span className="text-muted-foreground">Ainda não</span>
                   )}
                 </Info>
-                <Info label="Contatos do cliente">
+                {canContacts && canClients && (<Info label="Contatos do cliente">
                   {deal.companyId ? (
                     <Link
                       href={`/admin/clientes/${deal.companyId}?tab=contatos`}
@@ -227,18 +240,19 @@ export default async function DealDetailPage({
                   ) : (
                     <span className="text-muted-foreground">Ainda não</span>
                   )}
-                </Info>
+                </Info>)}
               </dl>
             </CardContent>
           </Card>
 
-          <Card>
+          {canAgenda && (<Card>
             <CardHeader>
               <CardTitle>Reuniões</CardTitle>
             </CardHeader>
             <CardContent>
               <MeetingList
                 meetings={meetings}
+                googleConnected={!!googleAccount} superAdmin={user.role === "super_admin"}
                 dealId={deal.id}
                 dealTitle={deal.title}
                 guestEmail={deal.contactEmail}
@@ -246,7 +260,7 @@ export default async function DealDetailPage({
                 currentUserId={user.id}
               />
             </CardContent>
-          </Card>
+          </Card>)}
 
           <Card>
             <CardHeader>

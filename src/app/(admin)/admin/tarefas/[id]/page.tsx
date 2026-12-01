@@ -1,3 +1,7 @@
+import { RelatedRecordLink } from "@/components/related-record-link";
+import { companyPageScope } from "@/lib/access/permissions";
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import { isTaskCompleted } from "@/lib/tasks/completion";
 import type { Metadata } from "next";
 import { ArrowLeft, ChevronRight, Clock } from "lucide-react";
@@ -26,7 +30,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import {
   ForbiddenError,
-  requireTeam,
   requireUser,
 } from "@/lib/access/permissions";
 import { listTaskActivities } from "@/lib/queries/activities";
@@ -65,11 +68,12 @@ export default async function TaskDetailPage({
   searchParams: Promise<{ from?: string | string[] }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "tarefas");
 
   const { id } = await params;
   const { from } = await searchParams;
-  const fromProject = (Array.isArray(from) ? from[0] : from) === "projeto";
+  const canProjects = hasTeamModule(user, "projetos");
+  const fromProject = canProjects && (Array.isArray(from) ? from[0] : from) === "projeto";
 
   let detail;
   try {
@@ -109,13 +113,15 @@ export default async function TaskDetailPage({
     listTaskDependents(task.id),
     listProjectTasksForDependencies(project.id, task.id),
     listTaskTimeEntries(user, task.id),
-    getRunningTimer(user.id),
+    getRunningTimer(user),
   ]);
 
   const trackedMinutes = timeEntries
     .filter((e) => e.endedAt)
     .reduce((sum, e) => sum + e.minutes, 0);
 
+  const clientIds = await companyPageScope(user);
+  const canOpenCompany = clientIds === null || clientIds.includes(company.id);
   const overdue = !isTaskCompleted({ completedAt: task.completedAt, status }) && isOverdue(task.dueDate);
   const backHref = fromProject
     ? `/admin/projetos/${project.id}?tab=tarefas`
@@ -136,7 +142,7 @@ export default async function TaskDetailPage({
           {backLabel}
         </Link>
         <nav className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
-          <Link
+          <RelatedRecordLink enabled={canProjects}
             href={
               fromProject
                 ? `/admin/projetos/${project.id}?tab=tarefas`
@@ -145,7 +151,7 @@ export default async function TaskDetailPage({
             className="transition-colors hover:text-foreground"
           >
             {project.name}
-          </Link>
+          </RelatedRecordLink>
           <ChevronRight className="size-3.5" />
           <span className="text-foreground">{task.title}</span>
         </nav>
@@ -357,12 +363,12 @@ export default async function TaskDetailPage({
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Empresa</dt>
                   <dd>
-                    <Link
+                    <RelatedRecordLink enabled={canOpenCompany}
                       href={`/admin/clientes/${company.id}`}
                       className="transition-colors hover:text-primary"
                     >
                       {company.name}
-                    </Link>
+                    </RelatedRecordLink>
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">

@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import {
   assertCompanyAccess,
@@ -7,9 +7,9 @@ import {
   visibleCompanyIds,
   type SessionUser,
 } from "@/lib/access/permissions";
+import { companyInPortfolio } from "@/lib/access/company-portfolio";
 import { db } from "@/lib/db";
 import {
-  adminCompanyAssignments,
   companies,
   users,
   type Company,
@@ -134,8 +134,7 @@ export async function listCompanyAdmins(
 ): Promise<CompanyAdminItem[]> {
   return db
     .select({ id: users.id, name: users.name, email: users.email })
-    .from(adminCompanyAssignments)
-    .innerJoin(users, eq(adminCompanyAssignments.adminId, users.id))
-    .where(eq(adminCompanyAssignments.companyId, companyId))
+    .from(users)
+    .where(and(eq(users.role, "admin"), isNull(users.deletedAt), companyInPortfolio(users.id, users.companyAccessMode, companyId)))
     .orderBy(asc(users.name));
 }

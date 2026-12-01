@@ -1,5 +1,7 @@
 "use client";
 
+import { RelatedRecordLink } from "@/components/related-record-link";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowRightLeft,
@@ -87,6 +89,9 @@ type DemandListProps = {
   showCompany?: boolean;
   /** super_admin: habilita editar/excluir demandas. */
   canManage?: boolean;
+  canOpenCompany: boolean;
+  canOpenProjects: boolean;
+  canTasks: boolean;
 };
 
 /** Lista de demandas com linha expansível: descrição + triagem (status/conversão). */
@@ -97,6 +102,9 @@ export function DemandList({
   teamUsers,
   showCompany = true,
   canManage = false,
+  canOpenCompany,
+  canOpenProjects,
+  canTasks,
 }: DemandListProps) {
   const router = useRouter();
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -203,13 +211,13 @@ export function DemandList({
                   </TableCell>
                   {showCompany && (
                     <TableCell label="Empresa">
-                      <Link
+                      <RelatedRecordLink enabled={canOpenCompany}
                         href={`/admin/clientes/${demand.companyId}`}
                         className="text-muted-foreground transition-colors hover:text-foreground"
                         onClick={(event) => event.stopPropagation()}
                       >
                         {demand.companyName}
-                      </Link>
+                      </RelatedRecordLink>
                     </TableCell>
                   )}
                   <TableCell label="Categoria">
@@ -245,12 +253,12 @@ export function DemandList({
                       {demand.projectId && demand.projectName && (
                         <p className="text-xs text-muted-foreground">
                           Projeto:{" "}
-                          <Link
+                          <RelatedRecordLink enabled={canOpenProjects}
                             href={`/admin/projetos/${demand.projectId}`}
                             className="font-medium text-primary hover:underline"
                           >
                             {demand.projectName}
-                          </Link>
+                          </RelatedRecordLink>
                         </p>
                       )}
                       <p className="max-w-3xl text-sm whitespace-pre-wrap text-muted-foreground">
@@ -313,7 +321,7 @@ export function DemandList({
                           </SelectContent>
                         </Select>
 
-                        {demand.taskId ? (
+                        {canTasks && (demand.taskId ? (
                           <Button
                             variant="outline"
                             size="sm"
@@ -334,7 +342,7 @@ export function DemandList({
                             <ArrowRightLeft />
                             Converter em tarefa
                           </Button>
-                        )}
+                        ))}
 
                         {canManage && (
                           <Button

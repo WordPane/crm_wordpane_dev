@@ -1,12 +1,12 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
   ForbiddenError,
   requireSuperAdmin,
-  requireTeam,
   requireTeamCompanyAccess,
   requireUser,
 } from "@/lib/access/permissions";
@@ -54,6 +54,7 @@ export async function postDemandMessage(
     if (isClient) {
       if (user.companyId !== demand.companyId) throw new ForbiddenError();
     } else {
+      requireTeamModule(user, "demandas");
       await requireTeamCompanyAccess(user, demand.companyId);
     }
     const internal = !isClient && data.internal === true;
@@ -102,7 +103,7 @@ export async function postDemandMessage(
 export async function deleteDemandMessage(messageId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "demandas");
     const [row] = await db
       .select({ message: demandMessages, companyId: demands.companyId })
       .from(demandMessages)
@@ -196,7 +197,7 @@ async function uniqueSlug(connection: Pick<DB, "select" | "execute">, title: str
 export async function saveKbArticle(id: string | null, input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "conhecimento");
     const data = kbArticleSchema.parse(input);
     const body = sanitizeArticleHtml(data.body);
     if (isEmptyHtml(body)) return { error: "Escreva o conteúdo." };
@@ -242,6 +243,7 @@ export async function deleteKbArticle(id: string): Promise<ActionResult> {
 export async function recordKbRead(id: string, helpful: boolean | null): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    if (user.role !== "client") requireTeamModule(user, "conhecimento");
     if (user.role !== "client") throw new ForbiddenError();
     if (helpful !== null && typeof helpful !== "boolean") return { error: "Voto inválido." };
     return await db.transaction(async (tx) => {

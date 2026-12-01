@@ -1,16 +1,20 @@
-import { and, eq, inArray, sql, type Column, type SQL } from "drizzle-orm";
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { eq, inArray, sql, type Column, type SQL } from "drizzle-orm";
 import { redirect } from "next/navigation";
 
+import { getAdminPortfolio } from "@/lib/access/company-portfolio";
 import { auth } from "@/lib/auth";
 import type { UserRole } from "@/lib/auth/types";
 import { db } from "@/lib/db";
-import { adminCompanyAssignments, projectMembers } from "@/lib/db/schema";
+import { projectMembers } from "@/lib/db/schema";
 
 export type SessionUser = {
   id: string;
   name: string;
   email: string;
   image?: string | null;
+  allowedModules?: string[] | null;
+  sessionVersion?: number;
   role: UserRole;
   companyId: string | null;
   /** Super admin que iniciou a impersonação (auto-login), quando houver. */
@@ -34,6 +38,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     email: session.user.email ?? "",
     image: session.user.image,
     role: session.user.role,
+    allowedModules: session.user.allowedModules ?? null,
+    sessionVersion: session.user.sessionVersion ?? 0,
     companyId: session.user.companyId ?? null,
     impersonatedBy: session.user.impersonatedBy ?? null,
   };
@@ -60,27 +66,23 @@ export function requireSuperAdmin(user: SessionUser): void {
   if (user.role !== "super_admin") throw new ForbiddenError();
 }
 
-/** IDs das empresas atribuídas a um admin. */
-export async function getAssignedCompanyIds(adminId: string): Promise<string[]> {
-  const rows = await db
-    .select({ companyId: adminCompanyAssignments.companyId })
-    .from(adminCompanyAssignments)
-    .where(eq(adminCompanyAssignments.adminId, adminId));
-  return rows.map((r) => r.companyId);
-}
-
 /**
  * Escopo de empresas visíveis:
  * - super_admin → null (todas)
- * - admin → ids atribuídos (vazio = nenhuma)
+ * - admin → carteira atual de empresas (vazio = nenhuma)
  * - client → apenas a própria empresa
  */
 export async function visibleCompanyIds(
   user: SessionUser,
 ): Promise<string[] | null> {
   if (user.role === "super_admin") return null;
-  if (user.role === "admin") return getAssignedCompanyIds(user.id);
+  if (user.role === "admin") return (await getAdminPortfolio(user.id)).companyIds;
   return user.companyId ? [user.companyId] : [];
+}
+
+/** Clientes cujas fichas podem ser abertas, inclusive a partir de atividades de um projeto. */
+export async function companyPageScope(user: SessionUser): Promise<string[] | null> {
+  return hasTeamModule(user, "clientes") ? visibleCompanyIds(user) : [];
 }
 
 /** Garante que o usuário pode acessar a empresa informada. */
@@ -105,7 +107,7 @@ export async function memberProjectIds(userId: string): Promise<string[]> {
 /**
  * Garante acesso ao projeto:
  * - super_admin → sempre
- * - admin → empresa do projeto atribuída a ele OU membro do projeto
+ * - admin → empresa da carteira; membros antigos mantêm o acesso por projeto no modo legado
  * - demais → proibido
  */
 export async function assertProjectAccess(
@@ -114,19 +116,9 @@ export async function assertProjectAccess(
 ): Promise<void> {
   if (user.role === "super_admin") return;
   if (user.role === "admin") {
-    const assigned = await getAssignedCompanyIds(user.id);
-    if (assigned.includes(project.companyId)) return;
-    const [membership] = await db
-      .select({ id: projectMembers.id })
-      .from(projectMembers)
-      .where(
-        and(
-          eq(projectMembers.projectId, project.id),
-          eq(projectMembers.userId, user.id),
-        ),
-      )
-      .limit(1);
-    if (membership) return;
+    const { mode, companyIds } = await getAdminPortfolio(user.id);
+    if (companyIds.includes(project.companyId)) return;
+    if (mode === "legacy" && (await memberProjectIds(user.id)).includes(project.id)) return;
   }
   throw new ForbiddenError();
 }
@@ -134,7 +126,7 @@ export async function assertProjectAccess(
 /**
  * Escopo de listagem de projetos/tarefas:
  * - super_admin → null (todos)
- * - admin → empresas atribuídas + projetos em que é membro
+ * - admin → empresas da carteira e, no modo legado, projetos em que é membro
  * - demais → vazio (não vê nada)
  */
 export type ProjectScope = {
@@ -147,10 +139,8 @@ export async function visibleProjectScope(
 ): Promise<ProjectScope> {
   if (user.role === "super_admin") return null;
   if (user.role === "admin") {
-    const [companyIds, projectIds] = await Promise.all([
-      getAssignedCompanyIds(user.id),
-      memberProjectIds(user.id),
-    ]);
+    const { mode, companyIds } = await getAdminPortfolio(user.id);
+    const projectIds = mode === "legacy" ? await memberProjectIds(user.id) : [];
     return { companyIds, projectIds };
   }
   return { companyIds: [], projectIds: [] };

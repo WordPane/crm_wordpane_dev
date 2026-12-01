@@ -1,16 +1,17 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 import { CompanyForm } from "@/components/companies/company-form";
 import { Card, CardContent } from "@/components/ui/card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 
 export const metadata: Metadata = { title: "Novo cliente" };
 
 export default async function NewCompanyPage() {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "clientes");
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">

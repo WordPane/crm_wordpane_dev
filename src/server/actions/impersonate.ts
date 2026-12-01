@@ -53,6 +53,8 @@ export async function impersonateUser(userId: string): Promise<never> {
       role: target.role,
       companyId: target.companyId,
       impersonatedBy: admin.id,
+      sessionVersion: target.sessionVersion,
+      impersonatorSessionVersion: admin.sessionVersion ?? 0,
     },
     secret: process.env.AUTH_SECRET!,
     salt: SESSION_COOKIE_NAME,

@@ -1,3 +1,4 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { Plus, Wallet } from "lucide-react";
 import Link from "next/link";
@@ -20,7 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import type { Charge } from "@/lib/db/schema";
 import { listCompanies } from "@/lib/queries/companies";
 import { financeSummary, listCharges, type ChargeFilters as ChargeQueryFilters } from "@/lib/queries/finance";
@@ -51,7 +52,7 @@ export default async function FinancePage({
   }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "financeiro");
 
   const params = await searchParams;
   const statusParam = first(params.status);

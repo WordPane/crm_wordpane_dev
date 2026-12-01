@@ -48,9 +48,12 @@ async function loadDemandDetail(id: string): Promise<DemandDetail | null> {
     })
     .from(demands)
     .innerJoin(companies, eq(demands.companyId, companies.id))
-    .leftJoin(projects, eq(demands.projectId, projects.id))
+    .leftJoin(projects, and(eq(demands.projectId, projects.id), eq(projects.companyId, demands.companyId)))
     .leftJoin(users, eq(demands.createdBy, users.id))
-    .leftJoin(tasks, eq(demands.taskId, tasks.id))
+    .leftJoin(tasks, and(eq(demands.taskId, tasks.id), sql`exists (
+      select 1 from projects task_project where task_project.id = ${tasks.projectId}
+        and task_project.company_id = ${demands.companyId}
+    )`))
     .where(eq(demands.id, id))
     .limit(1);
   if (!row) return null;
@@ -67,7 +70,7 @@ async function loadDemandDetail(id: string): Promise<DemandDetail | null> {
     .orderBy(asc(attachments.createdAt));
 
   return {
-    demand: row.demand,
+    demand: { ...row.demand, taskId: row.taskId, projectId: row.projectId },
     company: { id: row.demand.companyId, name: row.companyName },
     project: row.projectId ? { id: row.projectId, name: row.projectName! } : null,
     author: row.authorId ? { id: row.authorId, name: row.authorName! } : null,

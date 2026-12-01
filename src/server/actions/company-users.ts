@@ -1,10 +1,12 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { hashSync } from "bcryptjs";
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
-import { requireTeamCompanyAccess, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
+import { assertPortfolioCompany, lockTeamPortfolio } from "@/lib/access/team-write";
 import { db } from "@/lib/db";
 import { companies, users } from "@/lib/db/schema";
 import { sendWelcomeEmail } from "@/lib/notifications";
@@ -25,11 +27,19 @@ export async function createCompanyUser(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    await requireTeamCompanyAccess(user, companyId);
+    requireTeamModule(user, "clientes");
     const data = companyUserCreateSchema.parse(input);
 
-    await db.transaction(async (tx) => {
-      // Primeira empresa sem admin: o novo usuário vira admin automaticamente
+    const company = await db.transaction(async (tx) => {
+      const actor = await lockTeamPortfolio(tx, user, "clientes");
+      assertPortfolioCompany(actor, companyId);
+      const [company] = await tx.select({
+        nomeFantasia: companies.nomeFantasia,
+        razaoSocial: companies.razaoSocial,
+      }).from(companies).where(eq(companies.id, companyId)).for("update");
+      if (!company) throw new Error("Empresa não encontrada.");
+
+      // Empresa sem admin: o novo usuário vira admin automaticamente
       // (cobre o primeiro usuário da empresa e empresas legadas sem admin).
       const [adminCount] = await tx
         .select({ value: sql<number>`count(*)::int` })
@@ -55,25 +65,16 @@ export async function createCompanyUser(
         isCompanyAdmin,
         companyId,
       });
+      return company;
     });
 
-    // Boas-vindas com as credenciais (best-effort; depende de SMTP configurado)
-    const [company] = await db
-      .select({
-        nomeFantasia: companies.nomeFantasia,
-        razaoSocial: companies.razaoSocial,
-      })
-      .from(companies)
-      .where(eq(companies.id, companyId))
-      .limit(1);
-    if (company) {
-      await sendWelcomeEmail({
-        to: normalizeEmail(data.email),
-        name: data.name,
-        companyName: company.nomeFantasia ?? company.razaoSocial,
-        password: data.password,
-      });
-    }
+    // Envio após a confirmação do cadastro.
+    await sendWelcomeEmail({
+      to: normalizeEmail(data.email),
+      name: data.name,
+      companyName: company.nomeFantasia ?? company.razaoSocial,
+      password: data.password,
+    });
 
     revalidatePath(`/admin/clientes/${companyId}`);
     return { success: true };
@@ -91,38 +92,30 @@ export async function updateCompanyUser(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    await requireTeamCompanyAccess(user, companyId);
+    requireTeamModule(user, "clientes");
     const data = companyUserUpdateSchema.parse(input);
 
-    const [target] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(
-        and(
-          eq(users.id, userId),
-          eq(users.companyId, companyId),
-          eq(users.role, "client"),
-        ),
-      )
-      .limit(1);
-    if (!target) return { error: "Usuário não encontrado nesta empresa." };
-
-    // Senha em branco na edição mantém a atual
     const password = data.password?.trim();
-
-    await db
-      .update(users)
-      .set({
+    const email = normalizeEmail(data.email);
+    const updated = await db.transaction(async (tx) => {
+      const actor = await lockTeamPortfolio(tx, user, "clientes");
+      assertPortfolioCompany(actor, companyId);
+      const [target] = await tx.update(users).set({
         name: data.name,
-        email: normalizeEmail(data.email),
+        email,
         phone: nullIfEmpty(data.phone),
         position: nullIfEmpty(data.position),
         status: data.status,
         isCompanyAdmin: data.isCompanyAdmin,
         ...(password ? { passwordHash: hashSync(password, 10) } : {}),
+        sessionVersion: sql`case when ${Boolean(password)} or ${users.email} <> ${email}
+          or ${users.status} <> ${data.status} then ${users.sessionVersion} + 1 else ${users.sessionVersion} end`,
         updatedAt: new Date(),
-      })
-      .where(eq(users.id, userId));
+      }).where(and(eq(users.id, userId), eq(users.companyId, companyId), eq(users.role, "client")))
+        .returning({ id: users.id });
+      return target;
+    });
+    if (!updated) return { error: "Usuário não encontrado nesta empresa." };
 
     revalidatePath(`/admin/clientes/${companyId}`);
     return { success: true };

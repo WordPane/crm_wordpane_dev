@@ -43,7 +43,7 @@ import type { MeetingItem } from "@/lib/queries/meetings";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/utils/format";
 import { meetingStatusLabels } from "@/lib/validations/deal";
-import { deleteMeeting, setMeetingOutcome } from "@/server/actions/meetings";
+import { deleteMeeting, retryMeetingSync, setMeetingOutcome } from "@/server/actions/meetings";
 
 type Option = { id: string; name: string };
 
@@ -59,13 +59,21 @@ export function MeetingList({
   guestEmail,
   owners,
   currentUserId,
+  googleConnected,
+  superAdmin = false,
+  showCreate = true,
+  companies,
 }: {
   meetings: MeetingItem[];
-  dealId: string;
-  dealTitle: string;
-  guestEmail: string | null;
+  dealId?: string;
+  dealTitle?: string;
+  guestEmail?: string | null;
   owners: Option[];
   currentUserId: string;
+  companies?: Option[];
+  googleConnected?: boolean;
+  superAdmin?: boolean;
+  showCreate?: boolean;
 }) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<MeetingItem | null>(null);
@@ -87,6 +95,7 @@ export function MeetingList({
             <MeetingRow
               key={m.id}
               meeting={m}
+              superAdmin={superAdmin}
               now={now}
               onEdit={() => setEditing(m)}
               onConclude={() => setConcluding(m)}
@@ -96,10 +105,10 @@ export function MeetingList({
         </ul>
       )}
 
-      <Button size="sm" variant="outline" className="w-full" onClick={() => setCreating(true)}>
+      {showCreate && <Button size="sm" variant="outline" className="w-full" onClick={() => setCreating(true)}>
         <Plus />
         Agendar reunião
-      </Button>
+      </Button>}
 
       {creating && (
         <MeetingDialog
@@ -109,6 +118,8 @@ export function MeetingList({
           defaultTitle={dealTitle}
           defaultGuestEmail={guestEmail}
           owners={owners}
+          companies={companies}
+          googleConnected={googleConnected}
           currentUserId={currentUserId}
         />
       )}
@@ -118,6 +129,8 @@ export function MeetingList({
           onOpenChange={(open) => !open && setEditing(null)}
           meeting={editing}
           owners={owners}
+          companies={companies}
+          googleConnected={googleConnected}
           currentUserId={currentUserId}
         />
       )}
@@ -131,12 +144,14 @@ export function MeetingList({
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Excluir reunião"
-        description={`Excluir "${deleting?.title}"? Para avisar o convidado, use "Cancelar reunião".`}
+        description={deleting?.googleOrganizerRemoved && deleting.status === "agendada" ? "O organizador foi excluído. Após excluir esta reunião do CRM, você precisará cancelar o evento original no Google Agenda e avisar os convidados." : deleting?.googleManaged ? "A reunião agendada também será cancelada no Google Agenda e os convidados serão avisados." : `Excluir "${deleting?.title}"? Para avisar o convidado, use "Cancelar reunião".`}
         onConfirm={async () => {
           if (!deleting) return null;
-          const result = await deleteMeeting(deleting.id);
+          const result = await deleteMeeting(deleting.id, deleting.googleOrganizerRemoved);
           if ("error" in result) return result.error;
+          if (result.warning) toast.warning(result.warning);
           toast.success("Reunião excluída.");
+          if (!showCreate) router.push("/admin/agenda");
           router.refresh();
           return null;
         }}
@@ -147,12 +162,14 @@ export function MeetingList({
 
 function MeetingRow({
   meeting: m,
+  superAdmin,
   now,
   onEdit,
   onConclude,
   onDelete,
 }: {
   meeting: MeetingItem;
+  superAdmin: boolean;
   now: number;
   onEdit: () => void;
   onConclude: () => void;
@@ -163,16 +180,20 @@ function MeetingRow({
   const scheduled = m.status === "agendada";
   const past = new Date(m.endsAt).getTime() < now;
 
-  function cancel() {
+  const [confirmManual, setConfirmManual] = useState(false);
+  async function cancel(manual = false) {
+    const result = await setMeetingOutcome(m.id, { status: "cancelada", manualGoogleCancellation: manual });
+    if ("error" in result) return result.error;
+    if (result.warning) toast.warning(result.warning);
+    toast.success("Reunião cancelada.");
+    router.refresh();
+    return null;
+  }
+  function requestCancellation() {
+    if (m.googleOrganizerRemoved) { setConfirmManual(true); return; }
     startTransition(async () => {
-      const result = await setMeetingOutcome(m.id, { status: "cancelada" });
-      if ("error" in result) {
-        toast.error(result.error);
-        return;
-      }
-      if (result.warning) toast.warning(result.warning);
-      toast.success("Reunião cancelada.");
-      router.refresh();
+      const error = await cancel();
+      if (error) toast.error(error);
     });
   }
 
@@ -215,7 +236,7 @@ function MeetingRow({
                 Registrar resultado
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem
+            {!m.googleManaged && <DropdownMenuItem
               onClick={() =>
                 window.open(
                   googleCalendarUrl({
@@ -233,31 +254,47 @@ function MeetingRow({
             >
               <CalendarPlus />
               Adicionar ao Google Agenda
-            </DropdownMenuItem>
+            </DropdownMenuItem>}
             <DropdownMenuItem
               onClick={() => window.location.assign(`/api/meetings/${m.id}/ics`)}
             >
               <Download />
               Baixar convite (.ics)
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={onEdit}>
+            {(scheduled || !m.googleManaged) && <DropdownMenuItem onClick={onEdit}>
               <Pencil />
               Editar
-            </DropdownMenuItem>
+            </DropdownMenuItem>}
             {scheduled && (
-              <DropdownMenuItem onClick={cancel}>
+              <DropdownMenuItem disabled={m.googleOrganizerRemoved && !superAdmin} onClick={requestCancellation}>
                 <X />
                 Cancelar reunião
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={onDelete}>
+            <DropdownMenuItem variant="destructive" disabled={scheduled && m.googleOrganizerRemoved && !superAdmin} onClick={onDelete}>
               <Trash2 />
               Excluir
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {m.googleOrganizerRemoved && scheduled && <p className="text-xs text-muted-foreground">O organizador foi excluído. Um superadministrador pode encerrar a reunião no CRM e cancelar o evento original no Google Agenda.</p>}
+      <ConfirmDialog open={confirmManual} onOpenChange={setConfirmManual} title="Cancelar reunião no CRM?" confirmLabel="Cancelar reunião no CRM"
+        description="O organizador foi excluído. Você precisará cancelar o evento original no Google Agenda e avisar os convidados."
+        onConfirm={() => cancel(true)} />
+      {m.googleMeetUrl && scheduled && <a href={m.googleMeetUrl} target="_blank" rel="noreferrer"
+        className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+        <Video className="size-4" />Entrar no Google Meet
+      </a>}
+      {m.googleSyncPending && scheduled && <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span>Google Meet aguardando sincronização.</span>
+        <Button variant="outline" size="xs" disabled={pending} onClick={() => startTransition(async () => {
+          const result = await retryMeetingSync(m.id);
+          if ("error" in result) toast.error(result.error); else toast.success("Reunião sincronizada.");
+          router.refresh();
+        })}>Sincronizar Google Meet</Button>
+      </div>}
       {m.location &&
         (isUrl(m.location) ? (
           <a

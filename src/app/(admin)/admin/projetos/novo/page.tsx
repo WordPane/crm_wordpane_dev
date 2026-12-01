@@ -1,3 +1,4 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import { listCompanies } from "@/lib/queries/companies";
 import { listActiveProjectStatuses } from "@/lib/queries/projects";
 import { listTeamSelectOptions } from "@/lib/queries/team";
@@ -24,7 +25,7 @@ export default async function NewProjectPage({
   searchParams: Promise<{ empresa?: string | string[] }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "projetos");
 
   const { empresa } = await searchParams;
   const defaultCompanyId = (Array.isArray(empresa) ? empresa[0] : empresa) ?? "";

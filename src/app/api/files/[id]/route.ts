@@ -1,3 +1,4 @@
+import { attachmentModule, hasTeamModule } from "@/lib/access/team-modules";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
@@ -81,6 +82,9 @@ export async function GET(
     );
   }
 
+  if (user.role !== "client" && !hasTeamModule(user, attachmentModule(attachment))) {
+    return NextResponse.json({ error: "Sem acesso ao arquivo." }, { status: 403 });
+  }
   const owner = await resolveOwner(attachment, user.role === "client");
   if (!owner) {
     return NextResponse.json(

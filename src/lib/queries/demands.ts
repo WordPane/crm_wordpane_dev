@@ -14,6 +14,7 @@ import {
   demands,
   milestones,
   projects,
+  tasks,
   users,
   type Demand,
 } from "@/lib/db/schema";
@@ -85,8 +86,8 @@ export async function listDemands(
       firstResponseAt: demands.firstResponseAt,
       resolutionStartedAt: demands.resolutionStartedAt,
       assigneeId: demands.assigneeId,
-      taskId: demands.taskId,
-      projectId: demands.projectId,
+      taskId: tasks.id,
+      projectId: projects.id,
       projectName: projects.name,
       createdAt: demands.createdAt,
       companyId: companies.id,
@@ -95,7 +96,11 @@ export async function listDemands(
     })
     .from(demands)
     .innerJoin(companies, eq(demands.companyId, companies.id))
-    .leftJoin(projects, eq(demands.projectId, projects.id))
+    .leftJoin(projects, and(eq(demands.projectId, projects.id), eq(projects.companyId, demands.companyId)))
+    .leftJoin(tasks, and(eq(demands.taskId, tasks.id), sql`exists (
+      select 1 from projects task_project where task_project.id = ${tasks.projectId}
+        and task_project.company_id = ${demands.companyId}
+    )`))
     .leftJoin(users, eq(demands.createdBy, users.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(...(filters.queue === "primeira-resposta" ? firstResponseOrder : [desc(demands.createdAt)]));

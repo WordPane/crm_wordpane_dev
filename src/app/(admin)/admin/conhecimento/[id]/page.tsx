@@ -1,3 +1,4 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
@@ -6,7 +7,7 @@ import { notFound } from "next/navigation";
 import { KbArticleForm } from "@/components/kb/kb-article-form";
 import { KbDeleteButton } from "@/components/kb/kb-delete-button";
 import { Card, CardContent } from "@/components/ui/card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import { getKbArticleById, listKbCategories } from "@/lib/queries/support";
 import { sanitizeArticleHtml } from "@/lib/rich-text";
 import { formatDateTime } from "@/lib/utils/format";
@@ -19,7 +20,7 @@ export default async function EditKbArticlePage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "conhecimento");
   const { id } = await params;
   const [article, categories] = await Promise.all([
     getKbArticleById(id),

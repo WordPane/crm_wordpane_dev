@@ -1,3 +1,4 @@
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
@@ -41,6 +42,7 @@ export async function GET(
 
   if (isTeam(user.role)) {
     try {
+      requireTeamModule(user, "financeiro");
       await assertCompanyAccess(user, row.companyId);
     } catch (error) {
       if (error instanceof ForbiddenError) {

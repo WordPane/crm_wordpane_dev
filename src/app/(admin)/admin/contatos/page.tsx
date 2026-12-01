@@ -1,9 +1,11 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
 import { CompanySearch } from "@/components/companies/company-search";
 import { ContactsTable } from "@/components/contacts/contacts-table";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import { listContacts } from "@/lib/queries/contacts";
 import { listDealCompanyOptions } from "@/lib/queries/deals";
 
@@ -15,7 +17,7 @@ export default async function ContactsPage({
   searchParams: Promise<{ q?: string | string[] }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "contatos");
 
   const { q } = await searchParams;
   const search = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
@@ -46,6 +48,7 @@ export default async function ContactsPage({
         contacts={items}
         companies={companies}
         showCompany
+        canOpenCompany={hasTeamModule(user, "clientes")}
         emptyText={
           search
             ? "Nenhum contato encontrado para essa busca."

@@ -28,12 +28,14 @@ export function DemandTriage({
   milestones,
   teamUsers,
   assignees,
+  canTasks,
 }: {
   demand: Pick<Demand, "id" | "title" | "projectId" | "status" | "taskId" | "assigneeId">;
   projects: Option[];
   milestones: (Option & { projectId: string })[];
   teamUsers: Option[];
   assignees: Option[];
+  canTasks: boolean;
 }) {
   const router = useRouter();
   const [converting, setConverting] = useState(false);
@@ -95,7 +97,7 @@ export function DemandTriage({
           </SelectContent>
         </Select>
       </div>
-      {demand.taskId ? (
+      {canTasks && (demand.taskId ? (
         <Button
           variant="outline"
           size="sm"
@@ -116,7 +118,7 @@ export function DemandTriage({
           <ArrowRightLeft />
           Converter em tarefa
         </Button>
-      )}
+      ))}
       {converting && (
         <ConvertDemandDialog
           demand={demand}

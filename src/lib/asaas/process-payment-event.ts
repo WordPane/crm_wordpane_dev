@@ -382,6 +382,7 @@ export async function processPaymentEvent(
         type: "charge.received",
         title: `Cobrança paga: ${charge.description}`,
         body: `O pagamento de ${formatCurrency(charge.valueCents)} foi confirmado pelo Asaas.`,
+        companyId: charge.companyId,
         href: "/admin/financeiro",
       });
       // Emite a NFS-e após o pagamento quando a empresa está configurada

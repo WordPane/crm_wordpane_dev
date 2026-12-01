@@ -72,11 +72,13 @@ function QuotaRow({
 export function ProjectPlanSection({
   projectId,
   companyId,
+  canOpenCompany,
   balance,
   plans,
 }: {
   projectId: string;
   companyId: string;
+  canOpenCompany: boolean;
   balance: ProjectPlanBalance | null;
   plans: Pick<
     MaintenancePlan,
@@ -148,10 +150,10 @@ export function ProjectPlanSection({
               </Button>
             </div>
           )}
-          <p className="mt-3 text-xs text-muted-foreground">
+          {canOpenCompany && <p className="mt-3 text-xs text-muted-foreground">
             Para cobrir vários projetos da empresa com o mesmo pool de cotas,
             use a aba Manutenção na página do cliente.
-          </p>
+          </p>}
         </CardContent>
       </Card>
     );
@@ -209,7 +211,7 @@ export function ProjectPlanSection({
           </div>
         )}
 
-        <p className="border-t border-border pt-3 text-sm">
+        {canOpenCompany && <p className="border-t border-border pt-3 text-sm">
           <Link
             href={`/admin/clientes/${companyId}?tab=manutencao`}
             className="inline-flex items-center gap-1.5 text-primary transition-colors hover:text-foreground"
@@ -217,7 +219,7 @@ export function ProjectPlanSection({
             Gerenciar plano, cobertura e pacotes na página do cliente
             <ArrowRight className="size-3.5" />
           </Link>
-        </p>
+        </p>}
       </CardContent>
     </Card>
   );

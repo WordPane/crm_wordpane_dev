@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import {
+  inColumn,
   visibleCompanyIds,
   type SessionUser,
 } from "@/lib/access/permissions";
@@ -115,9 +116,10 @@ export type QuoteDetail = {
 };
 
 /** Orçamento completo (itens, empresa, autor, quem respondeu, projeto gerado). */
-export async function getQuoteById(id: string): Promise<QuoteDetail | null> {
+export async function getQuoteById(user: SessionUser, id: string): Promise<QuoteDetail | null> {
   const responder = alias(users, "responder");
   const originQuote = alias(quotes, "origin_quote");
+  const scope = await visibleCompanyIds(user);
 
   const [row] = await db
     .select({
@@ -140,10 +142,10 @@ export async function getQuoteById(id: string): Promise<QuoteDetail | null> {
     .innerJoin(companies, eq(quotes.companyId, companies.id))
     .leftJoin(users, eq(quotes.createdBy, users.id))
     .leftJoin(responder, eq(quotes.respondedBy, responder.id))
-    .leftJoin(projects, eq(quotes.projectId, projects.id))
-    .leftJoin(originQuote, eq(quotes.duplicatedFromId, originQuote.id))
+    .leftJoin(projects, and(eq(quotes.projectId, projects.id), eq(quotes.companyId, projects.companyId)))
+    .leftJoin(originQuote, and(eq(quotes.duplicatedFromId, originQuote.id), scope ? inColumn(originQuote.companyId, scope) : undefined))
     .leftJoin(services, eq(quotes.serviceId, services.id))
-    .where(eq(quotes.id, id))
+    .where(and(eq(quotes.id, id), scope ? inColumn(quotes.companyId, scope) : undefined))
     .limit(1);
 
   if (!row) return null;

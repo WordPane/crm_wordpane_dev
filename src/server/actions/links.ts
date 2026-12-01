@@ -1,11 +1,11 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
   assertProjectAccess,
-  requireTeam,
   requireUser,
   type SessionUser,
 } from "@/lib/access/permissions";
@@ -37,7 +37,7 @@ export async function createProjectLink(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const project = await getScopedProject(user, projectId);
     if (!project) return { error: "Projeto não encontrado." };
     const data = projectLinkFormSchema.parse(input);
@@ -77,7 +77,7 @@ export async function updateProjectLink(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
 
     const [link] = await db
       .select()
@@ -109,7 +109,7 @@ export async function updateProjectLink(
 export async function deleteProjectLink(linkId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
 
     const [link] = await db
       .select()

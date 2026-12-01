@@ -1,3 +1,5 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { FolderKanban, Plus } from "lucide-react";
 import Link from "next/link";
@@ -9,7 +11,7 @@ import { ProjectsList } from "@/components/projects/projects-list";
 import { ExportCsvButton } from "@/components/reports/export-csv-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import { listCompanies } from "@/lib/queries/companies";
 import { listActiveProjectStatuses, listProjects } from "@/lib/queries/projects";
 import { listCurrentUserSavedViews } from "@/lib/queries/saved-views";
@@ -32,7 +34,7 @@ export default async function ProjectsPage({
   }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "projetos");
 
   const params = await searchParams;
   const search = first(params.q);
@@ -50,6 +52,12 @@ export default async function ProjectsPage({
   const companyOptions = companies.map((c) => ({
     id: c.id,
     name: c.nomeFantasia || c.razaoSocial,
+  }));
+
+  const clientLinks = new Set(hasTeamModule(user, "clientes") ? companies.map(c => c.id) : []);
+  const projectRows = items.map(project => ({
+    ...project,
+    companyId: clientLinks.has(project.companyId) ? project.companyId : undefined,
   }));
 
   return (
@@ -81,7 +89,7 @@ export default async function ProjectsPage({
       />
 
       <ProjectsList
-        items={items}
+        items={projectRows}
         userId={user.id}
         savedViews={savedViews}
         filters={

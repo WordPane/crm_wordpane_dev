@@ -1,9 +1,12 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import {
   and,
   asc,
   desc,
   eq,
   ilike,
+  isNotNull,
+  isNull,
   or,
   sql,
 } from "drizzle-orm";
@@ -85,7 +88,7 @@ export async function GET(request: NextRequest) {
     const dealsScope = await dealScope(user);
 
     const [dealRows, contactRows] = await Promise.all([
-      db
+      !hasTeamModule(user, "vendas") ? [] : db
         .select({
           id: deals.id,
           title: deals.title,
@@ -108,7 +111,7 @@ export async function GET(request: NextRequest) {
         )
         .orderBy(desc(deals.updatedAt))
         .limit(5),
-      db
+      !hasTeamModule(user, "contatos") ? [] : db
         .select({
           id: contacts.id,
           name: contacts.name,
@@ -134,7 +137,7 @@ export async function GET(request: NextRequest) {
 
     const [companyRows, projectRows, taskRows, commentRows, demandRows, userRows, fileRows] =
       await Promise.all([
-        db
+        !hasTeamModule(user, "clientes") ? [] : db
           .select({ id: companies.id, name: companyNameSql, cnpj: companies.cnpj, cidade: companies.cidade })
           .from(companies)
           .where(
@@ -149,7 +152,7 @@ export async function GET(request: NextRequest) {
           )
           .orderBy(asc(companies.nomeFantasia))
           .limit(5),
-        db
+        !hasTeamModule(user, "projetos") ? [] : db
           .select({ id: projects.id, name: projects.name, companyName: companyNameSql })
           .from(projects)
           .innerJoin(companies, eq(projects.companyId, companies.id))
@@ -161,7 +164,7 @@ export async function GET(request: NextRequest) {
           )
           .orderBy(asc(projects.name))
           .limit(5),
-        db
+        !hasTeamModule(user, "tarefas") ? [] : db
           .select({ id: tasks.id, title: tasks.title, projectName: projects.name })
           .from(tasks)
           .innerJoin(projects, eq(tasks.projectId, projects.id))
@@ -173,7 +176,7 @@ export async function GET(request: NextRequest) {
           )
           .orderBy(asc(tasks.title))
           .limit(5),
-        db
+        !hasTeamModule(user, "tarefas") ? [] : db
           .select({
             id: comments.id,
             body: comments.body,
@@ -191,7 +194,7 @@ export async function GET(request: NextRequest) {
           )
           .orderBy(desc(comments.createdAt))
           .limit(5),
-        db
+        !hasTeamModule(user, "demandas") ? [] : db
           .select({ id: demands.id, title: demands.title, companyName: companyNameSql })
           .from(demands)
           .innerJoin(companies, eq(demands.companyId, companies.id))
@@ -208,6 +211,7 @@ export async function GET(request: NextRequest) {
           .from(users)
           .where(
             and(
+              isNull(users.deletedAt),
               or(eq(users.role, "super_admin"), eq(users.role, "admin")),
               or(ilike(users.name, pattern), ilike(users.email, pattern)),
             ),
@@ -232,6 +236,12 @@ export async function GET(request: NextRequest) {
           .where(
             and(
               ilike(attachments.fileName, pattern),
+              or(sql`false`,
+                hasTeamModule(user, "projetos") ? isNotNull(attachments.projectId) : undefined,
+                hasTeamModule(user, "tarefas") ? isNotNull(attachments.taskId) : undefined,
+                hasTeamModule(user, "demandas") ? isNotNull(attachments.demandId) : undefined,
+                hasTeamModule(user, "orcamentos") ? isNotNull(attachments.quoteId) : undefined,
+              ),
               scope
                 ? or(
                     projectScope,
@@ -279,7 +289,9 @@ export async function GET(request: NextRequest) {
         id: r.id,
         title: r.name,
         subtitle: [r.position, r.companyName].filter(Boolean).join(" · "),
-        href: `/admin/clientes/${r.companyId}?tab=contatos`,
+        href: hasTeamModule(user, "clientes")
+          ? `/admin/clientes/${r.companyId}?tab=contatos`
+          : `/admin/contatos?q=${encodeURIComponent(r.name)}`,
       })),
       companies: companyRows.map((r) => ({
         id: r.id,

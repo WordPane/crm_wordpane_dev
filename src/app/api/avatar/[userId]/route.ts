@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { requireUser } from "@/lib/access/permissions";
+import { getAdminPortfolio } from "@/lib/access/company-portfolio";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { getStorage } from "@/lib/storage";
@@ -22,7 +23,7 @@ function contentTypeFor(key: string): string {
 
 /**
  * GET /api/avatar/[userId] — foto de perfil para exibição em <img>.
- * Equipe vê todos; cliente vê a si mesmo, colegas da própria empresa
+ * Equipe respeita a carteira de clientes; cliente vê a si mesmo, colegas da própria empresa
  * e membros da equipe (autores de comentários/responsáveis).
  */
 export async function GET(
@@ -57,6 +58,13 @@ export async function GET(
     }
   }
 
+  if (user.role === "admin" && target.role === "client") {
+    const { mode, companyIds } = await getAdminPortfolio(user.id);
+    if (mode !== "legacy" && (!target.companyId || !companyIds.includes(target.companyId))) {
+      return NextResponse.json({ error: "Avatar não encontrado." }, { status: 404 });
+    }
+  }
+
   // Driver blob: avatarUrl já é URL pública
   if (/^https?:\/\//i.test(target.avatarUrl)) {
     return NextResponse.redirect(target.avatarUrl);
@@ -70,7 +78,7 @@ export async function GET(
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": contentTypeFor(target.avatarUrl),
-      "Cache-Control": "private, max-age=300",
+      "Cache-Control": "private, no-store",
     },
   });
 }

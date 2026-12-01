@@ -1,3 +1,5 @@
+import { meetingScope } from "@/lib/access/meeting-scope";
+import { hasTeamModule } from "@/lib/access/team-modules";
 import {
   and,
   asc,
@@ -15,10 +17,12 @@ import { alias } from "drizzle-orm/pg-core";
 
 import {
   ForbiddenError,
-  getAssignedCompanyIds,
+  inColumn,
+  visibleCompanyIds,
   requireTeam,
   type SessionUser,
 } from "@/lib/access/permissions";
+import { getAdminPortfolio } from "@/lib/access/company-portfolio";
 import { db } from "@/lib/db";
 import {
   activities,
@@ -45,13 +49,9 @@ import { tagsByDeal, type TagItem } from "@/lib/queries/tags";
 export async function dealScope(user: SessionUser): Promise<SQL | undefined> {
   requireTeam(user);
   if (user.role === "super_admin") return undefined;
-  const companyIds = await getAssignedCompanyIds(user.id);
-  const conditions: SQL[] = [
-    eq(deals.ownerId, user.id),
-    eq(deals.createdBy, user.id),
-  ];
-  if (companyIds.length > 0) conditions.push(inArray(deals.companyId, companyIds));
-  return or(...conditions);
+  const { mode, companyIds } = await getAdminPortfolio(user.id);
+  const own = or(eq(deals.ownerId, user.id), eq(deals.createdBy, user.id));
+  return or(inColumn(deals.companyId, companyIds), mode === "legacy" ? own : and(isNull(deals.companyId), own));
 }
 
 /** Garante que o usuário enxerga a oportunidade. */
@@ -127,7 +127,12 @@ export type DealFilters = {
 };
 
 /** Há reunião agendada daqui para a frente com este lead. */
-const hasUpcomingMeeting = sql<boolean>`exists (select 1 from ${meetings} where ${meetings.dealId} = ${deals.id} and ${meetings.status} = 'agendada' and ${meetings.startsAt} > now())`;
+async function upcomingMeetingForScore(user: SessionUser) {
+  if (!hasTeamModule(user, "agenda")) return sql<boolean>`false`;
+  const scope = await meetingScope(user);
+  return sql<boolean>`exists (select 1 from ${meetings} where ${meetings.dealId} = ${deals.id}
+    and ${meetings.status} = 'agendada' and ${meetings.startsAt} > now() and ${scope ?? sql`true`})`;
+}
 
 type ScoreFields = Omit<DealListItem, "tags" | "score"> & {
   hasUpcomingMeeting: boolean;
@@ -211,7 +216,7 @@ export async function listDeals(
       closedAt: deals.closedAt,
       createdAt: deals.createdAt,
       updatedAt: deals.updatedAt,
-      hasUpcomingMeeting,
+      hasUpcomingMeeting: await upcomingMeetingForScore(user),
       stageProbability: dealStages.probability,
       stageIsFinal: dealStages.isFinal,
     })
@@ -246,6 +251,7 @@ export async function getDeal(
 ): Promise<DealDetail | null> {
   const scope = await dealScope(user);
   const creator = alias(users, "creator");
+  const quoteCompanyIds = hasTeamModule(user, "orcamentos") ? await visibleCompanyIds(user) : [];
 
   const [row] = await db
     .select({
@@ -278,7 +284,7 @@ export async function getDeal(
       lostReason: deals.lostReason,
       serviceId: deals.serviceId,
       serviceName: services.name,
-      quoteId: deals.quoteId,
+      quoteId: quotes.id,
       quoteNumber: quotes.number,
       quoteStatus: quotes.status,
       createdById: deals.createdBy,
@@ -289,14 +295,15 @@ export async function getDeal(
       stageIsFinal: dealStages.isFinal,
       stageIsWon: dealStages.isWon,
       stageProbability: dealStages.probability,
-      hasUpcomingMeeting,
+      hasUpcomingMeeting: await upcomingMeetingForScore(user),
     })
     .from(deals)
     .leftJoin(companies, eq(deals.companyId, companies.id))
     .leftJoin(users, eq(deals.ownerId, users.id))
     .leftJoin(creator, eq(deals.createdBy, creator.id))
     .leftJoin(services, eq(deals.serviceId, services.id))
-    .leftJoin(quotes, eq(deals.quoteId, quotes.id))
+    .leftJoin(quotes, and(eq(deals.quoteId, quotes.id), eq(deals.companyId, quotes.companyId),
+      quoteCompanyIds ? inColumn(quotes.companyId, quoteCompanyIds) : undefined))
     .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
     .where(scope ? and(eq(deals.id, dealId), scope) : eq(deals.id, dealId))
     .limit(1);
@@ -485,8 +492,7 @@ export async function listDealCompanyOptions(
   user: SessionUser,
 ): Promise<{ id: string; name: string }[]> {
   requireTeam(user);
-  const ids =
-    user.role === "super_admin" ? null : await getAssignedCompanyIds(user.id);
+  const ids = await visibleCompanyIds(user);
   if (ids && ids.length === 0) return [];
   const rows = await db
     .select({
@@ -536,7 +542,12 @@ export async function listDealActivities(
     .orderBy(desc(activities.createdAt))
     .limit(100);
 
-  return rows.map((r) => ({
+  const visibleRows = rows.filter((r) => {
+    if (r.action.startsWith("deal.meeting")) return hasTeamModule(user, "agenda");
+    if (r.action.includes("quote")) return hasTeamModule(user, "orcamentos");
+    return true;
+  });
+  return visibleRows.map((r) => ({
     id: r.id,
     action: r.action,
     entityType: r.entityType,

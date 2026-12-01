@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Building2,
+  Trash2,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -10,8 +10,8 @@ import {
   Users,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
-import { Controller, useForm, type Resolver } from "react-hook-form";
+import { useState, useTransition } from "react";
+import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
 
 import { RoleChip, UserStatusChip } from "@/components/chips";
@@ -24,7 +24,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { TeamAccessFields } from "@/components/team/team-access-fields";
 import {
   Dialog,
   DialogContent,
@@ -57,40 +58,39 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { CompanySelectItem, TeamUserItem } from "@/lib/queries/team";
-import { cn } from "@/lib/utils";
+import { teamModuleIds } from "@/lib/access/team-modules";
 import {
   teamMemberCreateSchema,
   teamMemberUpdateSchema,
+  type TeamAccessValues,
   type TeamMemberUpdateValues,
 } from "@/lib/validations/user";
 import {
   createTeamMember,
-  setAdminAssignments,
+  deleteTeamMember,
   updateTeamMember,
 } from "@/server/actions/team";
 
 export function TeamManager({
   members,
   companies,
-  assignments,
+  currentUserId,
 }: {
   members: TeamUserItem[];
   companies: CompanySelectItem[];
-  assignments: Record<string, string[]>;
+  currentUserId: string;
 }) {
   const [memberDialogOpen, setMemberDialogOpen] = useState(false);
   const [editing, setEditing] = useState<TeamUserItem | null>(null);
-  const [assignmentsFor, setAssignmentsFor] = useState<TeamUserItem | null>(
-    null,
-  );
+  const [deleting, setDeleting] = useState<TeamUserItem | null>(null);
+  const router = useRouter();
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Membros da equipe</CardTitle>
         <CardDescription>
-          Super admins enxergam tudo; admins enxergam apenas as empresas
-          atribuídas a eles.
+          {members.length} {members.length === 1 ? "membro cadastrado" : "membros cadastrados"}
         </CardDescription>
         <CardAction>
           <Button
@@ -115,21 +115,21 @@ export function TeamManager({
           <Table responsive>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-4">Nome</TableHead>
-                <TableHead>E-mail</TableHead>
+                <TableHead className="pl-4">Membro</TableHead>
                 <TableHead>Cargo</TableHead>
                 <TableHead>Perfil</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Empresas</TableHead>
+                <TableHead>Clientes</TableHead>
+                <TableHead>Módulos</TableHead>
                 <TableHead className="w-10 pr-4" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {members.map((m) => (
                 <TableRow key={m.id}>
-                  <TableCell className="pl-4 font-medium">{m.name}</TableCell>
-                  <TableCell label="E-mail" className="text-muted-foreground">
-                    {m.email}
+                  <TableCell className="pl-4">
+                    <div className="font-medium">{m.name}</div>
+                    <div className="break-all text-xs text-muted-foreground">{m.email}</div>
                   </TableCell>
                   <TableCell label="Cargo" className="text-muted-foreground">
                     {m.position ?? "—"}
@@ -140,12 +140,9 @@ export function TeamManager({
                   <TableCell label="Status">
                     <UserStatusChip status={m.status} />
                   </TableCell>
-                  <TableCell label="Empresas" className="text-muted-foreground">
-                    {m.role === "super_admin"
-                      ? "Todas"
-                      : m.assignedCount === 1
-                        ? "1 empresa"
-                        : `${m.assignedCount} empresas`}
+                  <TableCell label="Clientes" className="text-muted-foreground">{companyAccessLabel(m)}</TableCell>
+                  <TableCell label="Módulos" className="text-muted-foreground">
+                    {m.role === "super_admin" || !m.allowedModules ? "Todos" : `${m.allowedModules.length} de ${teamModuleIds.length}`}
                   </TableCell>
                   <TableCell label="Ações" className="pr-4">
                     <DropdownMenu>
@@ -154,7 +151,7 @@ export function TeamManager({
                           <Button
                             variant="ghost"
                             size="icon"
-                            aria-label="Ações"
+                            aria-label={`Ações de ${m.name}`}
                           />
                         }
                       >
@@ -170,12 +167,9 @@ export function TeamManager({
                           <Pencil />
                           Editar
                         </DropdownMenuItem>
-                        {m.role === "admin" && (
-                          <DropdownMenuItem
-                            onClick={() => setAssignmentsFor(m)}
-                          >
-                            <Building2 />
-                            Empresas atribuídas
+                        {m.id !== currentUserId && (
+                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(m)}>
+                            <Trash2 /> Excluir membro
                           </DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
@@ -192,38 +186,59 @@ export function TeamManager({
         <TeamMemberDialog
           key={editing?.id ?? "new"}
           member={editing}
+          companies={companies}
+          isSelf={editing?.id === currentUserId}
           open={memberDialogOpen}
           onOpenChange={setMemberDialogOpen}
         />
       )}
 
-      {assignmentsFor && (
-        <AssignmentsDialog
-          key={assignmentsFor.id}
-          member={assignmentsFor}
-          companies={companies}
-          initialSelected={assignments[assignmentsFor.id] ?? []}
-          open={assignmentsFor !== null}
-          onOpenChange={(open) => {
-            if (!open) setAssignmentsFor(null);
+      {deleting && (
+        <ConfirmDialog
+          open
+          onOpenChange={open => { if (!open) setDeleting(null); }}
+          title={`Excluir ${deleting.name} da equipe?`}
+          description="O acesso será encerrado e o e-mail ficará disponível para um novo cadastro. Projetos, arquivos, horas e conversas conservarão o histórico deste membro. A exclusão é permanente."
+          confirmLabel="Excluir membro"
+          onConfirm={async () => {
+            const result = await deleteTeamMember(deleting.id);
+            return "error" in result ? result.error : null;
           }}
+          onSuccess={() => { toast.success("Membro excluído."); router.refresh(); }}
         />
       )}
     </Card>
   );
 }
 
+function companyAccessLabel(member: TeamUserItem) {
+  if (member.role === "super_admin") return "Todos";
+  const n = member.companyIds.length;
+  if (member.companyAccessMode === "all") return n ? `Todos, exceto ${n}` : "Todos";
+  if (member.companyAccessMode === "legacy") return "Vínculos atuais";
+  return n === 1 ? "1 selecionado" : `${n} selecionados`;
+}
+
 function TeamMemberDialog({
   member,
+  companies,
+  isSelf,
   open,
   onOpenChange,
 }: {
   member: TeamUserItem | null;
+  companies: CompanySelectItem[];
+  isSelf: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
   const isEdit = member !== null;
+  const [access, setAccess] = useState<TeamAccessValues>(() => ({
+    companyMode: member && member.role === "admin" ? member.companyAccessMode : "selected",
+    companyIds: member?.companyIds ?? [],
+    allowedModules: member?.allowedModules ? teamModuleIds.filter(id => member.allowedModules?.includes(id)) : null,
+  }));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -243,13 +258,14 @@ function TeamMemberDialog({
     },
   });
   const { errors } = form.formState;
+  const role = useWatch({ control: form.control, name: "role" });
 
   function onSubmit(values: TeamMemberUpdateValues) {
     setError(null);
     startTransition(async () => {
       const result = isEdit
-        ? await updateTeamMember(member.id, values)
-        : await createTeamMember(values);
+        ? await updateTeamMember(member.id, { ...values, access, expectedUpdatedAt: member.updatedAt.toISOString() })
+        : await createTeamMember({ ...values, access });
 
       if ("error" in result) {
         setError(result.error);
@@ -264,7 +280,7 @@ function TeamMemberDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Editar membro" : "Novo membro"}</DialogTitle>
           <DialogDescription>
@@ -312,16 +328,17 @@ function TeamMemberDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Perfil *</Label>
+              <Label htmlFor="tm-role">Perfil *</Label>
               <Controller
                 control={form.control}
                 name="role"
                 render={({ field }) => (
                   <Select
                     value={field.value}
+                    disabled={isSelf}
                     onValueChange={(value) => field.onChange(value)}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger id="tm-role" className="w-full">
                       <SelectValue placeholder="Selecione">
                         {(value: string | null) =>
                           value === "admin"
@@ -361,16 +378,17 @@ function TeamMemberDialog({
               )}
             </div>
             <div className="space-y-1.5">
-              <Label>Status</Label>
+              <Label htmlFor="tm-status">Status</Label>
               <Controller
                 control={form.control}
                 name="status"
                 render={({ field }) => (
                   <Select
                     value={field.value}
+                    disabled={isSelf}
                     onValueChange={(value) => field.onChange(value)}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger id="tm-status" className="w-full">
                       <SelectValue placeholder="Selecione">
                         {(value: string | null) =>
                           value === "active"
@@ -394,6 +412,15 @@ function TeamMemberDialog({
             </div>
           </div>
 
+          <div className="border-t pt-4">
+            {role === "admin" ? (
+              <TeamAccessFields companies={companies} allowLegacy={member?.role === "admin" && member.companyAccessMode === "legacy"}
+                access={access} onChange={setAccess} />
+            ) : (
+              <p className="text-sm text-muted-foreground">O super administrador tem acesso a todos os clientes, módulos e configurações da equipe.</p>
+            )}
+          </div>
+
           {error && (
             <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {error}
@@ -415,143 +442,6 @@ function TeamMemberDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function AssignmentsDialog({
-  member,
-  companies,
-  initialSelected,
-  open,
-  onOpenChange,
-}: {
-  member: TeamUserItem;
-  companies: CompanySelectItem[];
-  initialSelected: string[];
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const router = useRouter();
-  const [selected, setSelected] = useState<Set<string>>(
-    () => new Set(initialSelected),
-  );
-  const [filter, setFilter] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  const visibleCompanies = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return companies;
-    return companies.filter((c) => c.name.toLowerCase().includes(q));
-  }, [companies, filter]);
-
-  function setCompany(companyId: string, checked: boolean) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(companyId);
-      else next.delete(companyId);
-      return next;
-    });
-  }
-
-  function onSave() {
-    setError(null);
-    startTransition(async () => {
-      const result = await setAdminAssignments(member.id, [...selected]);
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success("Atribuições atualizadas.");
-      onOpenChange(false);
-      router.refresh();
-    });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Empresas atribuídas</DialogTitle>
-          <DialogDescription>
-            {member.name} enxergará apenas as empresas selecionadas abaixo.
-          </DialogDescription>
-        </DialogHeader>
-
-        <Input
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="Filtrar empresas..."
-          aria-label="Filtrar empresas"
-        />
-
-        <div className="max-h-72 space-y-1 overflow-y-auto rounded-lg border border-border p-2">
-          {visibleCompanies.length === 0 ? (
-            <p className="px-2 py-6 text-center text-sm text-muted-foreground">
-              Nenhuma empresa encontrada.
-            </p>
-          ) : (
-            visibleCompanies.map((c) => {
-              const checked = selected.has(c.id);
-              return (
-                <div
-                  key={c.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setCompany(c.id, !checked)}
-                  onKeyDown={(e) => {
-                    if (e.key === " " || e.key === "Enter") {
-                      e.preventDefault();
-                      setCompany(c.id, !checked);
-                    }
-                  }}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
-                    checked && "bg-[rgba(0,209,100,0.06)]",
-                  )}
-                >
-                  <Checkbox
-                    checked={checked}
-                    onCheckedChange={(value) => setCompany(c.id, value)}
-                    onClick={(e) => e.stopPropagation()}
-                    aria-label={`Atribuir ${c.name}`}
-                  />
-                  <span className="truncate">{c.name}</span>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        <p className="text-xs text-muted-foreground">
-          {selected.size}{" "}
-          {selected.size === 1
-            ? "empresa selecionada"
-            : "empresas selecionadas"}
-        </p>
-
-        {error && (
-          <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {error}
-          </p>
-        )}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
-            Cancelar
-          </Button>
-          <Button type="button" disabled={pending} onClick={onSave}>
-            {pending && <Loader2 className="animate-spin" />}
-            Salvar atribuições
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -83,7 +83,7 @@ export function AgendaControls({
   type,
   companies,
   projects,
-  showSalesTypes = false,
+  allowedTypes,
 }: {
   view: CalendarView;
   /** Data de referência yyyy-MM-dd (já validada pelo servidor). */
@@ -94,13 +94,11 @@ export function AgendaControls({
   type: string;
   companies: SelectOption[];
   projects: ProjectOption[];
-  /** Reuniões/retornos de vendas — só na agenda da equipe. */
-  showSalesTypes?: boolean;
+  /** Retornos de oportunidades ficam na agenda da equipe. */
+  allowedTypes?: readonly CalendarEventType[];
 }) {
   const router = useRouter();
-  const typeOptions = showSalesTypes
-    ? TYPE_OPTIONS
-    : TYPE_OPTIONS.filter((t) => t.id !== "meeting" && t.id !== "followup");
+  const typeOptions = TYPE_OPTIONS.filter(({ id }) => allowedTypes ? allowedTypes.includes(id) : id !== "followup");
   const pathname = usePathname();
   const reference = parseISO(date);
 

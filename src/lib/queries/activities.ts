@@ -1,3 +1,4 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import { and, desc, eq, inArray, or, type SQL } from "drizzle-orm";
 
 import {
@@ -73,7 +74,13 @@ export async function listProjectActivities(
   if (!project) return [];
   await assertProjectAccess(user, project);
 
-  return listByCondition(eq(activities.projectId, projectId));
+  const rows = await listByCondition(eq(activities.projectId, projectId));
+  return rows.filter((row) => {
+    if (row.entityType === "task" || row.metadata?.taskId || row.action.startsWith("task.")) return hasTeamModule(user, "tarefas");
+    if (row.entityType === "demand") return hasTeamModule(user, "demandas");
+    if (/^(charge|plan|payment|invoice)\./.test(row.action)) return hasTeamModule(user, "financeiro");
+    return true;
+  });
 }
 
 /**

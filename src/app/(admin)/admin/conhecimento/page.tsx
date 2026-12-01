@@ -1,3 +1,4 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { BookOpen, Eye, Plus, Search, ThumbsDown, ThumbsUp } from "lucide-react";
 import Link from "next/link";
@@ -7,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import { listKbArticles, listKbCategories } from "@/lib/queries/support";
 import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/utils/format";
@@ -24,7 +25,7 @@ export default async function KnowledgeBasePage({
   searchParams: Promise<{ q?: string | string[]; categoria?: string | string[] }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "conhecimento");
   const params = await searchParams;
   const q = first(params.q);
   const category = first(params.categoria);

@@ -1,3 +1,4 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import { addDays, format, parseISO } from "date-fns";
 import {
   and,
@@ -210,6 +211,7 @@ async function getSalesCalendarEvents(
       .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
       .where(
         and(
+          hasTeamModule(user, "vendas") ? undefined : sql`false`,
           isNotNull(deals.nextContactAt),
           or(isNull(deals.stageId), eq(dealStages.isFinal, false)),
           inRange(deals.nextContactAt),
@@ -229,7 +231,7 @@ async function getSalesCalendarEvents(
         type: "meeting",
         title: `${r.time} · ${r.title}`,
         subtitle: [r.contactName, r.companyName].filter(Boolean).join(" · ") || "Reunião",
-        href: r.dealId ? `/admin/vendas/${r.dealId}` : "/admin/agenda",
+        href: `/admin/agenda/reunioes/${r.id}`,
         done,
         overdue: false,
         statusName: done ? "Realizada" : r.date < today ? "Sem resultado" : "Agendada",
@@ -285,6 +287,7 @@ async function getProjectCalendarEvents(
       .leftJoin(projectStatuses, eq(projects.statusId, projectStatuses.id))
       .where(
         and(
+          hasTeamModule(user, "projetos") ? undefined : sql`false`,
           isNotNull(projects.dueDate),
           between(projects.dueDate, filters.from, filters.to),
           ...scopeConditions(scope, companyId, projectId, projects.id),
@@ -305,6 +308,7 @@ async function getProjectCalendarEvents(
       .innerJoin(companies, eq(projects.companyId, companies.id))
       .where(
         and(
+          hasTeamModule(user, "projetos") ? undefined : sql`false`,
           isNotNull(milestones.dueDate),
           between(milestones.dueDate, filters.from, filters.to),
           ...scopeConditions(scope, companyId, projectId, milestones.projectId),
@@ -329,6 +333,7 @@ async function getProjectCalendarEvents(
       .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
       .where(
         and(
+          hasTeamModule(user, "tarefas") ? undefined : sql`false`,
           isNotNull(tasks.dueDate),
           between(tasks.dueDate, filters.from, filters.to),
           ...scopeConditions(scope, companyId, projectId, tasks.projectId),
@@ -350,6 +355,7 @@ async function getProjectCalendarEvents(
           .innerJoin(companies, eq(charges.companyId, companies.id))
           .where(
             and(
+              hasTeamModule(user, "financeiro") ? undefined : sql`false`,
               inArray(charges.status, ["pending", "overdue"]),
               between(charges.dueDate, filters.from, filters.to),
               scope ? inColumn(charges.companyId, scope.companyIds) : undefined,
@@ -470,6 +476,7 @@ export async function getCalendarSummary(
       .leftJoin(projectStatuses, eq(projects.statusId, projectStatuses.id))
       .where(
         and(
+          hasTeamModule(user, "projetos") ? undefined : sql`false`,
           isNotNull(projects.dueDate),
           lte(projects.dueDate, limit30),
           projectNotDone,
@@ -482,6 +489,7 @@ export async function getCalendarSummary(
       .innerJoin(projects, eq(milestones.projectId, projects.id))
       .where(
         and(
+          hasTeamModule(user, "projetos") ? undefined : sql`false`,
           isNotNull(milestones.dueDate),
           lte(milestones.dueDate, limit30),
           ne(milestones.status, "concluida"),
@@ -495,6 +503,7 @@ export async function getCalendarSummary(
       .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
       .where(
         and(
+          hasTeamModule(user, "tarefas") ? undefined : sql`false`,
           isNotNull(tasks.dueDate),
           lte(tasks.dueDate, limit30),
           openTaskCondition,
@@ -506,7 +515,8 @@ export async function getCalendarSummary(
       .from(charges)
       .where(
         and(
-          inArray(charges.status, ["pending", "overdue"]),
+          hasTeamModule(user, "financeiro") ? undefined : sql`false`,
+              inArray(charges.status, ["pending", "overdue"]),
           lte(charges.dueDate, limit30),
           ...(scope ? [inColumn(charges.companyId, scope.companyIds)] : []),
         ),
@@ -548,7 +558,7 @@ export async function getCalendarFilterOptions(
       .from(companies)
       .where(scope ? inColumn(companies.id, scope.companyIds) : undefined)
       .orderBy(asc(companies.razaoSocial)),
-    db
+    hasTeamModule(user, "projetos") || hasTeamModule(user, "tarefas") ? db
       .select({
         id: projects.id,
         name: projects.name,
@@ -565,7 +575,7 @@ export async function getCalendarFilterOptions(
             )
           : undefined,
       )
-      .orderBy(asc(projects.name)),
+      .orderBy(asc(projects.name)) : [],
   ]);
 
   const byName = (a: { name: string }, b: { name: string }) =>

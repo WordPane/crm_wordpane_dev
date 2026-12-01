@@ -156,11 +156,17 @@ export function DealHeaderActions({
   options,
   currentUserId,
   canDelete,
+  canOpenCompany,
+  canConvert,
+  canQuotes,
 }: {
   deal: DealDetail;
   options: DealFormOptions;
   currentUserId: string;
   canDelete: boolean;
+  canOpenCompany: boolean;
+  canConvert: boolean;
+  canQuotes: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -193,7 +199,7 @@ export function DealHeaderActions({
 
   return (
     <div className="flex flex-wrap gap-2">
-      {deal.quoteId ? (
+      {canQuotes && (deal.quoteId ? (
         <Button
           size="sm"
           variant="outline"
@@ -209,8 +215,8 @@ export function DealHeaderActions({
           {pending ? <Loader2 className="animate-spin" /> : <FileText />}
           Gerar orçamento
         </Button>
-      )}
-      {deal.companyId ? (
+      ))}
+      {deal.companyId && canOpenCompany && (
         <Button
           size="sm"
           variant="outline"
@@ -219,7 +225,8 @@ export function DealHeaderActions({
           <Building2 />
           Ver cliente
         </Button>
-      ) : (
+      )}
+      {!deal.companyId && canConvert && (
         <Button size="sm" variant="outline" disabled={pending} onClick={convert}>
           <Building2 />
           Converter em cliente

@@ -1,3 +1,4 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -20,9 +21,13 @@ async function visibleImage(user: SessionUser) {
   const scope = await visibleProjectScope(user);
   return or(
     draft,
-    isNotNull(kbArticles.id),
-    scope ? inColumn(demands.companyId, scope.companyIds) : isNotNull(demands.id),
-    scope ? or(inColumn(projects.companyId, scope.companyIds), inColumn(projects.id, scope.projectIds)) : isNotNull(projects.id),
+    hasTeamModule(user, "conhecimento") ? isNotNull(kbArticles.id) : undefined,
+    hasTeamModule(user, "demandas") ? (scope ? inColumn(demands.companyId, scope.companyIds) : isNotNull(demands.id)) : undefined,
+    and(
+      scope ? or(inColumn(projects.companyId, scope.companyIds), inColumn(projects.id, scope.projectIds)) : isNotNull(projects.id),
+      or(sql`false`, hasTeamModule(user, "tarefas") ? isNotNull(comments.taskId) : undefined,
+        hasTeamModule(user, "projetos") ? isNotNull(comments.projectId) : undefined),
+    ),
   );
 }
 

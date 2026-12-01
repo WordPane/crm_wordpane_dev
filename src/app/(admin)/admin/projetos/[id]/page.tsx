@@ -1,3 +1,7 @@
+import { RelatedRecordLink } from "@/components/related-record-link";
+import { companyPageScope } from "@/lib/access/permissions";
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft, Building2, Calendar } from "lucide-react";
 import Link from "next/link";
@@ -28,7 +32,6 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ProjectTabsPersist } from "@/components/projects/project-tabs-persist";
 import {
   ForbiddenError,
-  requireTeam,
   requireUser,
 } from "@/lib/access/permissions";
 import { listProjectActivities } from "@/lib/queries/activities";
@@ -83,12 +86,15 @@ export default async function ProjectDetailPage({
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "projetos");
 
   const { id } = await params;
   const { tab } = await searchParams;
   const tabValue = Array.isArray(tab) ? tab[0] : tab;
-  const hasExplicitTab = isTab(tabValue);
+  const canTasks = hasTeamModule(user, "tarefas");
+  const canFinance = hasTeamModule(user, "financeiro");
+  const allowedTabs = TABS.filter((tab) => canTasks || (tab !== "horas" && tab !== "tarefas"));
+  const hasExplicitTab = isTab(tabValue) && allowedTabs.includes(tabValue);
   const activeTab: TabValue = hasExplicitTab ? tabValue : "visao";
 
   let detail;
@@ -101,6 +107,8 @@ export default async function ProjectDetailPage({
   if (!detail) notFound();
 
   const { project, company, status, owner, members, milestones, tasks } = detail;
+  const clientIds = await companyPageScope(user);
+  const canOpenCompany = clientIds === null || clientIds.includes(company.id);
 
   const [
     statuses,
@@ -125,15 +133,15 @@ export default async function ProjectDetailPage({
     listCompanies(user),
     listProjectActivities(user, project.id),
     listProjectAttachments(user, project.id),
-    listProjectTaskAttachments(user, project.id),
+    canTasks ? listProjectTaskAttachments(user, project.id) : [],
     listProjectLinks(user, project.id),
     listProjectTemplateOptions(user),
-    getProjectPlanBalance(user, project.id),
-    listActiveMaintenancePlans(user),
+    canFinance ? getProjectPlanBalance(user, project.id) : null,
+    canFinance ? listActiveMaintenancePlans(user) : [],
     listProjectComments(user, project.id),
     listMentionableUsers(project.id, project.companyId),
-    listMentionableTasks(project.id),
-    getProjectTime(user, project.id),
+    canTasks ? listMentionableTasks(project.id) : [],
+    canTasks ? getProjectTime(user, project.id) : null,
   ]);
 
   const totalTasks = tasks.length;
@@ -162,13 +170,13 @@ export default async function ProjectDetailPage({
           <PriorityChip priority={project.priority} />
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <Link
+          <RelatedRecordLink enabled={canOpenCompany}
             href={`/admin/clientes/${company.id}`}
             className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
           >
             <Building2 className="size-4" />
             {company.name}
-          </Link>
+          </RelatedRecordLink>
           <span>{projectTypeLabels[project.type]}</span>
           <span>Responsável: {owner?.name ?? "—"}</span>
           <span className="inline-flex items-center gap-1.5">
@@ -179,19 +187,19 @@ export default async function ProjectDetailPage({
       </div>
 
       {/* ─── Tabs ─── */}
-      <ProjectTabsPersist initialTab={activeTab} hasExplicitTab={hasExplicitTab}>
+      <ProjectTabsPersist allowedTabs={allowedTabs} initialTab={activeTab} hasExplicitTab={hasExplicitTab}>
         <TabsList layout="wrap" aria-label="Seções do projeto">
           <TabsTrigger value="visao">Visão geral</TabsTrigger>
           <TabsTrigger value="etapas">Etapas</TabsTrigger>
-          <TabsTrigger value="tarefas">Tarefas</TabsTrigger>
-          <TabsTrigger value="horas">
+          {canTasks && (<TabsTrigger value="tarefas">Tarefas</TabsTrigger>)}
+          {projectTime && (<TabsTrigger value="horas">
             Horas
             {projectTime.summary.unbilledMinutes > 0 && (
               <span className="ml-1 rounded-full bg-primary/15 px-1.5 text-[0.65rem] font-semibold text-primary tabular-nums">
                 {formatMinutes(projectTime.summary.unbilledMinutes)}
               </span>
             )}
-          </TabsTrigger>
+          </TabsTrigger>)}
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="arquivos">Arquivos</TabsTrigger>
           <TabsTrigger value="links">Links</TabsTrigger>
@@ -253,12 +261,13 @@ export default async function ProjectDetailPage({
             </Card>
           </div>
 
-          <ProjectPlanSection
+          {canFinance && (<ProjectPlanSection
+            canOpenCompany={canOpenCompany}
             projectId={project.id}
             companyId={company.id}
             balance={planBalance}
             plans={maintenancePlans}
-          />
+          />)}
 
           <Card>
             <CardHeader>
@@ -312,7 +321,7 @@ export default async function ProjectDetailPage({
           />
         </TabsContent>
 
-        <TabsContent value="tarefas" className="pt-4">
+        {canTasks && (<TabsContent value="tarefas" className="pt-4">
           <ProjectTasksSection
             projectId={project.id}
             milestones={milestones.map((m) => ({ id: m.id, name: m.name }))}
@@ -322,21 +331,22 @@ export default async function ProjectDetailPage({
             teamUsers={teamUsers}
             currentUserId={user.id}
           />
-        </TabsContent>
+        </TabsContent>)}
 
-        <TabsContent value="horas" className="pt-4">
+        {projectTime && (<TabsContent value="horas" className="pt-4">
           <ProjectTimeSection
             projectId={project.id}
             projectName={project.name}
             entries={projectTime.entries}
             summary={projectTime.summary}
-            hourlyRateCents={projectTime.hourlyRateCents}
+            canBill={canFinance}
+            hourlyRateCents={canFinance ? projectTime.hourlyRateCents : null}
             tasks={tasks.map((t) => ({ id: t.id, title: t.title }))}
             today={businessToday()}
             currentUserId={user.id}
             isSuperAdmin={user.role === "super_admin"}
           />
-        </TabsContent>
+        </TabsContent>)}
 
         <TabsContent value="timeline" className="pt-4">
           <Card>
@@ -371,7 +381,7 @@ export default async function ProjectDetailPage({
             </CardContent>
           </Card>
 
-          <Card>
+          {canTasks && (<Card>
             <CardHeader>
               <CardTitle>Anexos das tarefas</CardTitle>
               <CardDescription>
@@ -386,7 +396,7 @@ export default async function ProjectDetailPage({
                 readOnly
               />
             </CardContent>
-          </Card>
+          </Card>)}
         </TabsContent>
 
         <TabsContent value="links" className="pt-4">

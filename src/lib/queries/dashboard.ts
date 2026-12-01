@@ -1,3 +1,4 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import { addMonths, format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -182,11 +183,11 @@ export async function getAdminDashboard(user: SessionUser): Promise<AdminDashboa
   const hasProjects = hasCompanies || Boolean(scope?.projectIds.length);
 
   const [work, support, finance] = await Promise.all([
-    hasProjects ? getTaskWork(projectFilter) : { overdueTaskCount: 0, taskQueue: [] },
-    hasCompanies
+    hasProjects && hasTeamModule(user, "tarefas") ? getTaskWork(projectFilter) : { overdueTaskCount: 0, taskQueue: [] },
+    hasCompanies && hasTeamModule(user, "demandas")
       ? getDemandWork(scope ? inColumn(demands.companyId, scope.companyIds) : undefined)
       : { openDemandCount: 0, awaitingResponseCount: 0, demandQueue: [] },
-    hasCompanies ? getFinance(scope ? inColumn(charges.companyId, scope.companyIds) : undefined) : null,
+    hasCompanies && hasTeamModule(user, "financeiro") ? getFinance(scope ? inColumn(charges.companyId, scope.companyIds) : undefined) : null,
   ]);
 
   return { ...work, ...support, finance };

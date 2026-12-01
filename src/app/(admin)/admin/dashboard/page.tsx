@@ -1,3 +1,4 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -65,10 +66,14 @@ function Metric({
 export default async function AdminDashboardPage() {
   const user = await requireUser();
   requireTeam(user);
+  const showSales = hasTeamModule(user, "vendas");
+  const showAgenda = hasTeamModule(user, "agenda");
+  const showTasks = hasTeamModule(user, "tarefas");
+  const showDemands = hasTeamModule(user, "demandas");
   const [dashboard, sales, schedule] = await Promise.all([
     getAdminDashboard(user),
-    getOpenDealSummary(user),
-    getSalesToday(user),
+    showSales ? getOpenDealSummary(user) : null,
+    showAgenda ? getSalesToday(user) : [],
   ]);
   const { finance } = dashboard;
   const date = new Intl.DateTimeFormat("pt-BR", {
@@ -81,34 +86,34 @@ export default async function AdminDashboardPage() {
       <PageHeader
         title="Visão geral"
         description={date.charAt(0).toUpperCase() + date.slice(1)}
-        actions={
+        actions={hasTeamModule(user, "orcamentos") && (
           <Button render={<Link href="/admin/orcamentos/novo" />}>
             <Plus />
             Novo orçamento
           </Button>
-        }
+        )}
       />
       <section
         aria-label="Indicadores operacionais"
         className={cn("grid grid-cols-2 gap-3", finance ? "xl:grid-cols-4" : "lg:grid-cols-3")}
       >
-        <Metric
+        {sales && (<Metric
           label="Em negociação"
           value={formatCurrency(sales.value)}
           hint={sales.count + (sales.count === 1 ? " oportunidade aberta" : " oportunidades abertas")}
           icon={BriefcaseBusiness}
           href="/admin/vendas"
           accent="bg-primary/10 text-primary"
-        />
-        <Metric
+        />)}
+        {showDemands && (<Metric
           label="Demandas abertas"
           value={dashboard.openDemandCount}
           hint={dashboard.awaitingResponseCount + " sem primeira resposta"}
           icon={Headset}
           href="/admin/demandas?fila=abertas"
           accent="bg-sky-500/10 text-sky-700 dark:text-sky-300"
-        />
-        <Metric
+        />)}
+        {showTasks && (<Metric
           label="Tarefas vencidas"
           value={dashboard.overdueTaskCount}
           hint={
@@ -119,7 +124,7 @@ export default async function AdminDashboardPage() {
           icon={CalendarCheck2}
           href="/admin/tarefas?vencimento=vencidas"
           accent="bg-amber-500/10 text-amber-800 dark:text-amber-300"
-        />
+        />)}
         {finance && (
           <Metric
             label="A receber"
@@ -136,9 +141,12 @@ export default async function AdminDashboardPage() {
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <DashboardPriorities demands={dashboard.demandQueue} tasks={dashboard.taskQueue} />
-        <SalesToday items={schedule} />
+        {(showTasks || showDemands) && <DashboardPriorities demands={dashboard.demandQueue} tasks={dashboard.taskQueue} showTasks={showTasks} showDemands={showDemands} />}
+        {showAgenda && <SalesToday items={schedule} />}
       </div>
+      {!sales && !showAgenda && !showTasks && !showDemands && !finance && (
+        <p className="text-muted-foreground">Use o menu lateral para acessar as áreas liberadas para sua conta.</p>
+      )}
       {finance && <RevenueChart finance={finance} />}
     </div>
   );

@@ -1,7 +1,8 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import { zipSync } from "fflate";
 import { NextResponse } from "next/server";
 
-import { getSessionUser, isTeam } from "@/lib/access/permissions";
+import { getSessionUser } from "@/lib/access/permissions";
 import type { Charge } from "@/lib/db/schema";
 import { listAuthorizedInvoices } from "@/lib/queries/finance";
 import { parsePeriod } from "@/lib/utils/period";
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
   }
-  if (!isTeam(user.role)) {
+  if (!hasTeamModule(user, "financeiro")) {
     return NextResponse.json(
       { error: "Você não tem permissão para esta ação." },
       { status: 403 },

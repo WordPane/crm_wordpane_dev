@@ -1,11 +1,12 @@
 "use server";
 
+import { assertPortfolioCompany, lockTeamPortfolio } from "@/lib/access/team-write";
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
   ForbiddenError,
-  requireTeamCompanyAccess,
   requireUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
@@ -52,10 +53,11 @@ async function clearOtherPrimary(tx: Pick<DB, "update">, companyId: string, keep
 export async function createContact(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "contatos");
     const data = contactFormSchema.parse(input);
-    await requireTeamCompanyAccess(user, data.companyId);
-
     const created = await db.transaction(async (tx) => {
+      const actor = await lockTeamPortfolio(tx, user, "contatos");
+      assertPortfolioCompany(actor, data.companyId);
       await tx.select({ id: companies.id }).from(companies)
         .where(eq(companies.id, data.companyId)).for("update");
       // O primeiro contato da empresa vira o principal
@@ -104,14 +106,13 @@ export async function updateContact(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "contatos");
     const currentCompanyId = await getContactCompany(id);
-    await requireTeamCompanyAccess(user, currentCompanyId);
     const data = contactFormSchema.parse(input);
-    if (data.companyId !== currentCompanyId) {
-      await requireTeamCompanyAccess(user, data.companyId);
-    }
-
     await db.transaction(async (tx) => {
+      const actor = await lockTeamPortfolio(tx, user, "contatos");
+      assertPortfolioCompany(actor, currentCompanyId);
+      assertPortfolioCompany(actor, data.companyId);
       await tx.select({ id: companies.id }).from(companies)
         .where(inArray(companies.id, [currentCompanyId, data.companyId]))
         .orderBy(asc(companies.id)).for("update");
@@ -150,10 +151,15 @@ export async function updateContact(
 export async function deleteContact(id: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "contatos");
     const companyId = await getContactCompany(id);
-    await requireTeamCompanyAccess(user, companyId);
+
     // Oportunidades vinculadas mantêm nome/telefone/e-mail copiados
-    await db.delete(contacts).where(and(eq(contacts.id, id), eq(contacts.companyId, companyId)));
+    await db.transaction(async tx => {
+      const actor = await lockTeamPortfolio(tx, user, "contatos");
+      assertPortfolioCompany(actor, companyId);
+      await tx.delete(contacts).where(and(eq(contacts.id, id), eq(contacts.companyId, companyId)));
+    });
     revalidateContacts(companyId);
     return { success: true };
   } catch (error) {

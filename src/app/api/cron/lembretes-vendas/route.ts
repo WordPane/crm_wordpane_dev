@@ -56,6 +56,7 @@ export async function GET(request: Request) {
         location: meetings.location,
         ownerId: meetings.ownerId,
         dealId: meetings.dealId,
+        companyId: meetings.companyId,
       })
       .from(meetings)
       .where(
@@ -117,6 +118,7 @@ export async function GET(request: Request) {
       const when = formatDateTime(m.startsAt);
       const notice: NotificationInput = {
         type: "meeting.today",
+        companyId: m.companyId,
         title: `Reunião hoje: ${m.title}`,
         body: `Você tem a reunião "${m.title}" às ${when.split(" ").pop()}.`,
         href,

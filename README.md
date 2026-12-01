@@ -20,17 +20,19 @@ duas áreas distintas na mesma aplicação:
   **lucide-react** (ícones), **cmdk** (paleta de pesquisa)
 - Storage de arquivos: disco local em dev, **Vercel Blob** em produção
 
-### RBAC por escopo
+### Perfis e carteiras de clientes
 
-| Papel         | Acesso                                                          |
-| ------------- | --------------------------------------------------------------- |
-| `super_admin` | Tudo: todas as empresas, equipe e configurações                 |
-| `admin`       | Apenas as empresas atribuídas a ele (tabela de assignments)     |
-| `client`      | Somente o portal, e apenas os dados da própria empresa          |
+| Perfil | Acesso |
+| --- | --- |
+| Super administrador | Todos os clientes e módulos, administração da equipe e configurações globais. |
+| Membro da equipe | Módulos e carteira definidos em **Equipe → Editar membro**. |
+| Cliente | Portal da própria empresa, com a visibilidade definida em cada recurso. |
 
-O escopo é aplicado nas queries via `visibleCompanyIds` (ver
-`src/lib/access/permissions.ts`): `null` = todas (super), lista de ids =
-atribuídas.
+Ao cadastrar ou editar um membro, o super administrador pode escolher clientes específicos ou liberar todos os clientes atuais e futuros. Nesta segunda opção, marque as empresas que devem ficar de fora. Os membros anteriores à migração mantêm o acesso por atribuição e participação em projetos até que o administrador escolha outra regra.
+
+A seleção de módulos é independente da carteira. Por exemplo, uma pessoa pode trabalhar nas tarefas dos clientes atribuídos e ter o cadastro de clientes desabilitado. Excluir um membro encerra seu acesso, libera o e-mail e preserva sua autoria no histórico de trabalho.
+
+A configuração do aplicativo Google e a conexão de cada organizador estão descritas no [guia de reuniões com Meet](docs/GOOGLE_MEET.md).
 
 ## Setup
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { requireUser } from "@/lib/access/permissions";
 import { toCsv } from "@/lib/reports/export-csv";
 import { formatCurrency } from "@/lib/utils/format";
@@ -13,6 +14,7 @@ type CsvResult = ActionResult & { csv?: string };
 export async function exportProjectsCsv(): Promise<CsvResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "projetos");
     const items = await listProjects(user);
     const csv = toCsv(
       items.map((p) => ({
@@ -38,6 +40,7 @@ export async function exportProjectsCsv(): Promise<CsvResult> {
 export async function exportTasksCsv(): Promise<CsvResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "tarefas");
     const items = await listTasks(user);
     const csv = toCsv(
       items.map((t) => ({
@@ -60,6 +63,7 @@ export async function exportTasksCsv(): Promise<CsvResult> {
 export async function exportChargesCsv(filters: ChargeFilters = {}): Promise<CsvResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "financeiro");
     const items = await listCharges(user, filters);
     const csv = toCsv(
       items.map((c) => ({

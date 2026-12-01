@@ -1,23 +1,26 @@
 "use server";
 
-import { and, eq, or, sql, type SQL } from "drizzle-orm";
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertPortfolioCompany, lockTeamPortfolio, type TeamPortfolio } from "@/lib/access/team-write";
+import { requireTeamModule } from "@/lib/access/module-guard";
+import { and, eq, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
   assertCompanyAccess,
   ForbiddenError,
-  requireTeam,
   requireUser,
   type SessionUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
-import { db } from "@/lib/db";
+import { db, type DB } from "@/lib/db";
 import {
   adminCompanyAssignments,
   companies,
   contacts,
   dealStages,
   deals,
+  meetings,
   quoteItems,
   quotes,
   services,
@@ -43,6 +46,19 @@ import {
   type ActionResult,
 } from "@/server/actions/utils";
 
+type DealTransaction = Parameters<Parameters<DB["transaction"]>[0]>[0];
+
+async function lockedDeal(tx: DealTransaction, actor: TeamPortfolio, id: string) {
+  const [deal] = await tx.select().from(deals).where(eq(deals.id, id)).for("update");
+  if (!deal) throw new ForbiddenError("Oportunidade não encontrada.");
+  const own = deal.ownerId === actor.id || deal.createdBy === actor.id;
+  if (actor.role !== "super_admin" && !(own && (actor.mode === "legacy" || !deal.companyId))) {
+    if (!deal.companyId) throw new ForbiddenError();
+    assertPortfolioCompany(actor, deal.companyId);
+  }
+  return deal;
+}
+
 function revalidateDeals(id?: string) {
   revalidatePath("/admin/vendas");
   if (id) revalidatePath(`/admin/vendas/${id}`);
@@ -64,10 +80,18 @@ async function getStage(stageId: string) {
  * quando o lead já tem empresa, um contato com o mesmo e-mail/nome — que
  * é criado se ainda não existir. Assim a empresa acumula seus contatos.
  */
-async function resolveDealContact(data: DealFormValues): Promise<string | null> {
+async function resolveDealContact(
+  tx: DealTransaction, actor: TeamPortfolio, data: DealFormValues,
+  existing?: { companyId: string | null; contactId: string | null },
+): Promise<string | null> {
   if (!data.companyId) return null;
+  if (!hasTeamModule(actor, "contatos")) {
+    return existing?.companyId === data.companyId ? existing.contactId : null;
+  }
+  // Mesma trava da manutenção de contatos: criação do primeiro contato e mudanças de empresa.
+  await tx.select({ id: companies.id }).from(companies).where(eq(companies.id, data.companyId)).for("update");
   if (data.contactId) {
-    const [row] = await db
+    const [row] = await tx
       .select({ companyId: contacts.companyId })
       .from(contacts)
       .where(eq(contacts.id, data.contactId))
@@ -81,19 +105,19 @@ async function resolveDealContact(data: DealFormValues): Promise<string | null> 
   const email = data.contactEmail ? normalizeEmail(data.contactEmail) : null;
   const match: SQL[] = [sql`lower(${contacts.name}) = lower(${data.contactName})`];
   if (email) match.push(eq(contacts.email, email));
-  const [found] = await db
+  const [found] = await tx
     .select({ id: contacts.id })
     .from(contacts)
     .where(and(eq(contacts.companyId, data.companyId), or(...match)))
     .limit(1);
   if (found) return found.id;
 
-  const [first] = await db
+  const [first] = await tx
     .select({ id: contacts.id })
     .from(contacts)
     .where(eq(contacts.companyId, data.companyId))
     .limit(1);
-  const [created] = await db
+  const [created] = await tx
     .insert(contacts)
     .values({
       companyId: data.companyId,
@@ -104,8 +128,6 @@ async function resolveDealContact(data: DealFormValues): Promise<string | null> 
       isPrimary: !first,
     })
     .returning({ id: contacts.id });
-  revalidatePath("/admin/contatos");
-  revalidatePath(`/admin/clientes/${data.companyId}`);
   return created.id;
 }
 
@@ -133,30 +155,22 @@ function toColumns(data: DealFormValues) {
 export async function createDeal(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "vendas");
     const data = dealFormSchema.parse(input);
-    if (data.companyId) await assertCompanyAccess(user, data.companyId);
     const stage = await getStage(data.stageId);
-
-    // Novo cartão entra no topo da coluna
-    const [min] = await db
-      .select({ value: sql<number>`coalesce(min(${deals.position}), 0)` })
-      .from(deals)
-      .where(eq(deals.stageId, stage.id));
-
     const values = toColumns(data);
-    const contactId = await resolveDealContact(data);
-    const [created] = await db
-      .insert(deals)
-      .values({
-        ...values,
-        contactId,
-        ownerId: values.ownerId ?? user.id,
-        position: min.value - 1,
-        closedAt: stage.isFinal ? new Date() : null,
-        createdBy: user.id,
-      })
-      .returning({ id: deals.id });
+    const created = await db.transaction(async tx => {
+      const actor = await lockTeamPortfolio(tx, user, "vendas");
+      if (data.companyId) assertPortfolioCompany(actor, data.companyId);
+      const contactId = await resolveDealContact(tx, actor, data);
+      const [min] = await tx.select({ value: sql<number>`coalesce(min(${deals.position}), 0)` })
+        .from(deals).where(eq(deals.stageId, stage.id));
+      const [created] = await tx.insert(deals).values({
+        ...values, contactId, ownerId: values.ownerId ?? actor.id,
+        position: min.value - 1, closedAt: stage.isFinal ? new Date() : null, createdBy: actor.id,
+      }).returning({ id: deals.id });
+      return created;
+    });
 
     await logActivity({
       actorId: user.id,
@@ -168,6 +182,10 @@ export async function createDeal(input: unknown): Promise<ActionResult> {
     });
 
     revalidateDeals();
+    if (data.companyId) {
+      revalidatePath("/admin/contatos");
+      revalidatePath(`/admin/clientes/${data.companyId}`);
+    }
     return { success: true, id: created.id };
   } catch (error) {
     return actionError(error);
@@ -180,30 +198,25 @@ export async function updateDeal(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    await assertDealAccess(user, id);
+    requireTeamModule(user, "vendas");
     const data = dealFormSchema.parse(input);
-    if (data.companyId) await assertCompanyAccess(user, data.companyId);
-
-    const [current] = await db
-      .select({ stageId: deals.stageId, closedAt: deals.closedAt })
-      .from(deals)
-      .where(eq(deals.id, id))
-      .limit(1);
     const stage = await getStage(data.stageId);
-    const stageChanged = current?.stageId !== stage.id;
-    const contactId = await resolveDealContact(data);
-
-    await db
-      .update(deals)
-      .set({
-        ...toColumns(data),
-        contactId,
-        ...(stageChanged
-          ? { closedAt: stage.isFinal ? new Date() : null }
-          : {}),
+    const stageChanged = await db.transaction(async tx => {
+      const actor = await lockTeamPortfolio(tx, user, "vendas");
+      if (data.companyId) assertPortfolioCompany(actor, data.companyId);
+      const current = await lockedDeal(tx, actor, id);
+      if (current.quoteId && current.companyId !== (data.companyId || null)) {
+        throw new ForbiddenError("A oportunidade já possui um orçamento. Mantenha a empresa do orçamento.");
+      }
+      const changed = current.stageId !== stage.id;
+      const contactId = await resolveDealContact(tx, actor, data, current);
+      await tx.update(deals).set({
+        ...toColumns(data), contactId,
+        ...(changed ? { closedAt: stage.isFinal ? new Date() : null } : {}),
         updatedAt: new Date(),
-      })
-      .where(eq(deals.id, id));
+      }).where(eq(deals.id, id));
+      return changed;
+    });
 
     await logActivity({
       actorId: user.id,
@@ -214,6 +227,10 @@ export async function updateDeal(
       metadata: { title: data.title, to: stage.name },
     });
 
+    if (data.companyId) {
+      revalidatePath("/admin/contatos");
+      revalidatePath(`/admin/clientes/${data.companyId}`);
+    }
     revalidateDeals(id);
     return { success: true };
   } catch (error) {
@@ -232,57 +249,52 @@ export async function moveDeal(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    await assertDealAccess(user, id);
+    requireTeamModule(user, "vendas");
     const stage = await getStage(stageId);
     const isLost = stage.isFinal && !stage.isWon;
     const reason = isLost
       ? dealLostSchema.parse({ reason: lostReason ?? "" }).reason
       : null;
 
-    const [current] = await db
-      .select({
-        title: deals.title,
-        companyId: deals.companyId,
-        stageName: dealStages.name,
-      })
-      .from(deals)
-      .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
-      .where(eq(deals.id, id))
-      .limit(1);
-    if (!current) return { error: "Oportunidade não encontrada." };
+    await db.transaction(async tx => {
+      const actor = await lockTeamPortfolio(tx, user, "vendas");
+      const current = await lockedDeal(tx, actor, id);
+      const [oldStage] = current.stageId ? await tx.select({ name: dealStages.name }).from(dealStages)
+        .where(eq(dealStages.id, current.stageId)) : [];
+      const [min] = await tx
+        .select({ value: sql<number>`coalesce(min(${deals.position}), 0)` })
+        .from(deals)
+        .where(eq(deals.stageId, stage.id));
 
-    const [min] = await db
-      .select({ value: sql<number>`coalesce(min(${deals.position}), 0)` })
-      .from(deals)
-      .where(eq(deals.stageId, stage.id));
+      await tx
+        .update(deals)
+        .set({
+          stageId: stage.id,
+          position: min.value - 1,
+          closedAt: stage.isFinal ? new Date() : null,
+          lostReason: isLost ? reason : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(deals.id, id));
 
-    await db
-      .update(deals)
-      .set({
-        stageId: stage.id,
-        position: min.value - 1,
-        closedAt: stage.isFinal ? new Date() : null,
-        lostReason: isLost ? reason : null,
-        updatedAt: new Date(),
-      })
-      .where(eq(deals.id, id));
+      await logActivity({
+        actorId: user.id,
+        companyId: current.companyId,
+        entityType: "deal",
+        entityId: id,
+        action: stage.isFinal
+          ? stage.isWon
+            ? "deal.won"
+            : "deal.lost"
+          : "deal.stage_changed",
+        metadata: {
+          title: current.title,
+          from: oldStage?.name ?? "Sem etapa",
+          to: stage.name,
+          ...(reason ? { reason } : {}),
+        },
+      }, tx);
 
-    await logActivity({
-      actorId: user.id,
-      companyId: current.companyId,
-      entityType: "deal",
-      entityId: id,
-      action: stage.isFinal
-        ? stage.isWon
-          ? "deal.won"
-          : "deal.lost"
-        : "deal.stage_changed",
-      metadata: {
-        title: current.title,
-        from: current.stageName ?? "Sem etapa",
-        to: stage.name,
-        ...(reason ? { reason } : {}),
-      },
     });
 
     revalidateDeals(id);
@@ -295,18 +307,18 @@ export async function moveDeal(
 export async function deleteDeal(id: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    await assertDealAccess(user, id);
-    const [deal] = await db
-      .select({ createdBy: deals.createdBy })
-      .from(deals)
-      .where(eq(deals.id, id))
-      .limit(1);
-    if (user.role !== "super_admin" && deal?.createdBy !== user.id) {
-      throw new ForbiddenError(
-        "Só quem criou a oportunidade ou um super admin pode excluí-la.",
-      );
-    }
-    await db.delete(deals).where(eq(deals.id, id));
+    requireTeamModule(user, "vendas");
+    await db.transaction(async tx => {
+      const actor = await lockTeamPortfolio(tx, user, "vendas");
+      const deal = await lockedDeal(tx, actor, id);
+      if (actor.role !== "super_admin" && deal.createdBy !== actor.id) {
+        throw new ForbiddenError("Só quem criou a oportunidade ou um super admin pode excluí-la.");
+      }
+      // Eventos já vinculados a uma agenda Google continuam gerenciáveis pela Agenda.
+      await tx.update(meetings).set({ dealId: null })
+        .where(and(eq(meetings.dealId, id), isNotNull(meetings.googleAccountSub)));
+      await tx.delete(deals).where(eq(deals.id, id));
+    });
     revalidateDeals();
     return { success: true };
   } catch (error) {
@@ -324,14 +336,8 @@ export async function logDealContact(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    await assertDealAccess(user, id);
+    requireTeamModule(user, "vendas");
     const data = dealContactSchema.parse(input);
-    const [deal] = await db
-      .select({ companyId: deals.companyId })
-      .from(deals)
-      .where(eq(deals.id, id))
-      .limit(1);
-
     const now = new Date();
     const nextContactAt =
       data.nextContactAt === "keep"
@@ -340,31 +346,36 @@ export async function logDealContact(
           ? new Date(data.nextContactAt)
           : null;
 
-    await db
-      .update(deals)
-      .set({
-        // Anotação não conta como contato com o cliente
-        ...(data.channel !== "nota" ? { lastContactAt: now } : {}),
-        ...(nextContactAt !== undefined
-          ? { nextContactAt, followUpRemindedAt: null }
-          : {}),
-        updatedAt: now,
-      })
-      .where(eq(deals.id, id));
+    await db.transaction(async tx => {
+      const actor = await lockTeamPortfolio(tx, user, "vendas");
+      const deal = await lockedDeal(tx, actor, id);
+      await tx
+        .update(deals)
+        .set({
+          // Anotação não conta como contato com o cliente
+          ...(data.channel !== "nota" ? { lastContactAt: now } : {}),
+          ...(nextContactAt !== undefined
+            ? { nextContactAt, followUpRemindedAt: null }
+            : {}),
+          updatedAt: now,
+        })
+        .where(eq(deals.id, id));
 
-    await logActivity({
-      actorId: user.id,
-      companyId: deal?.companyId ?? null,
-      entityType: "deal",
-      entityId: id,
-      action: data.channel === "nota" ? "deal.note" : "deal.contact",
-      metadata: {
-        text: data.text,
-        channel: contactChannelLabels[data.channel],
-        ...(nextContactAt
-          ? { next: formatDateTime(nextContactAt) }
-          : {}),
-      },
+      await logActivity({
+        actorId: user.id,
+        companyId: deal.companyId,
+        entityType: "deal",
+        entityId: id,
+        action: data.channel === "nota" ? "deal.note" : "deal.contact",
+        metadata: {
+          text: data.text,
+          channel: contactChannelLabels[data.channel],
+          ...(nextContactAt
+            ? { next: formatDateTime(nextContactAt) }
+            : {}),
+        },
+      }, tx);
+
     });
 
     revalidateDeals(id);
@@ -381,14 +392,15 @@ async function ensureDealCompany(
   dealId: string,
 ): Promise<string> {
   const result = await db.transaction(async (tx) => {
-    const [deal] = await tx
-      .select()
-      .from(deals)
-      .where(eq(deals.id, dealId))
-      .for("update");
-    if (!deal) throw new ForbiddenError("Oportunidade não encontrada.");
-    if (deal.companyId) return { existingId: deal.companyId } as const;
-
+    const actor = await lockTeamPortfolio(tx, user, "vendas");
+    const deal = await lockedDeal(tx, actor, dealId);
+    if (deal.companyId) {
+      assertPortfolioCompany(actor, deal.companyId);
+      return { existingId: deal.companyId } as const;
+    }
+    if (!hasTeamModule(actor, "clientes") || !hasTeamModule(actor, "contatos")) {
+      throw new ForbiddenError("Para converter o lead, é preciso acesso a Clientes e Contatos.");
+    }
     const isCompany = !!deal.contactCompany;
     const [company] = await tx
       .insert(companies)
@@ -403,7 +415,7 @@ async function ensureDealCompany(
       })
       .returning({ id: companies.id, razaoSocial: companies.razaoSocial });
 
-    if (user.role === "admin") {
+    if (actor.role === "admin" && actor.mode !== "all") {
       await tx
         .insert(adminCompanyAssignments)
         .values({ adminId: user.id, companyId: company.id });
@@ -457,6 +469,8 @@ async function ensureDealCompany(
 export async function convertDealToCompany(id: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "vendas");
+    requireTeamModule(user, "clientes");
     await assertDealAccess(user, id);
     const companyId = await ensureDealCompany(user, id);
     revalidateDeals(id);
@@ -473,11 +487,17 @@ export async function convertDealToCompany(id: string): Promise<ActionResult> {
 export async function createQuoteFromDeal(id: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
+    requireTeamModule(user, "vendas");
+    requireTeamModule(user, "orcamentos");
     await assertDealAccess(user, id);
 
     const companyId = await ensureDealCompany(user, id);
     await assertCompanyAccess(user, companyId);
     const result = await db.transaction(async (tx) => {
+      const actor = await lockTeamPortfolio(tx, user, "orcamentos");
+      if (!hasTeamModule(actor, "vendas")) throw new ForbiddenError();
+      assertPortfolioCompany(actor, companyId);
+      await lockedDeal(tx, actor, id);
       const [deal] = await tx.select({
         title: deals.title,
         valueCents: deals.valueCents,
@@ -490,7 +510,12 @@ export async function createQuoteFromDeal(id: string): Promise<ActionResult> {
         .where(eq(deals.id, id))
         .for("update", { of: deals });
       if (!deal || deal.companyId !== companyId) throw new ForbiddenError("A oportunidade foi alterada. Atualize a página.");
-      if (deal.quoteId) return { existingId: deal.quoteId } as const;
+      if (deal.quoteId) {
+        const [existing] = await tx.select({ id: quotes.id }).from(quotes)
+          .where(and(eq(quotes.id, deal.quoteId), eq(quotes.companyId, companyId))).for("share");
+        if (!existing) throw new ForbiddenError("O orçamento vinculado pertence a outra empresa. Verifique o vínculo com a administração.");
+        return { existingId: existing.id } as const;
+      }
 
       const [created] = await tx
         .insert(quotes)

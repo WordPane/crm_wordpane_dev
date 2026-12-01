@@ -240,6 +240,7 @@ export async function processInvoiceAuthorized(payload: {
     type: "invoice.authorized",
     title: `Nota fiscal emitida: ${charge.description}`,
     body: `A nota fiscal de ${formatCurrency(charge.valueCents)} foi autorizada pela prefeitura.`,
+    companyId: charge.companyId,
     href: "/admin/financeiro",
   });
 
@@ -298,6 +299,7 @@ export async function processInvoiceError(payload: {
     type: "invoice.error",
     title: `Falha ao emitir nota fiscal: ${charge.description}`,
     body: message,
+    companyId: charge.companyId,
     href: "/admin/financeiro",
   });
 }

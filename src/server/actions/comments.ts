@@ -1,5 +1,6 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
@@ -36,6 +37,7 @@ async function getScopedComment(user: SessionUser, commentId: string) {
     .where(eq(comments.id, commentId))
     .limit(1);
   if (!row?.project) return null;
+  requireTeamModule(user, row.task ? "tarefas" : "projetos");
   await assertProjectAccess(user, row.project);
   return row;
 }
@@ -46,7 +48,7 @@ export async function createComment(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const data = commentFormSchema.parse(input);
 
     const [row] = await db
@@ -136,7 +138,7 @@ export async function createProjectComment(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const data = commentFormSchema.parse(input);
 
     const [project] = await db

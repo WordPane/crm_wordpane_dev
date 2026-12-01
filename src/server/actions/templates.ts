@@ -1,12 +1,12 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
   assertProjectAccess,
   requireSuperAdmin,
-  requireTeam,
   requireUser,
 } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
@@ -133,7 +133,7 @@ export async function applyProjectTemplate(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
 
     const [project] = await db
       .select()

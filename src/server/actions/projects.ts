@@ -1,5 +1,6 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
@@ -7,7 +8,6 @@ import {
   assertCompanyAccess,
   assertProjectAccess,
   requireSuperAdmin,
-  requireTeam,
   requireUser,
   type SessionUser,
 } from "@/lib/access/permissions";
@@ -72,7 +72,7 @@ class TemplateApplicationError extends Error {}
 export async function createProject(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const data = projectFormSchema.parse(input);
     await assertCompanyAccess(user, data.companyId);
 
@@ -138,7 +138,7 @@ export async function updateProject(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const project = await getScopedProject(user, id);
     if (!project) return { error: "Projeto não encontrado." };
     const data = projectFormSchema.parse(input);
@@ -187,7 +187,7 @@ export async function updateProjectStatus(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const project = await getScopedProject(user, id);
     if (!project) return { error: "Projeto não encontrado." };
 
@@ -277,14 +277,14 @@ export async function addProjectMember(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const project = await getScopedProject(user, projectId);
     if (!project) return { error: "Projeto não encontrado." };
 
     const [member] = await db
       .select({ id: users.id, name: users.name, role: users.role })
       .from(users)
-      .where(eq(users.id, userId))
+      .where(and(eq(users.id, userId), eq(users.status, "active")))
       .limit(1);
     if (!member || (member.role !== "admin" && member.role !== "super_admin")) {
       return { error: "Membro da equipe não encontrado." };
@@ -317,14 +317,14 @@ export async function removeProjectMember(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const project = await getScopedProject(user, projectId);
     if (!project) return { error: "Projeto não encontrado." };
 
     const [member] = await db
       .select({ name: users.name })
       .from(users)
-      .where(eq(users.id, userId))
+      .where(and(eq(users.id, userId), eq(users.status, "active")))
       .limit(1);
 
     await db
@@ -373,7 +373,7 @@ export async function createMilestone(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const project = await getScopedProject(user, projectId);
     if (!project) return { error: "Projeto não encontrado." };
     const data = milestoneFormSchema.parse(input);
@@ -420,7 +420,7 @@ export async function updateMilestone(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const scoped = await getScopedMilestone(user, milestoneId);
     if (!scoped) return { error: "Etapa não encontrada." };
     const data = milestoneFormSchema.parse(input);
@@ -449,7 +449,7 @@ export async function updateMilestoneStatus(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const scoped = await getScopedMilestone(user, milestoneId);
     if (!scoped) return { error: "Etapa não encontrada." };
     const { milestone, project } = scoped;
@@ -489,7 +489,7 @@ export async function deleteMilestone(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const scoped = await getScopedMilestone(user, milestoneId);
     if (!scoped) return { error: "Etapa não encontrada." };
 
@@ -508,7 +508,7 @@ export async function moveMilestone(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "projetos");
     const scoped = await getScopedMilestone(user, milestoneId);
     if (!scoped) return { error: "Etapa não encontrada." };
     const { milestone, project } = scoped;

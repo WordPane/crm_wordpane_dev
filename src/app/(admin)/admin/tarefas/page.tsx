@@ -1,3 +1,6 @@
+import { companyPageScope } from "@/lib/access/permissions";
+import { hasTeamModule } from "@/lib/access/team-modules";
+import { assertModulePage } from "@/lib/access/module-guard";
 import { addMonths, format, parseISO, subMonths } from "date-fns";
 import type { Metadata } from "next";
 import { CalendarClock, CalendarDays, ListChecks, TriangleAlert } from "lucide-react";
@@ -13,7 +16,7 @@ import { TasksTable } from "@/components/tasks/tasks-table";
 import { ExportCsvButton } from "@/components/reports/export-csv-button";
 import { StatCard, StatGrid } from "@/components/stat-card";
 import { Card } from "@/components/ui/card";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import { listProjects } from "@/lib/queries/projects";
 import {
   getTaskSummary,
@@ -51,7 +54,7 @@ export default async function TasksPage({
   }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "tarefas");
 
   const params = await searchParams;
   const search = first(params.q);
@@ -93,7 +96,7 @@ export default async function TasksPage({
       listTeamSelectOptions(user),
       getTaskSummary(user),
       listCurrentUserSavedViews("tarefas"),
-      getRunningTimer(user.id),
+      getRunningTimer(user),
     ]);
 
   /** Monta a URL da listagem preservando os filtros atuais e trocando `overrides`. */
@@ -234,6 +237,8 @@ export default async function TasksPage({
         </Card>
       ) : (
         <TasksTable
+          canOpenProjects={hasTeamModule(user, "projetos")}
+          clientIds={await companyPageScope(user)}
           items={items}
           statuses={statuses}
           teamUsers={teamUsers.map((u) => ({ id: u.id, name: u.name }))}

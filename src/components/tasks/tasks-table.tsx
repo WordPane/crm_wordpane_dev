@@ -1,5 +1,7 @@
 "use client";
 
+import { RelatedRecordLink } from "@/components/related-record-link";
+
 import { ListChecks, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -26,7 +28,11 @@ export function TasksTable({
   items,
   statuses,
   teamUsers,
+  canOpenProjects,
+  clientIds,
 }: {
+  canOpenProjects: boolean;
+  clientIds: string[] | null;
   items: TaskListItem[];
   statuses: StatusInfo[];
   teamUsers: { id: string; name: string }[];
@@ -122,20 +128,20 @@ export function TasksTable({
                     )}
                   </TableCell>
                   <TableCell label="Projeto">
-                    <Link
+                    <RelatedRecordLink enabled={canOpenProjects}
                       href={`/admin/projetos/${t.projectId}`}
                       className="text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {t.projectName}
-                    </Link>
+                    </RelatedRecordLink>
                   </TableCell>
                   <TableCell label="Empresa">
-                    <Link
+                    <RelatedRecordLink enabled={clientIds === null || clientIds.includes(t.companyId)}
                       href={`/admin/clientes/${t.companyId}`}
                       className="text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {t.companyName}
-                    </Link>
+                    </RelatedRecordLink>
                   </TableCell>
                   <TableCell label="Status">
                     {t.status ? (

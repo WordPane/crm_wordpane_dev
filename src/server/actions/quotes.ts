@@ -1,5 +1,6 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -7,7 +8,6 @@ import { z } from "zod";
 import {
   assertCompanyAccess,
   ForbiddenError,
-  requireTeam,
   requireUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
@@ -86,7 +86,7 @@ function quoteItemRows(quoteId: string, items: QuotePayload["items"]) {
 export async function createQuote(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "orcamentos");
     const data = quotePayloadSchema.parse(input);
     await assertCompanyAccess(user, data.companyId);
 
@@ -245,7 +245,7 @@ export async function approveRequestedQuote(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "orcamentos");
 
     const [quote] = await db
       .select()
@@ -318,7 +318,7 @@ export async function updateQuote(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "orcamentos");
     const data = quotePayloadSchema.parse(input);
 
     const [quote] = await db
@@ -378,7 +378,7 @@ export async function updateQuote(
 export async function deleteQuote(quoteId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "orcamentos");
 
     const [quote] = await db
       .select()
@@ -432,7 +432,7 @@ export async function deleteQuote(quoteId: string): Promise<ActionResult> {
 export async function sendQuote(quoteId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "orcamentos");
 
     const [quote] = await db
       .select()
@@ -567,7 +567,8 @@ export async function createProjectFromQuote(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "orcamentos");
+    requireTeamModule(user, "projetos");
 
     const [quote] = await db
       .select()
@@ -643,7 +644,7 @@ export async function createProjectFromQuote(
 export async function duplicateQuote(quoteId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "orcamentos");
 
     const [quote] = await db
       .select()

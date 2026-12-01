@@ -59,6 +59,7 @@ export function ProjectTimeSection({
   today,
   currentUserId,
   isSuperAdmin,
+  canBill,
 }: {
   projectId: string;
   projectName: string;
@@ -69,6 +70,7 @@ export function ProjectTimeSection({
   today: string;
   currentUserId: string;
   isSuperAdmin: boolean;
+  canBill: boolean;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -181,7 +183,7 @@ export function ProjectTimeSection({
               Marque as horas faturáveis e gere a cobrança para o cliente.
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2">
+          {canBill && <div className="flex items-center gap-2">
             {unbilled.length > 0 && (
               <Button
                 size="sm"
@@ -204,7 +206,7 @@ export function ProjectTimeSection({
               Gerar cobrança
               {validSelected.length > 0 && ` (${formatMinutes(selectedMinutes)})`}
             </Button>
-          </div>
+          </div>}
         </CardHeader>
         <CardContent>
           <TimeEntriesList
@@ -213,7 +215,7 @@ export function ProjectTimeSection({
             isSuperAdmin={isSuperAdmin}
             showTask
             selected={selected}
-            onToggleSelect={toggle}
+            onToggleSelect={canBill ? toggle : undefined}
           />
         </CardContent>
       </Card>

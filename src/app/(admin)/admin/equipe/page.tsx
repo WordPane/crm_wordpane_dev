@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/page-header";
 import { TeamManager } from "@/components/team/team-manager";
 import { requireUser } from "@/lib/access/permissions";
 import {
-  listAllAssignments,
   listAllCompaniesForSelect,
   listTeamUsers,
 } from "@/lib/queries/team";
@@ -16,23 +15,22 @@ export default async function TeamPage() {
   const user = await requireUser();
   if (user.role !== "super_admin") redirect("/admin/dashboard");
 
-  const [members, companies, assignments] = await Promise.all([
+  const [members, companies] = await Promise.all([
     listTeamUsers(user),
-    listAllCompaniesForSelect(),
-    listAllAssignments(user),
+    listAllCompaniesForSelect(user),
   ]);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Equipe"
-        description="Gerencie os membros da equipe interna e as empresas atribuídas a cada admin."
+        description="Gerencie os usuários da equipe e defina quais clientes e módulos cada pessoa pode acessar."
       />
 
       <TeamManager
         members={members}
         companies={companies}
-        assignments={assignments}
+        currentUserId={user.id}
       />
     </div>
   );

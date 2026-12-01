@@ -1,3 +1,4 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { FileText, Plus } from "lucide-react";
 import Link from "next/link";
@@ -16,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import type { Quote } from "@/lib/db/schema";
 import { listCompanies } from "@/lib/queries/companies";
 import { listQuotes } from "@/lib/queries/quotes";
@@ -51,7 +52,7 @@ export default async function QuotesPage({
   }>;
 }) {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "orcamentos");
 
   const params = await searchParams;
   const statusParam = first(params.status);

@@ -1,10 +1,11 @@
+import { assertModulePage } from "@/lib/access/module-guard";
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 import { ServiceManager } from "@/components/finance/service-manager";
 import { PlanManager } from "@/components/finance/plan-manager";
-import { requireTeam, requireUser } from "@/lib/access/permissions";
+import { requireUser } from "@/lib/access/permissions";
 import { listCompanies } from "@/lib/queries/companies";
 import { listCompanyServices, listServices } from "@/lib/queries/finance";
 import {
@@ -18,7 +19,7 @@ export const metadata: Metadata = { title: "Serviços" };
 
 export default async function ServicesPage() {
   const user = await requireUser();
-  requireTeam(user);
+  assertModulePage(user, "financeiro");
 
   const [services, companyServices, companies, maintenancePlans, maintenancePackages, templates, teamUsers] = await Promise.all([
     listServices(user),

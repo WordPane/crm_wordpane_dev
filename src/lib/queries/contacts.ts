@@ -1,3 +1,4 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 
 import {
@@ -20,13 +21,13 @@ export type ContactItem = {
   isPrimary: boolean;
   notes: string | null;
   /** Oportunidades vinculadas a este contato. */
-  dealCount: number;
+  dealCount: number | null;
   createdAt: Date;
 };
 
 const companyName = sql<string>`coalesce(${companies.nomeFantasia}, ${companies.razaoSocial})`;
 
-const contactColumns = {
+const contactColumns = (user: SessionUser) => ({
   id: contacts.id,
   companyId: contacts.companyId,
   companyName,
@@ -36,9 +37,12 @@ const contactColumns = {
   position: contacts.position,
   isPrimary: contacts.isPrimary,
   notes: contacts.notes,
-  dealCount: sql<number>`(select count(*)::int from ${deals} where ${deals.contactId} = ${contacts.id})`,
+  dealCount: hasTeamModule(user, "vendas")
+    ? sql<number>`(select count(*)::int from ${deals}
+        where ${deals.contactId} = ${contacts.id} and ${deals.companyId} = ${contacts.companyId})`
+    : sql<null>`null`,
   createdAt: contacts.createdAt,
-};
+});
 
 /** Todos os contatos das empresas visíveis, com busca opcional. */
 export async function listContacts(
@@ -67,7 +71,7 @@ export async function listContacts(
   }
 
   return db
-    .select(contactColumns)
+    .select(contactColumns(user))
     .from(contacts)
     .innerJoin(companies, eq(contacts.companyId, companies.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
@@ -82,7 +86,7 @@ export async function listCompanyContacts(
 ): Promise<ContactItem[]> {
   await requireTeamCompanyAccess(user, companyId);
   return db
-    .select(contactColumns)
+    .select(contactColumns(user))
     .from(contacts)
     .innerJoin(companies, eq(contacts.companyId, companies.id))
     .where(eq(contacts.companyId, companyId))

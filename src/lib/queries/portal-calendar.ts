@@ -22,6 +22,7 @@ import {
   charges,
   companies,
   milestones,
+  meetings,
   projects,
   projectStatuses,
   tasks,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/db/schema";
 import {
   CHARGE_EVENT_COLOR,
+  MEETING_EVENT_COLOR,
   type CalendarEvent,
   type CalendarSummary,
 } from "@/lib/queries/calendar.types";
@@ -75,7 +77,7 @@ export async function getPortalCalendarEvents(
     ? eq(projects.id, filters.projectId)
     : undefined;
 
-  const [projectRows, milestoneRows, taskRows, chargeRows] = await Promise.all([
+  const [projectRows, milestoneRows, taskRows, chargeRows, invitedMeetings] = await Promise.all([
     db
       .select({
         id: projects.id,
@@ -160,9 +162,23 @@ export async function getPortalCalendarEvents(
               between(charges.dueDate, filters.from, filters.to),
             ),
           ),
+    filters.projectId ? Promise.resolve([]) : db.select({
+      id: meetings.id, title: meetings.title, url: meetings.googleMeetUrl,
+      date: sql<string>`to_char(${meetings.startsAt} at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')`,
+      time: sql<string>`to_char(${meetings.startsAt} at time zone 'America/Sao_Paulo', 'HH24:MI')`,
+    }).from(meetings).where(and(
+      eq(meetings.companyId, companyId), eq(meetings.status, "agendada"),
+      eq(meetings.googleInvite, true), eq(meetings.googleSyncPending, false), isNotNull(meetings.googleMeetUrl),
+      sql`lower(${meetings.guestEmail}) = ${user.email.trim().toLowerCase()}`,
+      sql`(${meetings.startsAt} at time zone 'America/Sao_Paulo')::date between ${filters.from}::date and ${filters.to}::date`,
+    )),
   ]);
 
   const events: CalendarEvent[] = [
+    ...invitedMeetings.map((m): CalendarEvent => ({
+      id: m.id, title: `${m.time} · ${m.title}`, subtitle: "Entrar no Google Meet", type: "meeting",
+      date: m.date, time: m.time, href: m.url!, done: false, overdue: false, statusName: "Agendada", statusColor: MEETING_EVENT_COLOR,
+    })),
     ...projectRows.map((r): CalendarEvent => {
       const done = r.statusIsFinal === true;
       const date = r.dueDate!;

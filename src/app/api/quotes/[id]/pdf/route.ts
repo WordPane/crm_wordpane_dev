@@ -1,3 +1,4 @@
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -113,6 +114,7 @@ export async function GET(
   if (user) {
     if (isTeam(user.role)) {
       try {
+        requireTeamModule(user, "orcamentos");
         await assertCompanyAccess(user, row.quote.companyId);
       } catch (error) {
         if (error instanceof ForbiddenError) {

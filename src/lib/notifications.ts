@@ -1,10 +1,11 @@
-import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 
+import { companyInPortfolio } from "@/lib/access/company-portfolio";
+import { eligibleRecipient } from "@/lib/access/notification-scope";
 import { getPixQrCode } from "@/lib/asaas/client";
 import { getBranding } from "@/lib/brand/settings";
 import { db, type DB } from "@/lib/db";
 import {
-  adminCompanyAssignments,
   charges,
   notifications,
   users,
@@ -26,6 +27,8 @@ import {
 } from "@/lib/utils/format";
 
 export type NotificationInput = {
+  /** Para avisos cujo destino é uma listagem ou agenda, sem identificador da empresa na URL. */
+  companyId?: string | null;
   /** Chave do evento (ex.: comment, demand.created, quote.sent, quote.requested, project.created). */
   type: string;
   title: string;
@@ -91,7 +94,7 @@ export async function queueNotifications(
   const userRows = await connection
     .select({ id: users.id, settings: users.notificationSettings })
     .from(users)
-    .where(and(inArray(users.id, ids), eq(users.status, "active")));
+    .where(and(inArray(users.id, ids), eq(users.status, "active"), eligibleRecipient(n.href, n.type, n.companyId)));
 
   const inAppIds: string[] = [];
   const emailIds: string[] = [];
@@ -106,6 +109,8 @@ export async function queueNotifications(
     await connection.insert(notifications).values(
       inAppIds.map((userId) => ({
         userId,
+        companyId: n.companyId ?? sql`crm_notice_company(${n.href ?? null}::text)`,
+        scopeRecorded: true,
         type: n.type,
         title: [...n.title].slice(0, 220).join(""),
         body: n.body ?? null,
@@ -150,7 +155,7 @@ export async function emailNotificationRecipients(
     const recipients = await db
       .select({ email: users.email, name: users.name })
       .from(users)
-      .where(and(inArray(users.id, ids), eq(users.status, "active")));
+      .where(and(inArray(users.id, ids), eq(users.status, "active"), eligibleRecipient(n.href, n.type, n.companyId)));
     if (recipients.length === 0) return;
 
     // URLs relativas ("/portal/...") viram absolutas com a appUrl configurada
@@ -255,23 +260,11 @@ export async function sendWelcomeEmail(input: {
 
 /** Super admins + admins ativos atribuídos à empresa. */
 export async function teamUsersOfCompany(companyId: string, connection: Pick<DB, "select"> = db): Promise<string[]> {
-  const assigned = await connection
-    .select({ adminId: adminCompanyAssignments.adminId })
-    .from(adminCompanyAssignments)
-    .where(eq(adminCompanyAssignments.companyId, companyId));
-  const assignedIds = assigned.map((r) => r.adminId);
-
-  const roleConditions: SQL[] = [eq(users.role, "super_admin")];
-  if (assignedIds.length > 0) {
-    roleConditions.push(
-      and(eq(users.role, "admin"), inArray(users.id, assignedIds))!,
-    );
-  }
-
-  const rows = await connection
-    .select({ id: users.id })
-    .from(users)
-    .where(and(eq(users.status, "active"), or(...roleConditions)));
+  const rows = await connection.select({ id: users.id }).from(users).where(and(
+    eq(users.status, "active"),
+    or(eq(users.role, "super_admin"), and(eq(users.role, "admin"),
+      companyInPortfolio(users.id, users.companyAccessMode, companyId))),
+  ));
   return rows.map((r) => r.id);
 }
 

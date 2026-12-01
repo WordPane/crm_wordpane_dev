@@ -1,12 +1,12 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import {
   assertProjectAccess,
-  requireTeam,
   requireUser,
   type SessionUser,
 } from "@/lib/access/permissions";
@@ -76,7 +76,7 @@ export async function createTask(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const data = taskFormSchema.parse(input);
 
     const [project] = await db
@@ -147,7 +147,7 @@ export async function updateTask(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const scoped = await getScopedTask(user, taskId);
     if (!scoped) return { error: "Tarefa não encontrada." };
     const data = taskUpdateSchema.parse(input);
@@ -252,7 +252,7 @@ export async function updateTaskStatus(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const scoped = await getScopedTask(user, taskId);
     if (!scoped) return { error: "Tarefa não encontrada." };
     const { task, project } = scoped;
@@ -333,7 +333,7 @@ export async function addChecklistItem(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const scoped = await getScopedTask(user, taskId);
     if (!scoped) return { error: "Tarefa não encontrada." };
     const { label, ownerId, dueDate } = checklistItemSchema.parse(input);
@@ -363,7 +363,7 @@ export async function addChecklistItem(
 export async function toggleChecklistItem(itemId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
 
     const [item] = await db
       .select()
@@ -393,7 +393,7 @@ export async function updateChecklistItem(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const data = checklistItemUpdateSchema.parse(input);
 
     const [item] = await db
@@ -424,7 +424,7 @@ export async function updateChecklistItem(
 export async function deleteChecklistItem(itemId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
 
     const [item] = await db
       .select()
@@ -454,7 +454,7 @@ export async function deleteChecklistItem(itemId: string): Promise<ActionResult>
 export async function deleteTask(taskId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
 
     const scoped = await getScopedTask(user, taskId);
     if (!scoped) return { error: "Tarefa não encontrada." };
@@ -513,7 +513,7 @@ const bulkUpdateSchema = z.object({
 export async function bulkUpdateTasks(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const data = bulkUpdateSchema.parse(input);
 
     if (
@@ -635,7 +635,7 @@ export async function bulkUpdateTasks(input: unknown): Promise<ActionResult> {
 export async function bulkDeleteTasks(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const { taskIds } = z.object({ taskIds: z.array(z.string().uuid()).min(1) }).parse(input);
 
     const rows = await db
@@ -701,7 +701,7 @@ export async function addTaskDependency(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     if (taskId === dependsOnTaskId) {
       return { error: "Uma tarefa não pode depender dela mesma." };
     }
@@ -749,7 +749,7 @@ export async function removeTaskDependency(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const scoped = await getScopedTask(user, taskId);
     if (!scoped) return { error: "Tarefa não encontrada." };
 
@@ -776,7 +776,7 @@ export async function createTaskRecurrence(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const data = taskRecurrenceSchema.parse(input);
 
     const [project] = await db
@@ -843,7 +843,7 @@ export async function updateTaskRecurrence(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
     const data = taskRecurrenceSchema.partial().extend({ active: z.literal(false).optional() }).parse(input);
 
     const [rule] = await db
@@ -898,7 +898,7 @@ export async function updateTaskRecurrence(
 export async function deleteTaskRecurrence(ruleId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "tarefas");
 
     const [rule] = await db
       .select()

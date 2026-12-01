@@ -1,5 +1,6 @@
 "use client";
 
+import { hasTeamModule, teamModuleForPath } from "@/lib/access/team-modules";
 import { SidebarFrame } from "@/components/layout/sidebar-frame";
 import {
   BookOpen,
@@ -100,23 +101,28 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 /** Grupos e itens visíveis para o papel (itens só de super admin filtrados). */
-export function visibleNavGroups(role: UserRole): NavGroup[] {
+export function visibleNavGroups(role: UserRole, allowedModules?: string[] | null): NavGroup[] {
   const superAdmin = role === "super_admin";
   return NAV_GROUPS.filter((g) => !g.superOnly || superAdmin)
-    .map((g) => ({ ...g, items: g.items.filter((i) => !i.superOnly || superAdmin) }))
+    .map((g) => ({ ...g, items: g.items.filter((item) => {
+      const requiredModule = teamModuleForPath(item.href);
+      return (!item.superOnly || superAdmin) && (!requiredModule || hasTeamModule({ role, allowedModules }, requiredModule));
+    }) }))
     .filter((g) => g.items.length > 0);
 }
 
 export function AdminSidebar({
   role,
+  allowedModules,
   brand,
 }: {
   role: UserRole;
+  allowedModules?: string[] | null;
   brand: BrandConfig;
 }) {
   const pathname = usePathname();
   const { setOpen } = useSidebar();
-  const groups = visibleNavGroups(role);
+  const groups = visibleNavGroups(role, allowedModules);
   // Item ativo = o de href mais específico que casa com a rota atual
   const activeHref = groups
     .flatMap((g) => g.items.map((i) => i.href))

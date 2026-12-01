@@ -185,13 +185,16 @@ export const meetingFormSchema = z.object({
     .max(255)
     .optional()
     .or(z.literal("")),
-  /** Envia o convite (.ics) por e-mail ao convidado. */
+  googleMeet: z.boolean().optional(),
+  requestId: z.uuid().optional(),
+  /** Envia o convite ao convidado. */
   sendInvite: z.boolean(),
 });
 
 export type MeetingFormValues = z.infer<typeof meetingFormSchema>;
 
 export const meetingOutcomeSchema = z.object({
+  manualGoogleCancellation: z.boolean().optional(),
   status: z.enum(meetingStatuses),
   outcome: optionalText(5000),
 });

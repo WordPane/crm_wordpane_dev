@@ -1,3 +1,4 @@
+import { hasTeamModule } from "@/lib/access/team-modules";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 
@@ -51,15 +52,15 @@ export default async function AdminLayout({
         .limit(1)
         .then((rows) => rows[0]),
       listRecentUnread(user, 50),
-      getRunningTimer(user.id),
+      hasTeamModule(user, "tarefas") ? getRunningTimer(user) : null,
     ]);
 
   return (
     <SidebarProvider>
       <div className="min-h-screen">
         <a href="#conteudo-principal" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-primary">Pular para o conteúdo</a>
-        <AdminSidebar role={user.role} brand={brand} />
-        <KeyboardShortcuts role={user.role} />
+        <AdminSidebar role={user.role} allowedModules={user.allowedModules} brand={brand} />
+        <KeyboardShortcuts role={user.role} allowedModules={user.allowedModules} />
         <NotificationPopups
           enabled={prefs?.notifyPopup ?? false}
           initialIds={recentUnread.map((n) => n.id)}

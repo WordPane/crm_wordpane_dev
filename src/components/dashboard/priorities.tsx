@@ -65,9 +65,13 @@ function QueueLink({ href, children }: { href: string; children: string }) {
 export function DashboardPriorities({
   demands,
   tasks,
+  showDemands = true,
+  showTasks = true,
 }: {
   demands: DemandQueueItem[];
   tasks: TaskQueueItem[];
+  showDemands?: boolean;
+  showTasks?: boolean;
 }) {
   return (
     <section
@@ -82,20 +86,20 @@ export function DashboardPriorities({
         Prioridades
       </h2>
       <Tabs
-        defaultValue={!demands.length && tasks.length ? "entregas" : "atendimento"}
+        defaultValue={!showDemands || (showTasks && !demands.length && tasks.length) ? "entregas" : "atendimento"}
         className="mt-4 gap-1"
       >
         <TabsList aria-label="Tipo de prioridade">
-          <TabsTrigger value="atendimento" className="px-3">
+          {showDemands && (<TabsTrigger value="atendimento" className="px-3">
             <Headset aria-hidden="true" />
             Atendimento
-          </TabsTrigger>
-          <TabsTrigger value="entregas" className="px-3">
+          </TabsTrigger>)}
+          {showTasks && (<TabsTrigger value="entregas" className="px-3">
             <ClipboardList aria-hidden="true" />
             Entregas
-          </TabsTrigger>
+          </TabsTrigger>)}
         </TabsList>
-        <TabsContent value="atendimento">
+        {showDemands && (<TabsContent value="atendimento">
           {demands.length > 0 ? (
             <ul>
               {demands.map((demand) => (
@@ -122,8 +126,8 @@ export function DashboardPriorities({
           <div className="border-t border-border pt-2.5">
             <QueueLink href="/admin/demandas?fila=primeira-resposta">Ver fila de atendimento</QueueLink>
           </div>
-        </TabsContent>
-        <TabsContent value="entregas">
+        </TabsContent>)}
+        {showTasks && (<TabsContent value="entregas">
           {tasks.length > 0 ? (
             <ul>
               {tasks.map((task) => (
@@ -151,7 +155,7 @@ export function DashboardPriorities({
           <div className="border-t border-border pt-2.5">
             <QueueLink href="/admin/tarefas">Ver todas as tarefas</QueueLink>
           </div>
-        </TabsContent>
+        </TabsContent>)}
       </Tabs>
     </section>
   );

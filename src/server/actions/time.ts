@@ -1,17 +1,21 @@
 "use server";
 
+import { closeRunningTimer } from "@/lib/close-running-timer";
+import { lockTeamPortfolio } from "@/lib/access/team-write";
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { and, asc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
   assertProjectAccess,
+  ForbiddenError,
   requireTeam,
   requireUser,
   type SessionUser,
 } from "@/lib/access/permissions";
 import { AsaasError } from "@/lib/asaas/client";
 import { db } from "@/lib/db";
-import { charges, projects, tasks, timeEntries } from "@/lib/db/schema";
+import { charges, projectMembers, projects, tasks, timeEntries } from "@/lib/db/schema";
 import { submitReservedCharge } from "@/lib/finance/create-charge";
 import { parseCurrencyToCents } from "@/lib/validations/quote";
 import {
@@ -41,47 +45,35 @@ async function scopedTask(user: SessionUser, taskId: string) {
   return row;
 }
 
-/** Fecha o cronômetro em andamento da pessoa (se houver). */
-async function closeRunning(userId: string) {
-  const [running] = await db
-    .select()
-    .from(timeEntries)
-    .where(and(eq(timeEntries.userId, userId), isNull(timeEntries.endedAt)))
-    .limit(1);
-  if (!running) return null;
-  const endedAt = new Date();
-  const minutes = Math.max(
-    1,
-    Math.round((endedAt.getTime() - running.startedAt.getTime()) / 60000),
-  );
-  await db
-    .update(timeEntries)
-    .set({ endedAt, minutes })
-    .where(eq(timeEntries.id, running.id));
-  return running;
-}
-
 /** Inicia o cronômetro na tarefa (encerra o anterior, se houver). */
 export async function startTimer(taskId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
-    const row = await scopedTask(user, taskId);
-    if (!row) return { error: "Tarefa não encontrada." };
+    requireTeamModule(user, "tarefas");
+    const result = await db.transaction(async tx => {
+      const account = await lockTeamPortfolio(tx, user, "tarefas", "update");
+      const [task] = await tx.select({ projectId: tasks.projectId, companyId: projects.companyId })
+        .from(tasks).innerJoin(projects, eq(tasks.projectId, projects.id)).where(eq(tasks.id, taskId))
+        .for("share", { of: [tasks, projects] });
+      if (!task) return null;
+      if (account.role !== "super_admin" && !account.companyIds.includes(task.companyId)) {
+        const [member] = account.mode === "legacy"
+          ? await tx.select({ id: projectMembers.id }).from(projectMembers)
+            .where(and(eq(projectMembers.userId, user.id), eq(projectMembers.projectId, task.projectId))).for("share")
+          : [];
+        if (!member) throw new ForbiddenError();
+      }
 
-    const previous = await closeRunning(user.id);
-    const [entry] = await db
-      .insert(timeEntries)
-      .values({
-        projectId: row.project.id,
-        taskId,
-        userId: user.id,
-        startedAt: new Date(),
-      })
-      .returning({ id: timeEntries.id });
-
+      const previous = await closeRunningTimer(user.id, tx);
+      const [entry] = await tx.insert(timeEntries).values({
+        projectId: task.projectId, taskId, userId: user.id, startedAt: new Date(),
+      }).returning({ id: timeEntries.id });
+      return { previous, entry, projectId: task.projectId };
+    });
+    if (!result) return { error: "Tarefa não encontrada." };
+    const { entry, previous } = result;
     if (previous) revalidateTime(previous.projectId, previous.taskId);
-    revalidateTime(row.project.id, taskId);
+    revalidateTime(result.projectId, taskId);
     return { success: true, id: entry.id };
   } catch (error) {
     return actionError(error);
@@ -93,7 +85,7 @@ export async function stopTimer(): Promise<ActionResult> {
   try {
     const user = await requireUser();
     requireTeam(user);
-    const running = await closeRunning(user.id);
+    const running = await closeRunningTimer(user.id);
     if (running) revalidateTime(running.projectId, running.taskId);
     return { success: true };
   } catch (error) {
@@ -111,6 +103,7 @@ export async function addTimeEntry(input: unknown): Promise<ActionResult> {
 
     let projectId = data.projectId;
     const taskId = nullIfEmpty(data.taskId);
+    requireTeamModule(user, taskId ? "tarefas" : "projetos");
     if (taskId) {
       const row = await scopedTask(user, taskId);
       if (!row) return { error: "Tarefa não encontrada." };
@@ -159,6 +152,7 @@ async function scopedEntry(user: SessionUser, entryId: string) {
     .limit(1);
   if (!row) return null;
   await assertProjectAccess(user, row.project);
+  requireTeamModule(user, row.entry.taskId ? "tarefas" : "projetos");
   // Cada pessoa mexe nas próprias horas; super admin em todas
   if (user.role !== "super_admin" && row.entry.userId !== user.id) return null;
   return row;
@@ -215,7 +209,8 @@ export async function deleteTimeEntry(entryId: string): Promise<ActionResult> {
 export async function createChargeFromTime(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
+    requireTeamModule(user, "projetos");
     const data = chargeFromTimeSchema.parse(input);
 
     const [project] = await db

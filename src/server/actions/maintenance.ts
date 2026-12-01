@@ -1,5 +1,6 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { addDays, format, parseISO } from "date-fns";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -8,7 +9,6 @@ import {
   assertCompanyAccess,
   ForbiddenError,
   requireSuperAdmin,
-  requireTeam,
   requireUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
@@ -257,7 +257,7 @@ async function findCoverageConflicts(
 export async function activateCompanyPlan(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
     const data = companyPlanSchema.parse(input);
     await assertCompanyAccess(user, data.companyId);
 
@@ -335,7 +335,7 @@ export async function updateCompanyPlanCoverage(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
     const data = planCoverageSchema.parse(input);
 
     const [instance] = await db
@@ -420,7 +420,7 @@ export async function updateCompanyPlanCoverage(
 export async function changeCompanyPlan(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
     const data = changePlanSchema.parse(input);
 
     const [instance] = await db
@@ -484,7 +484,7 @@ export async function cancelCompanyPlan(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
 
     const [instance] = await db
       .select()
@@ -553,7 +553,7 @@ export async function cancelCompanyPlan(
 export async function addPackageToPlan(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
     const data = planPackageSchema.parse(input);
 
     const [instance] = await db
@@ -611,7 +611,7 @@ export async function cancelProjectPlanPackage(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
 
     const [row] = await db
       .select({

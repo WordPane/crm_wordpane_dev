@@ -1,5 +1,6 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -7,7 +8,6 @@ import { z } from "zod";
 import {
   assertCompanyAccess,
   requireSuperAdmin,
-  requireTeam,
   requireUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
@@ -231,7 +231,7 @@ export async function setServiceTeamMembers(
 export async function createCharge(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
     const data = chargeFormSchema.parse(input);
     await assertCompanyAccess(user, data.companyId);
 
@@ -260,7 +260,7 @@ export async function createCharge(input: unknown): Promise<ActionResult> {
 export async function cancelCharge(chargeId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
 
     const [charge] = await db
       .select()
@@ -323,7 +323,7 @@ export async function cancelCharge(chargeId: string): Promise<ActionResult> {
 export async function deleteCharge(chargeId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
 
     const [charge] = await db
       .select()
@@ -379,7 +379,7 @@ export async function deleteCharge(chargeId: string): Promise<ActionResult> {
 export async function updateCharge(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
     const data = updateChargeSchema.parse(input);
 
     const valueCents = parseCurrencyToCents(data.value);
@@ -448,7 +448,8 @@ export async function createChargeFromQuote(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
+    requireTeamModule(user, "orcamentos");
     const data = chargeFromQuoteSchema.parse(input);
 
     const [quote] = await db
@@ -488,7 +489,7 @@ export async function createChargeFromQuote(
 export async function activateService(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
     const data = activateServiceSchema.parse(input);
     await assertCompanyAccess(user, data.companyId);
 
@@ -590,7 +591,7 @@ export async function deactivateService(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
 
     const [companyService] = await db
       .select()
@@ -639,7 +640,7 @@ export async function deactivateService(
 export async function emitChargeInvoice(chargeId: string): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
 
     const [charge] = await db
       .select()
@@ -687,7 +688,7 @@ export async function resendChargeNotification(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "financeiro");
 
     const [charge] = await db
       .select()

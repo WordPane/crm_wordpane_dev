@@ -134,7 +134,7 @@ export default async function PortalAgendaPage({
     <div className="space-y-6">
       <PageHeader
         title="Agenda"
-        description="Vencimentos dos seus projetos, etapas, tarefas e cobranças."
+        description="Reuniões para as quais você foi convidado e vencimentos dos seus projetos, etapas, tarefas e cobranças."
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

@@ -66,6 +66,8 @@ export function MeetingDialog({
   defaultGuestEmail,
   owners,
   currentUserId,
+  companies = [],
+  googleConnected = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -76,6 +78,8 @@ export function MeetingDialog({
   defaultGuestEmail?: string | null;
   owners: Option[];
   currentUserId: string;
+  companies?: Option[];
+  googleConnected?: boolean;
 }) {
   const router = useRouter();
   const isEdit = !!meeting;
@@ -102,7 +106,8 @@ export function MeetingDialog({
           notes: meeting.notes ?? "",
           ownerId: meeting.ownerId ?? "",
           guestEmail: meeting.guestEmail ?? "",
-          sendInvite: false,
+          sendInvite: meeting.googleManaged ? meeting.googleInvite : false,
+          googleMeet: meeting.googleManaged,
         }
       : {
           title: defaultTitle ?? "",
@@ -115,10 +120,14 @@ export function MeetingDialog({
           ownerId: owners.some((o) => o.id === currentUserId) ? currentUserId : "",
           guestEmail: defaultGuestEmail ?? "",
           sendInvite: !!defaultGuestEmail,
+          googleMeet: googleConnected,
+          requestId: crypto.randomUUID(),
         },
   });
   const { errors } = form.formState;
   const guestEmail = useWatch({ control: form.control, name: "guestEmail" });
+
+  const useMeet = useWatch({ control: form.control, name: "googleMeet" });
 
   function onSubmit(values: MeetingFormValues) {
     setError(null);
@@ -137,6 +146,7 @@ export function MeetingDialog({
       if (result.warning) toast.warning(result.warning);
       toast.success(isEdit ? "Reunião atualizada." : "Reunião agendada.");
       onOpenChange(false);
+      if (!isEdit && !dealId && result.id) router.push(`/admin/agenda/reunioes/${result.id}`);
       router.refresh();
     });
   }
@@ -147,7 +157,7 @@ export function MeetingDialog({
         <DialogHeader>
           <DialogTitle>{isEdit ? "Editar reunião" : "Agendar reunião"}</DialogTitle>
           <DialogDescription>
-            A reunião aparece na agenda e vira o próximo contato da oportunidade.
+            {dealId || meeting?.dealId ? "A reunião aparece na Agenda e na oportunidade." : "Escolha o horário, a empresa e o convidado da reunião."}
           </DialogDescription>
         </DialogHeader>
 
@@ -206,14 +216,23 @@ export function MeetingDialog({
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          {!dealId && !meeting?.dealId && companies.length > 0 && <div className="space-y-1.5">
+            <Label htmlFor="mt-company">Empresa</Label>
+            <select id="mt-company" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" {...form.register("companyId")}>
+              <option value="">Sem empresa vinculada</option>
+              {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>}
+          {(googleConnected || meeting?.googleManaged) && (!meeting || meeting.status === "agendada") ? <Controller control={form.control} name="googleMeet" render={({ field }) => (
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={!!field.value}
+              disabled={meeting?.googleManaged} onCheckedChange={value => field.onChange(!!value)} />
+              Gerar link do Google Meet
+            </label>
+          )} /> : <p className="text-xs text-muted-foreground">Para gerar um link do Google Meet, conecte sua conta em Agenda → Google Agenda.</p>}
+          {!useMeet && <div className="space-y-1.5">
             <Label htmlFor="mt-location">Local ou link da chamada</Label>
-            <Input
-              id="mt-location"
-              placeholder="https://meet.google.com/… ou endereço"
-              {...form.register("location")}
-            />
-          </div>
+            <Input id="mt-location" placeholder="Endereço ou link da reunião" {...form.register("location")} />
+          </div>}
 
           <div className="space-y-1.5">
             <Label>Responsável</Label>
@@ -266,7 +285,7 @@ export function MeetingDialog({
                     disabled={!guestEmail}
                     onCheckedChange={(c) => field.onChange(!!c)}
                   />
-                  {isEdit
+                  {useMeet ? "Incluir o cliente no convite do Google Agenda" : isEdit
                     ? "Reenviar o convite atualizado por e-mail"
                     : "Enviar convite de calendário por e-mail"}
                 </label>

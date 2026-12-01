@@ -1,8 +1,9 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 
 import type { SessionUser } from "@/lib/access/permissions";
+import { visibleNotification } from "@/lib/access/notification-scope";
 import { db } from "@/lib/db";
-import { notifications, type Notification } from "@/lib/db/schema";
+import { notifications, users, type Notification } from "@/lib/db/schema";
 
 /** Últimas notificações do usuário, mais recentes primeiro. */
 export async function listNotifications(
@@ -10,9 +11,10 @@ export async function listNotifications(
   limit = 50,
 ): Promise<Notification[]> {
   return db
-    .select()
+    .select(getTableColumns(notifications))
     .from(notifications)
-    .where(eq(notifications.userId, user.id))
+    .innerJoin(users, eq(users.id, notifications.userId))
+    .where(and(eq(notifications.userId, user.id), visibleNotification()))
     .orderBy(desc(notifications.createdAt))
     .limit(limit);
 }
@@ -22,7 +24,8 @@ export async function countUnread(user: SessionUser): Promise<number> {
   const [row] = await db
     .select({ value: sql<number>`count(*)::int` })
     .from(notifications)
-    .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
+    .innerJoin(users, eq(users.id, notifications.userId))
+    .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt), visibleNotification()));
   return row?.value ?? 0;
 }
 
@@ -50,7 +53,8 @@ export async function listRecentUnread(
       createdAt: notifications.createdAt,
     })
     .from(notifications)
-    .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)))
+    .innerJoin(users, eq(users.id, notifications.userId))
+    .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt), visibleNotification()))
     .orderBy(desc(notifications.createdAt))
     .limit(limit);
 }

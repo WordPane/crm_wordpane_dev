@@ -1,12 +1,12 @@
 "use server";
 
+import { requireTeamModule } from "@/lib/access/module-guard";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
   assertCompanyAccess,
   requireSuperAdmin,
-  requireTeam,
   requireUser,
   type SessionUser,
 } from "@/lib/access/permissions";
@@ -75,7 +75,7 @@ export async function updateDemandStatus(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "demandas");
     const demand = await getScopedDemand(user, demandId);
     if (!demand) return { error: "Demanda não encontrada." };
     demandStatusUpdateSchema.parse({ status });
@@ -127,7 +127,7 @@ export async function updateDemandStatus(
 export async function assignDemand(demandId: string, assigneeId: string | null): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "demandas");
     const demand = await getScopedDemand(user, demandId);
     if (!demand) return { error: "Demanda não encontrada." };
     const notice = { type: "demand.assigned", title: "Demanda atribuída a você", body: demand.title, href: `/admin/demandas/${demandId}` };
@@ -158,7 +158,8 @@ export async function convertDemandToTask(
 ): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireTeamModule(user, "demandas");
+    requireTeamModule(user, "tarefas");
     const demand = await getScopedDemand(user, demandId);
     if (!demand) return { error: "Demanda não encontrada." };
     if (demand.taskId) {

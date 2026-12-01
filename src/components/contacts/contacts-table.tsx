@@ -1,5 +1,7 @@
 "use client";
 
+import { RelatedRecordLink } from "@/components/related-record-link";
+
 import {
   Mail,
   MessageCircle,
@@ -11,7 +13,6 @@ import {
   Trash2,
   UsersRound,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -46,6 +47,7 @@ export function ContactsTable({
   companyId,
   companies,
   showCompany = false,
+  canOpenCompany = false,
   emptyText = "Nenhum contato cadastrado.",
 }: {
   contacts: ContactItem[];
@@ -54,6 +56,7 @@ export function ContactsTable({
   /** Clientes para escolher ao criar (página geral). */
   companies?: { id: string; name: string }[];
   showCompany?: boolean;
+  canOpenCompany?: boolean;
   emptyText?: string;
 }) {
   const router = useRouter();
@@ -84,7 +87,7 @@ export function ContactsTable({
                 {showCompany && <TableHead>Cliente</TableHead>}
                 <TableHead>Telefone</TableHead>
                 <TableHead>E-mail</TableHead>
-                <TableHead className="text-right">Oportunidades</TableHead>
+                {contacts[0]?.dealCount != null && <TableHead className="text-right">Oportunidades</TableHead>}
                 <TableHead className="w-12 pr-4" />
               </TableRow>
             </TableHeader>
@@ -117,12 +120,12 @@ export function ContactsTable({
                     </TableCell>
                     {showCompany && (
                       <TableCell label="Cliente">
-                        <Link
+                        <RelatedRecordLink enabled={canOpenCompany}
                           href={`/admin/clientes/${c.companyId}?tab=contatos`}
                           className="text-muted-foreground hover:text-primary"
                         >
                           {c.companyName}
-                        </Link>
+                        </RelatedRecordLink>
                       </TableCell>
                     )}
                     <TableCell label="Telefone">
@@ -163,9 +166,9 @@ export function ContactsTable({
                         <span className="text-muted-foreground">—</span>
                       )}
                     </TableCell>
-                    <TableCell label="Oportunidades" className="text-right text-muted-foreground tabular-nums">
+                    {c.dealCount !== null && <TableCell label="Oportunidades" className="text-right text-muted-foreground tabular-nums">
                       {c.dealCount}
-                    </TableCell>
+                    </TableCell>}
                     <TableCell data-row-menu="" label="Ações" className="pr-4">
                       <DropdownMenu>
                         <DropdownMenuTrigger
