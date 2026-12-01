@@ -123,242 +123,251 @@ export function DemandList({
   return (
     <>
       <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-        <div className="overflow-x-auto">
-          <Table className="min-w-[44rem]">
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="whitespace-nowrap pl-4">Demanda</TableHead>
-                {showCompany && <TableHead className="whitespace-nowrap">Empresa</TableHead>}
-                <TableHead className="whitespace-nowrap">Categoria</TableHead>
-                <TableHead className="whitespace-nowrap">Prioridade</TableHead>
-                <TableHead className="whitespace-nowrap">Status</TableHead>
-                <TableHead className="whitespace-nowrap">Autor</TableHead>
-                <TableHead className="whitespace-nowrap pr-4">Data</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {demands.map((demand) => {
-                const expanded = expandedId === demand.id;
-                return [
-                  <TableRow
-                    key={demand.id}
-                    className="cursor-pointer"
-                    onClick={() => setExpandedId(expanded ? null : demand.id)}
-                  >
-                    <TableCell className="whitespace-nowrap pl-4">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+        <Table responsive>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-4">Demanda</TableHead>
+              {showCompany && <TableHead>Empresa</TableHead>}
+              <TableHead>Categoria</TableHead>
+              <TableHead>Prioridade</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Autor</TableHead>
+              <TableHead className="pr-4">Data</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {demands.map((demand) => {
+              const expanded = expandedId === demand.id;
+              return [
+                <TableRow
+                  key={demand.id}
+                  className="cursor-pointer"
+                  onClick={() => setExpandedId(expanded ? null : demand.id)}
+                >
+                  <TableCell className="pl-4">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        className="inline-flex min-w-0 items-center gap-1.5 text-left font-medium text-foreground hover:text-primary"
+                        aria-expanded={expanded}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setExpandedId(expanded ? null : demand.id);
+                        }}
+                      >
                         <ChevronDown
                           className={cn(
-                            "size-3.5 text-muted-foreground transition-transform",
+                            "size-3.5 shrink-0 text-muted-foreground transition-transform",
                             !expanded && "-rotate-90",
                           )}
                         />
-                        {demand.title}
-                        {(demand.sla.responseOverdue || demand.sla.resolutionOverdue) && (
-                          <span className="chip border-destructive/30 bg-destructive/10 text-destructive">
-                            {demand.sla.resolutionOverdue ? "Solução atrasada" : "Primeira resposta atrasada"}
-                          </span>
-                        )}
-                        {demand.attachments.length > 0 && (
-                          <span
-                            className="inline-flex items-center gap-0.5 text-xs font-normal text-muted-foreground"
-                            title={`${demand.attachments.length} ${
-                              demand.attachments.length === 1
-                                ? "anexo"
-                                : "anexos"
-                            }`}
-                          >
-                            <Paperclip className="size-3.5" />
-                            {demand.attachments.length}
-                          </span>
-                        )}
-                        {demand.thread.messageCount > 0 && (
-                          <span
-                            className="inline-flex items-center gap-0.5 text-xs font-normal text-muted-foreground"
-                            title={`${demand.thread.messageCount} ${
-                              demand.thread.messageCount === 1 ? "mensagem" : "mensagens"
-                            }`}
-                          >
-                            <MessageSquare className="size-3.5" />
-                            {demand.thread.messageCount}
-                          </span>
-                        )}
-                        {demand.thread.lastFrom === "client" &&
-                          demand.status !== "concluida" &&
-                          demand.status !== "encerrada" && demand.status !== "recusada" && (
-                            <span className="chip border-amber-400/30 bg-amber-400/10 text-[11px] text-amber-700 dark:text-amber-300">
-                              Aguardando resposta
-                            </span>
-                          )}
-                      </span>
-                    </TableCell>
-                    {showCompany && (
-                      <TableCell className="whitespace-nowrap">
-                        <Link
-                          href={`/admin/clientes/${demand.companyId}`}
-                          className="text-muted-foreground transition-colors hover:text-foreground"
-                          onClick={(event) => event.stopPropagation()}
+                        <span>{demand.title}</span>
+                      </button>
+                      {(demand.sla.responseOverdue || demand.sla.resolutionOverdue) && (
+                        <span className="chip border-destructive/30 bg-destructive/10 text-destructive">
+                          {demand.sla.resolutionOverdue ? "Solução atrasada" : "Primeira resposta atrasada"}
+                        </span>
+                      )}
+                      {demand.attachments.length > 0 && (
+                        <span
+                          className="inline-flex items-center gap-0.5 text-xs font-normal text-muted-foreground"
+                          title={`${demand.attachments.length} ${
+                            demand.attachments.length === 1
+                              ? "anexo"
+                              : "anexos"
+                          }`}
                         >
-                          {demand.companyName}
-                        </Link>
-                      </TableCell>
-                    )}
-                    <TableCell className="whitespace-nowrap">
-                      <DemandCategoryChip category={demand.category} />
+                          <Paperclip className="size-3.5" />
+                          {demand.attachments.length}
+                        </span>
+                      )}
+                      {demand.thread.messageCount > 0 && (
+                        <span
+                          className="inline-flex items-center gap-0.5 text-xs font-normal text-muted-foreground"
+                          title={`${demand.thread.messageCount} ${
+                            demand.thread.messageCount === 1 ? "mensagem" : "mensagens"
+                          }`}
+                        >
+                          <MessageSquare className="size-3.5" />
+                          {demand.thread.messageCount}
+                        </span>
+                      )}
+                      {demand.thread.lastFrom === "client" &&
+                        demand.status !== "concluida" &&
+                        demand.status !== "encerrada" && demand.status !== "recusada" && (
+                          <span className="chip border-amber-400/30 bg-amber-400/10 text-[11px] text-amber-700 dark:text-amber-300">
+                            Aguardando resposta
+                          </span>
+                        )}
+                    </div>
+                  </TableCell>
+                  {showCompany && (
+                    <TableCell label="Empresa">
+                      <Link
+                        href={`/admin/clientes/${demand.companyId}`}
+                        className="text-muted-foreground transition-colors hover:text-foreground"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {demand.companyName}
+                      </Link>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <PriorityChip priority={demand.priority} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <DemandStatusChip status={demand.status} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {demand.authorName ?? "—"}
-                    </TableCell>
-                    <TableCell
-                      className="whitespace-nowrap pr-4 text-muted-foreground"
-                      title={formatDate(demand.createdAt)}
-                    >
-                      {timeAgo(demand.createdAt)}
-                    </TableCell>
-                  </TableRow>,
-                expanded ? (
-                  <TableRow
-                    key={`${demand.id}-detail`}
-                    className="hover:bg-transparent"
+                  )}
+                  <TableCell label="Categoria">
+                    <DemandCategoryChip category={demand.category} />
+                  </TableCell>
+                  <TableCell label="Prioridade">
+                    <PriorityChip priority={demand.priority} />
+                  </TableCell>
+                  <TableCell label="Status">
+                    <DemandStatusChip status={demand.status} />
+                  </TableCell>
+                  <TableCell label="Autor" className="text-muted-foreground">
+                    {demand.authorName ?? "—"}
+                  </TableCell>
+                  <TableCell
+                    label="Data"
+                    className="pr-4 text-muted-foreground"
+                    title={formatDate(demand.createdAt)}
                   >
-                    <TableCell
-                      colSpan={colSpan}
-                      className="bg-foreground/[0.02] align-top"
-                    >
-                      <div className="space-y-4 py-2">
-                        {demand.projectId && demand.projectName && (
-                          <p className="text-xs text-muted-foreground">
-                            Projeto:{" "}
-                            <Link
-                              href={`/admin/projetos/${demand.projectId}`}
-                              className="font-medium text-primary hover:underline"
-                            >
-                              {demand.projectName}
-                            </Link>
-                          </p>
-                        )}
-                        <p className="max-w-3xl text-sm whitespace-pre-wrap text-muted-foreground">
-                          {demand.description}
-                        </p>
-                        {demand.attachments.length > 0 && (
-                          <ul className="space-y-1.5">
-                            {demand.attachments.map((file) => (
-                              <li key={file.id}>
-                                <a
-                                  href={`/api/files/${file.id}`}
-                                  className="inline-flex max-w-full items-center gap-2 text-sm text-primary transition-colors hover:underline"
-                                >
-                                  <Paperclip className="size-3.5 shrink-0" />
-                                  <span className="truncate">
-                                    {file.fileName}
-                                  </span>
-                                  <span className="shrink-0 text-xs text-muted-foreground">
-                                    {formatFileSize(file.fileSize)}
-                                  </span>
-                                </a>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        <div className="flex flex-wrap items-center gap-3">
-                          <Button
-                            size="sm"
-                            render={<Link href={`/admin/demandas/${demand.id}`} />}
+                    {timeAgo(demand.createdAt)}
+                  </TableCell>
+                </TableRow>,
+              expanded ? (
+                <TableRow
+                  key={`${demand.id}-detail`}
+                  className="hover:bg-transparent"
+                >
+                  <TableCell
+                    colSpan={colSpan}
+                    className="bg-foreground/[0.02] align-top"
+                  >
+                    <div className="space-y-4 py-2">
+                      {demand.projectId && demand.projectName && (
+                        <p className="text-xs text-muted-foreground">
+                          Projeto:{" "}
+                          <Link
+                            href={`/admin/projetos/${demand.projectId}`}
+                            className="font-medium text-primary hover:underline"
                           >
-                            <MessageSquare />
-                            Abrir conversa
-                          </Button>
-                          <Select
-                            value={demand.status}
-                            disabled={pending}
-                            onValueChange={(value) =>
-                              changeStatus(demand, value as Demand["status"])
+                            {demand.projectName}
+                          </Link>
+                        </p>
+                      )}
+                      <p className="max-w-3xl text-sm whitespace-pre-wrap text-muted-foreground">
+                        {demand.description}
+                      </p>
+                      {demand.attachments.length > 0 && (
+                        <ul className="space-y-1.5">
+                          {demand.attachments.map((file) => (
+                            <li key={file.id}>
+                              <a
+                                href={`/api/files/${file.id}`}
+                                className="inline-flex max-w-full items-center gap-2 text-sm text-primary transition-colors hover:underline"
+                              >
+                                <Paperclip className="size-3.5 shrink-0" />
+                                <span className="truncate">
+                                  {file.fileName}
+                                </span>
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                  {formatFileSize(file.fileSize)}
+                                </span>
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          size="sm"
+                          render={<Link href={`/admin/demandas/${demand.id}`} />}
+                        >
+                          <MessageSquare />
+                          Abrir conversa
+                        </Button>
+                        <Select
+                          value={demand.status}
+                          disabled={pending}
+                          onValueChange={(value) =>
+                            changeStatus(demand, value as Demand["status"])
+                          }
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            aria-label="Mudar status da demanda"
+                          >
+                            <SelectValue>
+                              {(value: string | null) => {
+                                const s = demandStatuses.find(
+                                  (s) => s === value,
+                                );
+                                return s ? demandStatusLabels[s] : "";
+                              }}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {demandStatuses.map((s) => (
+                              <SelectItem key={s} value={s}>
+                                {demandStatusLabels[s]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+
+                        {demand.taskId ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            render={
+                              <Link href={`/admin/tarefas/${demand.taskId}`} />
                             }
                           >
-                            <SelectTrigger
-                              size="sm"
-                              aria-label="Mudar status da demanda"
-                            >
-                              <SelectValue>
-                                {(value: string | null) => {
-                                  const s = demandStatuses.find(
-                                    (s) => s === value,
-                                  );
-                                  return s ? demandStatusLabels[s] : "";
-                                }}
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {demandStatuses.map((s) => (
-                                <SelectItem key={s} value={s}>
-                                  {demandStatusLabels[s]}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            <ExternalLink />
+                            Ver tarefa vinculada
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={pending}
+                            onClick={() => setConverting(demand)}
+                          >
+                            <ArrowRightLeft />
+                            Converter em tarefa
+                          </Button>
+                        )}
 
-                          {demand.taskId ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              render={
-                                <Link href={`/admin/tarefas/${demand.taskId}`} />
-                              }
-                            >
-                              <ExternalLink />
-                              Ver tarefa vinculada
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={pending}
-                              onClick={() => setConverting(demand)}
-                            >
-                              <ArrowRightLeft />
-                              Converter em tarefa
-                            </Button>
-                          )}
-
-                          {canManage && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={pending}
-                              onClick={() => setEditing(demand)}
-                            >
-                              <Pencil />
-                              Editar
-                            </Button>
-                          )}
-                          {canManage && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={pending}
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => setDeleting(demand)}
-                            >
-                              <Trash2 />
-                              Excluir
-                            </Button>
-                          )}
-                        </div>
+                        {canManage && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={pending}
+                            onClick={() => setEditing(demand)}
+                          >
+                            <Pencil />
+                            Editar
+                          </Button>
+                        )}
+                        {canManage && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={pending}
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => setDeleting(demand)}
+                          >
+                            <Trash2 />
+                            Excluir
+                          </Button>
+                        )}
                       </div>
-                    </TableCell>
-                  </TableRow>
-                ) : null,
-              ];
-            })}
-          </TableBody>
-          </Table>
-        </div>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : null,
+            ];
+          })}
+        </TableBody>
+        </Table>
       </div>
 
       {converting && (

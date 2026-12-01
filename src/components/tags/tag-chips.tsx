@@ -6,14 +6,14 @@ export function TagChip({ tag, className }: { tag: TagItem; className?: string }
   return (
     <span
       className={cn(
-        "inline-flex max-w-40 items-center gap-1 rounded-md border px-1.5 py-px text-[0.7rem] leading-4 font-medium text-foreground/85",
+        "inline-flex min-w-0 max-w-[min(100%,10rem)] items-center gap-1 rounded-md border px-1.5 py-px text-[0.7rem] leading-4 font-medium text-foreground/85",
         className,
       )}
       style={{ backgroundColor: `${tag.color}1f`, borderColor: `${tag.color}59` }}
       title={tag.name}
     >
       <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
-      <span className="truncate">{tag.name}</span>
+      <span className="whitespace-normal wrap-anywhere">{tag.name}</span>
     </span>
   );
 }

@@ -90,34 +90,32 @@ export default async function PublicQuotePage({
           <CardHeader>
             <CardTitle>Itens do orçamento</CardTitle>
           </CardHeader>
-          <div className="overflow-x-auto">
-            <Table className="min-w-[40rem]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="whitespace-nowrap pl-4">Descrição</TableHead>
-                  <TableHead className="whitespace-nowrap text-right">Qtd.</TableHead>
-                  <TableHead className="whitespace-nowrap text-right">Valor unit.</TableHead>
-                  <TableHead className="whitespace-nowrap pr-4 text-right">Total</TableHead>
+          <Table responsive>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-4">Descrição</TableHead>
+                <TableHead className="text-right">Qtd.</TableHead>
+                <TableHead className="text-right">Valor unit.</TableHead>
+                <TableHead className="pr-4 text-right">Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell className="pl-4">{item.description}</TableCell>
+                  <TableCell label="Quantidade" className="text-right">
+                    {formatQuantity(item.quantity)}
+                  </TableCell>
+                  <TableCell label="Valor unitário" className="text-right">
+                    {formatCurrency(item.unitPriceCents)}
+                  </TableCell>
+                  <TableCell label="Total" className="pr-4 text-right font-medium">
+                    {formatCurrency(item.totalCents)}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="whitespace-nowrap pl-4">{item.description}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
-                      {formatQuantity(item.quantity)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right">
-                      {formatCurrency(item.unitPriceCents)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap pr-4 text-right font-medium">
-                      {formatCurrency(item.totalCents)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
           <CardContent className="space-y-1 border-t border-border pt-4 text-sm">
             <div className="flex justify-between text-muted-foreground">
               <span>Subtotal</span>

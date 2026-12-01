@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
 import { createElement, useRef, useState, useTransition, type ChangeEvent } from "react";
 import { toast } from "sonner";
 
@@ -110,13 +111,13 @@ function AttachmentCard({
   );
 
   return (
-    <div className="group relative flex flex-col gap-3 rounded-xl bg-foreground/[0.02] p-4 ring-1 ring-foreground/10 transition-colors hover:bg-foreground/[0.04]">
+    <div className="group relative flex min-w-0 flex-col gap-3 rounded-xl bg-foreground/[0.02] p-4 ring-1 ring-foreground/10 transition-colors hover:bg-foreground/[0.04]">
       {canDelete && (
         <Button
           variant="ghost"
           size="icon-xs"
           aria-label={`Excluir ${attachment.fileName}`}
-          className="absolute top-2 right-2 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+          className="absolute top-2 right-2 text-muted-foreground hover:text-destructive sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
           onClick={(e) => {
             e.preventDefault();
             onDelete();
@@ -128,15 +129,15 @@ function AttachmentCard({
 
       <a
         href={`/api/files/${attachment.id}`}
-        className="flex flex-1 flex-col gap-3"
+        className="block min-w-0"
         title={attachment.fileName}
       >
-        <div className="flex items-start gap-3">
+        <div className={cn("flex items-start gap-3", canDelete && "pr-5")}>
           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
             <FileTypeIcon mimeType={attachment.mimeType} className="size-5 text-primary" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-foreground">
+            <p className="text-sm font-medium wrap-anywhere text-foreground">
               {attachment.fileName}
             </p>
             <p className="text-xs text-muted-foreground">
@@ -144,23 +145,22 @@ function AttachmentCard({
             </p>
           </div>
         </div>
-
-        <div className="space-y-0.5 text-xs text-muted-foreground">
-          <p className="truncate">{attachment.uploader?.name ?? "—"}</p>
-          <p>{formatDateTime(attachment.createdAt)}</p>
-          {attachment.taskTitle && attachment.taskId && (
-            <p className="truncate">
-              <Link
-                href={`${taskHrefBase}/${attachment.taskId}`}
-                onClick={(e) => e.stopPropagation()}
-                className="transition-colors hover:text-foreground"
-              >
-                {attachment.taskTitle}
-              </Link>
-            </p>
-          )}
-        </div>
       </a>
+      <div className="space-y-0.5 text-xs text-muted-foreground">
+        <p className="truncate">{attachment.uploader?.name ?? "—"}</p>
+        <p>{formatDateTime(attachment.createdAt)}</p>
+        {attachment.taskTitle && attachment.taskId && (
+          <p className="truncate">
+            <Link
+              href={`${taskHrefBase}/${attachment.taskId}`}
+              onClick={(e) => e.stopPropagation()}
+              className="transition-colors hover:text-foreground"
+            >
+              {attachment.taskTitle}
+            </Link>
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -324,23 +324,21 @@ export function AttachmentList({
           </p>
         </div>
       ) : layout === "grid" ? (
-        <div className="max-h-[420px] overflow-y-auto pr-1">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {attachments.map((attachment) => (
-              <AttachmentCard
-                key={attachment.id}
-                attachment={attachment}
-                readOnly={readOnly}
-                currentUserId={currentUserId}
-                currentUserRole={currentUserRole}
-                taskHrefBase={taskHrefBase}
-                onDelete={() => setDeleting(attachment)}
-              />
-            ))}
-          </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {attachments.map((attachment) => (
+            <AttachmentCard
+              key={attachment.id}
+              attachment={attachment}
+              readOnly={readOnly}
+              currentUserId={currentUserId}
+              currentUserRole={currentUserRole}
+              taskHrefBase={taskHrefBase}
+              onDelete={() => setDeleting(attachment)}
+            />
+          ))}
         </div>
       ) : (
-        <ul className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+        <ul className="space-y-2">
           {attachments.map((attachment) => (
             <AttachmentRow
               key={attachment.id}

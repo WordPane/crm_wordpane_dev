@@ -146,61 +146,61 @@ export default async function FinanceReportsPage({
         </CardHeader>
         <CardContent className="space-y-6">
           <CashflowChart months={report.months} />
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Mês</TableHead>
-                  <TableHead className="text-right">Recebido</TableHead>
-                  <TableHead className="text-right">Despesas</TableHead>
-                  <TableHead className="text-right">Resultado</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {report.months.map((m) => {
-                  const result = m.receivedCents - m.expenseCents;
-                  return (
-                    <TableRow key={m.key}>
-                      <TableCell>{monthName(m.key)}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(m.receivedCents)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(m.expenseCents)}
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          "text-right font-medium tabular-nums",
-                          result < 0 && "text-red-700 dark:text-red-300",
-                        )}
-                      >
-                        {formatCurrency(result)}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell>Total</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCurrency(totals.receivedCents)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCurrency(totals.expenseCents)}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "text-right tabular-nums",
-                      totals.resultCents < 0 && "text-red-700 dark:text-red-300",
-                    )}
-                  >
-                    {formatCurrency(totals.resultCents)}
-                  </TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
-          </div>
+          <Table responsive>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Mês</TableHead>
+                <TableHead className="text-right">Recebido</TableHead>
+                <TableHead className="text-right">Despesas</TableHead>
+                <TableHead className="text-right">Resultado</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {report.months.map((m) => {
+                const result = m.receivedCents - m.expenseCents;
+                return (
+                  <TableRow key={m.key}>
+                    <TableCell>{monthName(m.key)}</TableCell>
+                    <TableCell label="Recebido" className="text-right tabular-nums">
+                      {formatCurrency(m.receivedCents)}
+                    </TableCell>
+                    <TableCell label="Despesas" className="text-right tabular-nums">
+                      {formatCurrency(m.expenseCents)}
+                    </TableCell>
+                    <TableCell
+                      label="Resultado"
+                      className={cn(
+                        "text-right font-medium tabular-nums",
+                        result < 0 && "text-red-700 dark:text-red-300",
+                      )}
+                    >
+                      {formatCurrency(result)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+            <TableFooter>
+              <TableRow>
+                <TableCell>Total</TableCell>
+                <TableCell label="Recebido" className="text-right tabular-nums">
+                  {formatCurrency(totals.receivedCents)}
+                </TableCell>
+                <TableCell label="Despesas" className="text-right tabular-nums">
+                  {formatCurrency(totals.expenseCents)}
+                </TableCell>
+                <TableCell
+                  label="Resultado"
+                  className={cn(
+                    "text-right tabular-nums",
+                    totals.resultCents < 0 && "text-red-700 dark:text-red-300",
+                  )}
+                >
+                  {formatCurrency(totals.resultCents)}
+                </TableCell>
+              </TableRow>
+            </TableFooter>
+          </Table>
         </CardContent>
       </Card>
 

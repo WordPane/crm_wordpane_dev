@@ -41,8 +41,9 @@ export function SettingsTabs({
       className="gap-6 xl:flex-row! xl:items-start"
     >
       <TabsList
+        aria-label="Seções de configurações"
         variant="line"
-        className="h-auto! w-full justify-start gap-1 overflow-x-auto p-0 xl:sticky xl:top-20 xl:w-52 xl:shrink-0 xl:flex-col xl:items-stretch"
+        className="h-auto! w-full justify-start gap-1 flex-wrap p-0 xl:sticky xl:top-20 xl:w-52 xl:shrink-0 xl:flex-col xl:flex-nowrap xl:items-stretch"
       >
         {tabs.map((t) => (
           <TabsTrigger

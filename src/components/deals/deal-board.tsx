@@ -3,7 +3,8 @@
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useDraggable,
   useDroppable,
   useSensor,
@@ -123,7 +124,8 @@ export function DealBoard({
       ),
   );
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
   );
 
   const term = search.trim().toLowerCase();
@@ -206,7 +208,7 @@ export function DealBoard({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -314,7 +316,12 @@ export function DealBoard({
           onDragEnd={handleDragEnd}
           onDragCancel={() => setActiveDeal(null)}
         >
-          <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3">
+          <div
+            role="region"
+            aria-label="Etapas do funil de vendas"
+            tabIndex={0}
+            className="flex w-full min-w-0 gap-3 overflow-x-auto overscroll-x-contain rounded-xl px-1 pt-1 pb-3 focus-visible:outline-2 focus-visible:outline-ring"
+          >
             {columns.map((column) => (
               <StageColumn
                 key={column.stage.id}
@@ -431,7 +438,7 @@ function StageColumn({
     <section
       ref={setNodeRef}
       className={cn(
-        "flex w-72 shrink-0 flex-col gap-2 rounded-xl p-2 ring-1 transition-colors",
+        "flex w-72 max-w-full shrink-0 flex-col gap-2 rounded-xl p-2 ring-1 transition-colors",
         isOver ? "bg-primary/5 ring-primary/40" : "bg-foreground/[0.03] ring-foreground/5",
       )}
     >
@@ -482,19 +489,12 @@ function DraggableDealCard({
   onMove: (dealId: string, stageId: string) => void;
   onOpen: (dealId: string) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({ id: deal.id });
+  const { listeners, setNodeRef, isDragging } = useDraggable({ id: deal.id });
 
   return (
     <div
       ref={setNodeRef}
-      style={
-        transform
-          ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
-          : undefined
-      }
       {...listeners}
-      {...attributes}
       className={cn("cursor-grab active:cursor-grabbing", isDragging && "opacity-40")}
     >
       <DealCardBody
@@ -509,6 +509,8 @@ function DraggableDealCard({
                   size="icon-xs"
                   aria-label="Mover oportunidade"
                   disabled={pending}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
                 />
               }
             >
@@ -588,7 +590,8 @@ function DealCardBody({
             href={wa}
             target="_blank"
             rel="noreferrer"
-            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
             className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-green transition-colors hover:bg-green/10"
             aria-label={`Abrir WhatsApp de ${deal.contactName}`}
           >
@@ -634,94 +637,90 @@ function DealTable({
     ? [...deals].sort((a, b) => (b.score?.score ?? -1) - (a.score?.score ?? -1))
     : deals;
   return (
-    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-      <div className="overflow-x-auto">
-        <Table className="min-w-[60rem]">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-4">Oportunidade</TableHead>
-              <TableHead>
-                <button
-                  type="button"
-                  onClick={() => setByScore((v) => !v)}
-                  className={cn(
-                    "inline-flex items-center gap-1 hover:text-foreground",
-                    byScore && "text-foreground",
-                  )}
-                  aria-pressed={byScore}
-                  title="Ordenar pela pontuação"
-                >
-                  Pontuação
-                  <ArrowDownWideNarrow className="size-3.5" />
-                </button>
-              </TableHead>
-              <TableHead>Etapa</TableHead>
-              <TableHead className="text-right">Valor</TableHead>
-              <TableHead>Origem</TableHead>
-              <TableHead>Próximo contato</TableHead>
-              <TableHead>Previsão</TableHead>
-              <TableHead className="pr-4">Responsável</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((d) => {
-              const stage = d.stageId ? stageById.get(d.stageId) : undefined;
-              return (
-                <TableRow key={d.id}>
-                  <TableCell className="pl-4">
-                    <Link
-                      href={`/admin/vendas/${d.id}`}
-                      onClick={(e) => openPeek(e, d.id, onOpen)}
-                      className="block font-medium hover:text-primary"
-                    >
-                      {d.title}
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        {d.contactName}
-                        {(d.companyName ?? d.contactCompany) &&
-                          ` · ${d.companyName ?? d.contactCompany}`}
-                      </span>
-                    </Link>
-                    <TagChips tags={d.tags} max={3} className="mt-1" />
-                  </TableCell>
-                  <TableCell>
-                    {d.score ? <LeadScoreBadge score={d.score} /> : "—"}
-                  </TableCell>
-                  <TableCell>
-                    {stage ? (
-                      <StatusColorChip name={stage.name} color={stage.color} />
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCurrency(d.valueCents)}
-                    {d.recurring && (
-                      <span className="text-xs text-muted-foreground">/mês</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {dealSourceLabels[d.source]}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "whitespace-nowrap text-muted-foreground",
-                      isPast(d.nextContactAt) && !d.closedAt && "text-red-700 dark:text-red-300",
-                    )}
-                  >
-                    {d.nextContactAt ? formatDateTime(d.nextContactAt) : "—"}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">
-                    {d.expectedCloseDate ? formatDate(d.expectedCloseDate) : "—"}
-                  </TableCell>
-                  <TableCell className="pr-4 text-muted-foreground">
-                    {d.ownerName ?? "—"}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+    <div className="min-w-0 rounded-xl bg-card ring-1 ring-foreground/10">
+      <div className="flex justify-end border-b px-3 py-2">
+        <Button
+          variant={byScore ? "secondary" : "ghost"}
+          size="sm"
+          aria-pressed={byScore}
+          onClick={() => setByScore((value) => !value)}
+        >
+          <ArrowDownWideNarrow />
+          Ordenar por pontuação
+        </Button>
       </div>
+      <Table responsive>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="pl-4">Oportunidade</TableHead>
+            <TableHead aria-sort={byScore ? "descending" : "none"}>Pontuação</TableHead>
+            <TableHead>Etapa</TableHead>
+            <TableHead className="text-right">Valor</TableHead>
+            <TableHead>Origem</TableHead>
+            <TableHead>Próximo contato</TableHead>
+            <TableHead>Previsão</TableHead>
+            <TableHead className="pr-4">Responsável</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((d) => {
+            const stage = d.stageId ? stageById.get(d.stageId) : undefined;
+            return (
+              <TableRow key={d.id}>
+                <TableCell className="pl-4">
+                  <Link
+                    href={`/admin/vendas/${d.id}`}
+                    onClick={(e) => openPeek(e, d.id, onOpen)}
+                    className="block font-medium hover:text-primary"
+                  >
+                    {d.title}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {d.contactName}
+                      {(d.companyName ?? d.contactCompany) &&
+                        ` · ${d.companyName ?? d.contactCompany}`}
+                    </span>
+                  </Link>
+                  <TagChips tags={d.tags} max={3} className="mt-1" />
+                </TableCell>
+                <TableCell label="Pontuação">
+                  {d.score ? <LeadScoreBadge score={d.score} /> : "—"}
+                </TableCell>
+                <TableCell label="Etapa">
+                  {stage ? (
+                    <StatusColorChip name={stage.name} color={stage.color} />
+                  ) : (
+                    "—"
+                  )}
+                </TableCell>
+                <TableCell label="Valor" className="text-right tabular-nums">
+                  {formatCurrency(d.valueCents)}
+                  {d.recurring && (
+                    <span className="text-xs text-muted-foreground">/mês</span>
+                  )}
+                </TableCell>
+                <TableCell label="Origem" className="text-muted-foreground">
+                  {dealSourceLabels[d.source]}
+                </TableCell>
+                <TableCell
+                  label="Próximo contato"
+                  className={cn(
+                    "text-muted-foreground",
+                    isPast(d.nextContactAt) && !d.closedAt && "text-red-700 dark:text-red-300",
+                  )}
+                >
+                  {d.nextContactAt ? formatDateTime(d.nextContactAt) : "—"}
+                </TableCell>
+                <TableCell label="Previsão" className="text-muted-foreground">
+                  {d.expectedCloseDate ? formatDate(d.expectedCloseDate) : "—"}
+                </TableCell>
+                <TableCell label="Responsável" className="pr-4 text-muted-foreground">
+                  {d.ownerName ?? "—"}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
     </div>
   );
 }

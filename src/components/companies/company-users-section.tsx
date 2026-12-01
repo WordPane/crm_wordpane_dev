@@ -112,81 +112,79 @@ export function CompanyUsersSection({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <Table className="min-w-[48rem]">
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="whitespace-nowrap pl-4">Nome</TableHead>
-                  <TableHead className="whitespace-nowrap">E-mail</TableHead>
-                  <TableHead className="whitespace-nowrap">Cargo</TableHead>
-                  <TableHead className="whitespace-nowrap">Telefone</TableHead>
-                  <TableHead className="whitespace-nowrap">Status</TableHead>
-                  <TableHead className="w-10 whitespace-nowrap pr-4" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {users.map((u) => (
-                  <TableRow key={u.id}>
-                    <TableCell className="whitespace-nowrap pl-4 font-medium">
-                      <span className="flex items-center gap-2">
-                        {u.name}
-                        {u.isCompanyAdmin && <CompanyAdminChip />}
-                      </span>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {u.email}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {u.position ?? "—"}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {u.phone ?? "—"}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <UserStatusChip status={u.status} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap pr-4">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Ações"
-                            />
-                          }
+          <Table responsive>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-4">Nome</TableHead>
+                <TableHead>E-mail</TableHead>
+                <TableHead>Cargo</TableHead>
+                <TableHead>Telefone</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-12 pr-4"><span className="sr-only">Ações</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {users.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell className="pl-4 font-medium">
+                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      {u.name}
+                      {u.isCompanyAdmin && <CompanyAdminChip />}
+                    </span>
+                  </TableCell>
+                  <TableCell label="E-mail" className="text-muted-foreground">
+                    {u.email}
+                  </TableCell>
+                  <TableCell label="Cargo" className="text-muted-foreground">
+                    {u.position ?? "—"}
+                  </TableCell>
+                  <TableCell label="Telefone" className="text-muted-foreground">
+                    {u.phone ?? "—"}
+                  </TableCell>
+                  <TableCell label="Status">
+                    <UserStatusChip status={u.status} />
+                  </TableCell>
+                  <TableCell label="Ações" className="pr-4">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Ações de ${u.name}`}
+                          />
+                        }
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setEditing(u);
+                            setDialogOpen(true);
+                          }}
                         >
-                          <MoreHorizontal className="size-4" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
+                          <Pencil />
+                          Editar
+                        </DropdownMenuItem>
+                        {canImpersonate && u.status !== "suspended" && (
                           <DropdownMenuItem
                             onClick={() => {
-                              setEditing(u);
-                              setDialogOpen(true);
+                              toast.info(`Acessando como ${u.name}...`);
+                              impersonateUser(u.id);
                             }}
                           >
-                            <Pencil />
-                            Editar
+                            <LogIn />
+                            Acessar como
                           </DropdownMenuItem>
-                          {canImpersonate && u.status !== "suspended" && (
-                            <DropdownMenuItem
-                              onClick={() => {
-                                toast.info(`Acessando como ${u.name}...`);
-                                impersonateUser(u.id);
-                              }}
-                            >
-                              <LogIn />
-                              Acessar como
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </CardContent>
 

@@ -102,6 +102,10 @@ A ordem sugerida vai do maior impacto para o menor.
   data no portal).
 - [ ] **Metas de vendas** por usuário/mês, com progresso no dashboard.
 
+**Proposta para múltiplos funis.** Hoje o CRM tem um conjunto de etapas compartilhado. Quando duas frentes usam as mesmas etapas, etiquetas e o filtro do quadro permitem acompanhá-las separadamente. Para processos com etapas próprias, como venda de projetos sob medida e contratação de manutenção, faz sentido ter um seletor de funil.
+
+A implantação proposta começa com um funil padrão que receba as etapas e oportunidades atuais, preservando seus identificadores, histórico e vínculos com orçamentos. Cada novo funil teria suas etapas, probabilidades e destinos de ganho e perda. A captação de leads precisaria de um funil de destino e de uma regra de duplicidade por funil. O quadro, a previsão, os indicadores e os lembretes manteriam o escopo de acesso do usuário. A próxima decisão é quais processos comerciais realmente precisam de etapas diferentes.
+
 ### 4.4 Financeiro
 - [x] **Cobrança recorrente** para planos de manutenção, integrada ao Asaas
   (assinaturas).

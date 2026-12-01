@@ -159,74 +159,72 @@ export default async function QuotesPage({
         <>
           {/* Desktop: tabela */}
           <Card className="hidden md:block">
-            <div className="overflow-x-auto">
-              <Table className="min-w-[44rem]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="whitespace-nowrap pl-4">
-                      Nº
-                    </TableHead>
-                    <TableHead>Título</TableHead>
-                    <TableHead>Empresa</TableHead>
-                    <TableHead className="whitespace-nowrap text-right">
-                      Valor
-                    </TableHead>
-                    <TableHead className="whitespace-nowrap">Status</TableHead>
-                    <TableHead className="whitespace-nowrap">
-                      Validade
-                    </TableHead>
-                    <TableHead className="whitespace-nowrap pr-4">
-                      Criado em
-                    </TableHead>
+            <Table responsive>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-4">
+                    Nº
+                  </TableHead>
+                  <TableHead>Título</TableHead>
+                  <TableHead>Empresa</TableHead>
+                  <TableHead className="text-right">
+                    Valor
+                  </TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>
+                    Validade
+                  </TableHead>
+                  <TableHead className="pr-4">
+                    Criado em
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((quote) => (
+                  <TableRow
+                    key={quote.id}
+                    className="cursor-pointer hover:bg-muted/50"
+                  >
+                    <TableCell label="Nº" className="pl-4 font-mono text-xs">
+                      <Link
+                        href={`/admin/orcamentos/${quote.id}`}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        {formatQuoteNumber(quote.number)}
+                      </Link>
+                      {quote.version > 1 && (
+                        <span className="ml-1 text-muted-foreground">
+                          v{quote.version}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Link
+                        href={`/admin/orcamentos/${quote.id}`}
+                        className="font-medium hover:underline"
+                      >
+                        {quote.title}
+                      </Link>
+                    </TableCell>
+                    <TableCell label="Empresa" className="text-muted-foreground">
+                      {quote.company.name}
+                    </TableCell>
+                    <TableCell label="Valor" className="text-right font-medium">
+                      {formatCurrency(quote.totalCents)}
+                    </TableCell>
+                    <TableCell label="Status">
+                      <QuoteStatusChip status={quote.status} />
+                    </TableCell>
+                    <TableCell label="Validade" className="text-muted-foreground">
+                      {formatDate(quote.validUntil)}
+                    </TableCell>
+                    <TableCell label="Criado em" className="pr-4 text-muted-foreground">
+                      {formatDate(quote.createdAt)}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((quote) => (
-                    <TableRow
-                      key={quote.id}
-                      className="cursor-pointer hover:bg-muted/50"
-                    >
-                      <TableCell className="whitespace-nowrap pl-4 font-mono text-xs">
-                        <Link
-                          href={`/admin/orcamentos/${quote.id}`}
-                          className="font-medium text-primary hover:underline"
-                        >
-                          {formatQuoteNumber(quote.number)}
-                        </Link>
-                        {quote.version > 1 && (
-                          <span className="ml-1 text-muted-foreground">
-                            v{quote.version}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Link
-                          href={`/admin/orcamentos/${quote.id}`}
-                          className="font-medium hover:underline"
-                        >
-                          {quote.title}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {quote.company.name}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right font-medium">
-                        {formatCurrency(quote.totalCents)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <QuoteStatusChip status={quote.status} />
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">
-                        {formatDate(quote.validUntil)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap pr-4 text-muted-foreground">
-                        {formatDate(quote.createdAt)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                ))}
+              </TableBody>
+            </Table>
           </Card>
 
           {/* Mobile: cards */}

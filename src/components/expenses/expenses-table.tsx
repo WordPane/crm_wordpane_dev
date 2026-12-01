@@ -111,119 +111,117 @@ export function ExpensesTable({
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-          <div className="overflow-x-auto">
-            <Table className="min-w-[46rem]">
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-4">Data</TableHead>
-                  <TableHead>Descrição</TableHead>
-                  <TableHead>Categoria</TableHead>
-                  <TableHead>Cliente / projeto</TableHead>
-                  <TableHead className="text-right">Valor</TableHead>
-                  <TableHead>Situação</TableHead>
-                  <TableHead className="w-12 pr-4" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((e) => {
-                  const late = !e.paid && isOverdue(e.date);
-                  return (
-                    <TableRow key={e.id}>
-                      <TableCell className="pl-4 whitespace-nowrap text-muted-foreground tabular-nums">
-                        {formatDate(e.date)}
-                      </TableCell>
-                      <TableCell className="max-w-72">
-                        <button
-                          type="button"
-                          className="truncate text-left font-medium hover:text-primary"
-                          onClick={() => setEditing({ id: e.id, values: toForm(e) })}
-                        >
-                          {e.description}
-                        </button>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {e.categoryName ? (
-                          <span className="inline-flex items-center gap-1.5 text-sm">
-                            <span
-                              className="size-2 rounded-full"
-                              style={{ backgroundColor: e.categoryColor ?? undefined }}
-                            />
-                            {e.categoryName}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
+          <Table responsive>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-4">Data</TableHead>
+                <TableHead>Descrição</TableHead>
+                <TableHead>Categoria</TableHead>
+                <TableHead>Cliente / projeto</TableHead>
+                <TableHead className="text-right">Valor</TableHead>
+                <TableHead>Situação</TableHead>
+                <TableHead className="w-12 pr-4" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((e) => {
+                const late = !e.paid && isOverdue(e.date);
+                return (
+                  <TableRow key={e.id}>
+                    <TableCell label="Data" className="pl-4 text-muted-foreground tabular-nums">
+                      {formatDate(e.date)}
+                    </TableCell>
+                    <TableCell className="max-w-72">
+                      <button
+                        type="button"
+                        className="text-left font-medium hover:text-primary"
+                        onClick={() => setEditing({ id: e.id, values: toForm(e) })}
+                      >
+                        {e.description}
+                      </button>
+                    </TableCell>
+                    <TableCell label="Categoria">
+                      {e.categoryName ? (
+                        <span className="inline-flex items-center gap-1.5 text-sm">
+                          <span
+                            className="size-2 rounded-full"
+                            style={{ backgroundColor: e.categoryColor ?? undefined }}
+                          />
+                          {e.categoryName}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell label="Cliente / projeto" className="text-sm text-muted-foreground">
+                      {e.projectId ? (
+                        <Link href={`/admin/projetos/${e.projectId}`} className="hover:text-foreground">
+                          {e.projectName}
+                        </Link>
+                      ) : e.companyId ? (
+                        <Link href={`/admin/clientes/${e.companyId}`} className="hover:text-foreground">
+                          {e.companyName}
+                        </Link>
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell label="Valor" className="text-right font-semibold tabular-nums">
+                      {formatCurrency(e.amountCents)}
+                    </TableCell>
+                    <TableCell label="Situação">
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => run(() => toggleExpensePaid(e.id))}
+                        title="Clique para alternar"
+                        className={cn(
+                          "chip hover:opacity-80",
+                          e.paid
+                            ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-700 dark:text-emerald-300"
+                            : late
+                              ? "border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300"
+                              : "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
                         )}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                        {e.projectId ? (
-                          <Link href={`/admin/projetos/${e.projectId}`} className="hover:text-foreground">
-                            {e.projectName}
-                          </Link>
-                        ) : e.companyId ? (
-                          <Link href={`/admin/clientes/${e.companyId}`} className="hover:text-foreground">
-                            {e.companyName}
-                          </Link>
-                        ) : (
-                          "—"
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold whitespace-nowrap tabular-nums">
-                        {formatCurrency(e.amountCents)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <button
-                          type="button"
-                          disabled={pending}
-                          onClick={() => run(() => toggleExpensePaid(e.id))}
-                          title="Clique para alternar"
-                          className={cn(
-                            "chip hover:opacity-80",
-                            e.paid
-                              ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-700 dark:text-emerald-300"
-                              : late
-                                ? "border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300"
-                                : "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
-                          )}
+                      >
+                        {e.paid ? "Paga" : late ? "Atrasada" : "A pagar"}
+                      </button>
+                    </TableCell>
+                    <TableCell label="Ações" className="pr-4">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={<Button variant="ghost" size="icon-xs" aria-label="Ações" />}
                         >
-                          {e.paid ? "Paga" : late ? "Atrasada" : "A pagar"}
-                        </button>
-                      </TableCell>
-                      <TableCell className="pr-4">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={<Button variant="ghost" size="icon-xs" aria-label="Ações" />}
+                          <MoreHorizontal className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => setEditing({ id: e.id, values: toForm(e) })}>
+                            <Pencil />
+                            Editar
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              run(
+                                () => duplicateExpenseNextMonth(e.id),
+                                "Copiada para o próximo mês (a pagar).",
+                              )
+                            }
                           >
-                            <MoreHorizontal className="size-4" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => setEditing({ id: e.id, values: toForm(e) })}>
-                              <Pencil />
-                              Editar
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() =>
-                                run(
-                                  () => duplicateExpenseNextMonth(e.id),
-                                  "Copiada para o próximo mês (a pagar).",
-                                )
-                              }
-                            >
-                              <Copy />
-                              Repetir no próximo mês
-                            </DropdownMenuItem>
-                            <DropdownMenuItem variant="destructive" onClick={() => setDeleting(e)}>
-                              <Trash2 />
-                              Excluir
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                            <Copy />
+                            Repetir no próximo mês
+                          </DropdownMenuItem>
+                          <DropdownMenuItem variant="destructive" onClick={() => setDeleting(e)}>
+                            <Trash2 />
+                            Excluir
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         </div>
       )}
 

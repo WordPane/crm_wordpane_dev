@@ -1,0 +1,89 @@
+.responsive {
+  width: 100%;
+  min-width: 0;
+  container: crm-table / inline-size;
+}
+
+.responsive :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.responsive th {
+  overflow-wrap: normal;
+}
+
+.responsive :global(.chip) {
+  overflow-wrap: break-word;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.fieldLabel {
+  display: none;
+}
+
+/* Use the card's width: a table in a client tab has less room than a full page. */
+@container crm-table (width < 56rem) {
+  .responsive table,
+  .responsive tbody,
+  .responsive tfoot {
+    display: block;
+  }
+
+  .responsive colgroup {
+    display: none;
+  }
+
+  .responsive thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .responsive :is(tbody, tfoot) > tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+    align-items: start;
+    gap: 0.65rem 1rem;
+    padding: 0.875rem 1rem;
+  }
+
+  .responsive :is(tbody, tfoot) > tr > td {
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    text-align: start;
+  }
+
+  .responsive td:not([data-field-label]) {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+
+  .responsive td[data-row-menu] {
+    position: absolute;
+    inset-block-start: 0.55rem;
+    inset-inline-end: 0.75rem;
+  }
+
+  .responsive td[data-row-menu] .fieldLabel {
+    display: none;
+  }
+
+  .responsive tr:has(> td[data-row-menu]) > td:not([data-field-label]) {
+    padding-inline-end: 2.5rem;
+  }
+
+  .fieldLabel {
+    display: block;
+    margin-bottom: 0.125rem;
+    color: var(--muted-foreground);
+    font-size: 0.72rem;
+    font-weight: 500;
+  }
+}

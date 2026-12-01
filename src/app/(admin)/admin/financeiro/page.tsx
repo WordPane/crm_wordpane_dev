@@ -168,66 +168,64 @@ export default async function FinancePage({
         </Card>
       ) : (
         <Card>
-          <div className="overflow-x-auto">
-            <Table className="min-w-[44rem]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="whitespace-nowrap pl-4">Descrição</TableHead>
-                  <TableHead className="whitespace-nowrap">Empresa</TableHead>
-                  <TableHead className="whitespace-nowrap text-right">Valor</TableHead>
-                  <TableHead className="whitespace-nowrap">Vencimento</TableHead>
-                  <TableHead className="whitespace-nowrap">Pagamento</TableHead>
-                  <TableHead className="whitespace-nowrap">Status</TableHead>
-                  <TableHead className="whitespace-nowrap pr-4 text-right">Ações</TableHead>
+          <Table responsive>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-4">Descrição</TableHead>
+                <TableHead>Empresa</TableHead>
+                <TableHead className="text-right">Valor</TableHead>
+                <TableHead>Vencimento</TableHead>
+                <TableHead>Pagamento</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="pr-4 text-right">Ações</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((charge) => (
+                <TableRow key={charge.id}>
+                  <TableCell className="max-w-64 pl-4">
+                    <span className="block font-medium">
+                      {charge.description}
+                    </span>
+                  </TableCell>
+                  <TableCell label="Empresa" className="text-muted-foreground">
+                    {charge.company.name}
+                  </TableCell>
+                  <TableCell label="Valor" className="text-right font-medium">
+                    {formatCurrency(charge.valueCents)}
+                  </TableCell>
+                  <TableCell
+                    label="Vencimento"
+                    className={cn(
+                      charge.status === "pending" && isOverdue(charge.dueDate)
+                        ? "text-red-700 dark:text-red-300"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {formatDate(charge.dueDate)}
+                  </TableCell>
+                  <TableCell label="Pagamento" className="text-muted-foreground">
+                    {chargeBillingTypeLabels[charge.billingType]}
+                  </TableCell>
+                  <TableCell label="Status">
+                    <ChargeStatusChip status={charge.status} />
+                  </TableCell>
+                  <TableCell label="Ações" className="pr-4">
+                    <ChargeActionsMenu
+                      chargeId={charge.id}
+                      description={charge.description}
+                      valueCents={charge.valueCents}
+                      billingType={charge.billingType}
+                      dueDate={charge.dueDate}
+                      status={charge.status}
+                      invoiceUrl={charge.invoiceUrl}
+                      invoice={charge.invoice}
+                    />
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((charge) => (
-                  <TableRow key={charge.id}>
-                    <TableCell className="max-w-64 whitespace-nowrap pl-4">
-                      <span className="block truncate font-medium">
-                        {charge.description}
-                      </span>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {charge.company.name}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right font-medium">
-                      {formatCurrency(charge.valueCents)}
-                    </TableCell>
-                    <TableCell
-                      className={cn(
-                        "whitespace-nowrap",
-                        charge.status === "pending" && isOverdue(charge.dueDate)
-                          ? "text-red-700 dark:text-red-300"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {formatDate(charge.dueDate)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {chargeBillingTypeLabels[charge.billingType]}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <ChargeStatusChip status={charge.status} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap pr-4">
-                      <ChargeActionsMenu
-                        chargeId={charge.id}
-                        description={charge.description}
-                        valueCents={charge.valueCents}
-                        billingType={charge.billingType}
-                        dueDate={charge.dueDate}
-                        status={charge.status}
-                        invoiceUrl={charge.invoiceUrl}
-                        invoice={charge.invoice}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         </Card>
       )}
     </div>

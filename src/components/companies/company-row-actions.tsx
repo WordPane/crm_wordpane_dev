@@ -55,7 +55,7 @@ export function CompanyRowActions({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon" aria-label="Ações" />}
+          render={<Button variant="ghost" size="icon" aria-label={`Ações de ${companyName}`} />}
         >
           <MoreHorizontal className="size-4" />
         </DropdownMenuTrigger>
@@ -93,7 +93,7 @@ export function CompanyRowActions({
             <DialogTitle>Excluir cliente</DialogTitle>
             <DialogDescription>
               Tem certeza que deseja excluir{" "}
-              <strong className="text-foreground">{companyName}</strong>? Usuários,
+              <strong className="wrap-anywhere text-foreground">{companyName}</strong>? Usuários,
               projetos e demandas vinculados também serão removidos. Esta ação não
               pode ser desfeita.
             </DialogDescription>

@@ -117,10 +117,10 @@ export default async function CompanyDetailPage({
   const stageById = new Map(stages.map((s) => [s.id, s]));
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6 wrap-anywhere">
       {/* ─── Header ─── */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2">
+        <div className="min-w-0 max-w-full space-y-2">
           <Link
             href="/admin/clientes"
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -155,8 +155,8 @@ export default async function CompanyDetailPage({
       </div>
 
       {/* ─── Tabs ─── */}
-      <Tabs defaultValue={activeTab}>
-        <TabsList className="w-full max-w-full overflow-x-auto">
+      <Tabs key={tabValue ?? ""} defaultValue={activeTab} className="min-w-0">
+        <TabsList layout="wrap" aria-label="Seções do cliente">
           <TabsTrigger value="dados">Dados</TabsTrigger>
           <TabsTrigger value="contatos">
             Contatos
@@ -199,7 +199,7 @@ export default async function CompanyDetailPage({
                       {admins.map((a) => (
                         <li
                           key={a.id}
-                          className="flex items-center gap-2 text-sm"
+                          className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm"
                         >
                           <UserRound className="size-4 text-muted-foreground" />
                           <span className="font-medium">{a.name}</span>
@@ -258,59 +258,57 @@ export default async function CompanyDetailPage({
                   </Button>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <Table className="min-w-[40rem]">
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent">
-                        <TableHead>Oportunidade</TableHead>
-                        <TableHead>Etapa</TableHead>
-                        <TableHead className="text-right">Valor</TableHead>
-                        <TableHead>Previsão</TableHead>
-                        <TableHead>Responsável</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {companyDeals.map((d) => {
-                        const stage = d.stageId ? stageById.get(d.stageId) : undefined;
-                        return (
-                          <TableRow key={d.id}>
-                            <TableCell>
-                              <Link
-                                href={`/admin/vendas/${d.id}`}
-                                className="font-medium hover:text-primary"
-                              >
-                                {d.title}
-                              </Link>
-                              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                {d.contactName}
-                                {d.score && <LeadScoreBadge score={d.score} />}
-                              </span>
-                            </TableCell>
-                            <TableCell>
-                              {stage ? (
-                                <StatusColorChip name={stage.name} color={stage.color} />
-                              ) : (
-                                "—"
-                              )}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {formatCurrency(d.valueCents)}
-                              {d.recurring && (
-                                <span className="text-xs text-muted-foreground">/mês</span>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {d.expectedCloseDate ? formatDate(d.expectedCloseDate) : "—"}
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">
-                              {d.ownerName ?? "—"}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
+                <Table responsive>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead>Oportunidade</TableHead>
+                      <TableHead>Etapa</TableHead>
+                      <TableHead className="text-right">Valor</TableHead>
+                      <TableHead>Previsão</TableHead>
+                      <TableHead>Responsável</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {companyDeals.map((d) => {
+                      const stage = d.stageId ? stageById.get(d.stageId) : undefined;
+                      return (
+                        <TableRow key={d.id}>
+                          <TableCell>
+                            <Link
+                              href={`/admin/vendas/${d.id}`}
+                              className="font-medium hover:text-primary"
+                            >
+                              {d.title}
+                            </Link>
+                            <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                              {d.contactName}
+                              {d.score && <LeadScoreBadge score={d.score} />}
+                            </span>
+                          </TableCell>
+                          <TableCell label="Etapa">
+                            {stage ? (
+                              <StatusColorChip name={stage.name} color={stage.color} />
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
+                          <TableCell label="Valor" className="text-right tabular-nums">
+                            {formatCurrency(d.valueCents)}
+                            {d.recurring && (
+                              <span className="text-xs text-muted-foreground">/mês</span>
+                            )}
+                          </TableCell>
+                          <TableCell label="Previsão" className="text-muted-foreground">
+                            {d.expectedCloseDate ? formatDate(d.expectedCloseDate) : "—"}
+                          </TableCell>
+                          <TableCell label="Responsável" className="text-muted-foreground">
+                            {d.ownerName ?? "—"}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
           </Card>

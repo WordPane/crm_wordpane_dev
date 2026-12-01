@@ -92,6 +92,9 @@ function QuotaRow({
   );
 }
 
+const catalogOptionsClassName =
+  "max-w-(--available-width) [&_[data-slot=select-item]>span:first-child]:min-w-0 [&_[data-slot=select-item]>span:first-child]:shrink [&_[data-slot=select-item]>span:first-child]:wrap-anywhere [&_[data-slot=select-item]>span:first-child]:whitespace-normal";
+
 type CatalogPlan = Pick<
   MaintenancePlan,
   "id" | "name" | "adjustmentsLimit" | "pagesLimit"
@@ -160,7 +163,7 @@ export function CompanyPlanSection({
           </CardAction>
         )}
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="min-w-0 space-y-6 wrap-anywhere">
         {active.length === 0 && cancelled.length === 0 && (
           <p className="py-8 text-center text-sm text-muted-foreground">
             {plans.length === 0
@@ -234,8 +237,8 @@ export function CompanyPlanSection({
                 </p>
                 <ul className="space-y-1 text-sm">
                   {instance.usageByProject.map((u) => (
-                    <li key={u.projectId} className="flex items-center justify-between">
-                      <span className="truncate text-muted-foreground">{u.name}</span>
+                    <li key={u.projectId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <span className="min-w-0 wrap-anywhere text-muted-foreground">{u.name}</span>
                       <span className="tabular-nums">
                         {u.adjustment} ajustes · {u.page} páginas
                       </span>
@@ -256,7 +259,7 @@ export function CompanyPlanSection({
                       key={p.id}
                       className="flex flex-wrap items-center gap-2 rounded-lg px-2 py-1.5 text-sm ring-1 ring-border"
                     >
-                      <span className="min-w-0 flex-1 truncate font-medium">
+                      <span className="min-w-0 flex-[1_1_10rem] wrap-anywhere font-medium">
                         {p.name}
                       </span>
                       {p.status === "active" && (
@@ -317,7 +320,7 @@ export function CompanyPlanSection({
                   <SelectTrigger className="w-44" aria-label="Trocar plano">
                     <SelectValue placeholder="Trocar plano" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className={catalogOptionsClassName}>
                     {plans
                       .filter((p) => p.id !== instance.plan.id)
                       .map((p) => (
@@ -344,10 +347,10 @@ export function CompanyPlanSection({
                     )
                   }
                 >
-                  <SelectTrigger className="w-56" aria-label="Adicionar pacote">
+                  <SelectTrigger className="w-fit max-w-full" aria-label="Adicionar pacote">
                     <SelectValue placeholder="Adicionar pacote (sem cobrança)" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className={catalogOptionsClassName}>
                     {packages.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
                         {p.name} (+{p.adjustments} ajustes · +{p.pages} páginas)
@@ -484,15 +487,15 @@ function PlanFormDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {plans !== null && (
             <Select value={planId} onValueChange={(v) => setPlanId(v ?? "")}>
-              <SelectTrigger className="w-full" aria-label="Selecionar plano">
-                <SelectValue placeholder="Selecione o plano">
+              <SelectTrigger className="w-full min-w-0 whitespace-normal data-[size=default]:h-auto" aria-label="Selecionar plano">
+                <SelectValue className="min-w-0 wrap-anywhere" placeholder="Selecione o plano">
                   {(value: string | null) =>
                     !value
                       ? "Selecione o plano"
@@ -501,7 +504,7 @@ function PlanFormDialog({
                   }
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className={catalogOptionsClassName}>
                 {plans.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.name} ({p.adjustmentsLimit} ajustes · {p.pagesLimit}{" "}
@@ -533,7 +536,7 @@ function PlanFormDialog({
                           )
                         }
                       />
-                      <span className="truncate">{p.name}</span>
+                      <span className="min-w-0 wrap-anywhere">{p.name}</span>
                     </label>
                   </li>
                 ))}
