@@ -43,6 +43,8 @@ import { actionError, type ActionResult } from "@/server/actions/utils";
 
 function revalidateQuote(id: string, companyId: string) {
   revalidatePath("/admin/orcamentos");
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/agenda");
   revalidatePath(`/admin/orcamentos/${id}`);
   revalidatePath("/portal/orcamentos");
   revalidatePath(`/portal/orcamentos/${id}`);
@@ -447,7 +449,7 @@ export async function sendQuote(quoteId: string): Promise<ActionResult> {
 
     const [changed] = await db
       .update(quotes)
-      .set({ status: "sent", sentAt: new Date(), updatedAt: new Date() })
+      .set({ status: "sent", sentAt: new Date(), followupOwnerId: user.id, updatedAt: new Date() })
       .where(and(eq(quotes.id, quote.id), inArray(quotes.status, ["draft", "requested"])))
       .returning({ id: quotes.id });
     if (!changed) return { error: "Este orçamento já foi enviado." };

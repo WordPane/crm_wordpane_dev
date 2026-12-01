@@ -43,6 +43,12 @@ O SLA usa horas corridas. Os pares de prazos para primeira resposta e solução 
 - A administração da equipe permite selecionar os módulos e liberar clientes específicos ou todos os clientes com exceções. Para aplicar a nova carteira a uma conta antiga, edite o membro em **Equipe**.
 - A homologação com uma conta real do Google depende da configuração OAuth da organização. Depois da conexão, valide a criação, o reagendamento e o cancelamento com uma caixa de e-mail de teste.
 
+### Próximas ações e retornos comerciais
+
+- Ao marcar uma reunião como realizada, registre o resumo e as próximas ações. Cada ação tem prazo e um ou mais responsáveis com acesso à reunião. A equipe também pode acrescentar uma ação na ficha de uma reunião já realizada. A conclusão por um dos responsáveis retira a pendência da fila de todos.
+- Um orçamento enviado aparece na agenda do responsável com retorno em dois dias úteis, contando de segunda a sexta no horário de São Paulo. Uma validade próxima antecipa esse primeiro retorno para a véspera do vencimento, a partir do dia do envio. Na ficha do orçamento, registre a conversa e combine a próxima data. A aprovação ou recusa encerra o acompanhamento e preserva o histórico.
+- A seção **Precisa da minha ação** na Visão geral reúne as pendências pessoais vencidas ou previstas para hoje. A Agenda também permite consultar as datas futuras. Os indicadores contam as reuniões comerciais realizadas pelo responsável sem ação cadastrada e os orçamentos dele com retorno atrasado.
+
 ### Tarefas compartilhadas
 
 - Em **Responsáveis**, selecione os membros que trabalham na tarefa. Todos compartilham o status, o prazo, o checklist e a conversa. As horas ficam vinculadas a quem fez cada lançamento.

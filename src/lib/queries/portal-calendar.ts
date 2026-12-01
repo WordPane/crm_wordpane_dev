@@ -254,6 +254,8 @@ export async function getPortalCalendarEvents(
     charge: 3,
     meeting: 4,
     followup: 5,
+    "meeting-action": 6,
+    "quote-followup": 7,
   } as const;
   // Filtro por tipo (a query é a mesma; filtrar aqui mantém as 4 consultas paralelas)
   const typeFilter = filters.types?.length ? filters.types : null;

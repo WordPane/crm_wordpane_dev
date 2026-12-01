@@ -193,8 +193,18 @@ export const meetingFormSchema = z.object({
 
 export type MeetingFormValues = z.infer<typeof meetingFormSchema>;
 
+export const meetingActionSchema = z.object({
+  title: z.string().trim().min(1, "Informe o próximo passo.").max(220, "Use até 220 caracteres na ação."),
+  dueDate: z.iso.date("Informe um prazo válido para a ação."),
+  assigneeIds: z.array(z.uuid()).min(1, "Selecione pelo menos um responsável por ação.")
+    .transform(ids => [...new Set(ids)]),
+});
+
+export type MeetingActionInput = z.infer<typeof meetingActionSchema>;
+
 export const meetingOutcomeSchema = z.object({
   manualGoogleCancellation: z.boolean().optional(),
+  actions: z.array(meetingActionSchema).optional(),
   status: z.enum(meetingStatuses),
   outcome: optionalText(5000),
 });

@@ -23,7 +23,7 @@ import { CalendarYear } from "@/components/calendar/calendar-year";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
 import {
-  calendarEventTypes,
+  portalCalendarEventTypes,
   type CalendarEventType,
 } from "@/lib/queries/calendar";
 import {
@@ -93,7 +93,7 @@ export default async function PortalAgendaPage({
   const projectId = first(params.projeto);
   const typeParam = first(params.tipo);
   const types: CalendarEventType[] | undefined = (
-    calendarEventTypes as readonly string[]
+    portalCalendarEventTypes as readonly string[]
   ).includes(typeParam)
     ? [typeParam as CalendarEventType]
     : undefined;
@@ -162,6 +162,7 @@ export default async function PortalAgendaPage({
         companyId=""
         projectId={projectId}
         type={types?.[0] ?? ""}
+        allowedTypes={portalCalendarEventTypes}
         companies={[]}
         projects={projects}
       />

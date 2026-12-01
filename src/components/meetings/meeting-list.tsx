@@ -23,28 +23,19 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { MeetingDialog } from "@/components/meetings/meeting-dialog";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { MeetingActionDialog } from "@/components/meetings/meeting-action-dialog";
 import { googleCalendarUrl } from "@/lib/meetings/calendar-links";
-import type { MeetingItem } from "@/lib/queries/meetings";
+import type { MeetingItem, MeetingActionItem } from "@/lib/queries/meetings";
 import { cn } from "@/lib/utils";
-import { formatDateTime } from "@/lib/utils/format";
+import { formatDate, formatDateTime } from "@/lib/utils/format";
 import { meetingStatusLabels } from "@/lib/validations/deal";
-import { deleteMeeting, retryMeetingSync, setMeetingOutcome } from "@/server/actions/meetings";
+import { getMeetingActionOptions, saveMeetingAction, deleteMeeting, retryMeetingSync, setMeetingOutcome } from "@/server/actions/meetings";
 
 type Option = { id: string; name: string };
 
@@ -78,7 +69,15 @@ export function MeetingList({
 }) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<MeetingItem | null>(null);
-  const [concluding, setConcluding] = useState<MeetingItem | null>(null);
+  const [outcomeDialog, setOutcomeDialog] = useState<{ meeting: MeetingItem; options: Option[]; action?: MeetingActionItem } | null>(null);
+  const [loadingOptions, startOptions] = useTransition();
+  function openActions(meeting: MeetingItem, action?: MeetingActionItem) {
+    startOptions(async () => {
+      const result = await getMeetingActionOptions(meeting.id);
+      if ("error" in result) toast.error(result.error);
+      else setOutcomeDialog({ meeting, options: result.options, action });
+    });
+  }
   const [deleting, setDeleting] = useState<MeetingItem | null>(null);
   // Referência de "agora" fixada na montagem (render puro)
   const [now] = useState(() => Date.now());
@@ -99,7 +98,8 @@ export function MeetingList({
               superAdmin={superAdmin}
               now={now}
               onEdit={() => setEditing(m)}
-              onConclude={() => setConcluding(m)}
+              onConclude={action => openActions(m, action)}
+              loadingOptions={loadingOptions}
               onDelete={() => setDeleting(m)}
             />
           ))}
@@ -135,12 +135,7 @@ export function MeetingList({
           currentUserId={currentUserId}
         />
       )}
-      {concluding && (
-        <MeetingOutcomeDialog
-          meeting={concluding}
-          onOpenChange={(open) => !open && setConcluding(null)}
-        />
-      )}
+      {outcomeDialog && <MeetingActionDialog {...outcomeDialog} onClose={() => setOutcomeDialog(null)} />}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
@@ -167,13 +162,15 @@ function MeetingRow({
   now,
   onEdit,
   onConclude,
+  loadingOptions,
   onDelete,
 }: {
   meeting: MeetingItem;
   superAdmin: boolean;
   now: number;
   onEdit: () => void;
-  onConclude: () => void;
+  onConclude: (action?: MeetingActionItem) => void;
+  loadingOptions: boolean;
   onDelete: () => void;
 }) {
   const router = useRouter();
@@ -202,7 +199,7 @@ function MeetingRow({
     <li
       className={cn(
         "space-y-1.5 rounded-lg p-3 ring-1 ring-foreground/10",
-        !scheduled && "opacity-70",
+        m.status === "cancelada" && "opacity-70",
         scheduled && past && "ring-amber-400/40",
       )}
     >
@@ -232,7 +229,7 @@ function MeetingRow({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {scheduled && (
-              <DropdownMenuItem onClick={onConclude}>
+              <DropdownMenuItem disabled={loadingOptions} onClick={() => onConclude()}>
                 <Check />
                 Registrar resultado
               </DropdownMenuItem>
@@ -325,74 +322,23 @@ function MeetingRow({
           <span className="whitespace-pre-wrap">{m.outcome}</span>
         </p>
       )}
+      {m.actions.length > 0 && <ul aria-label="Próximas ações" className="space-y-2 pt-2">
+        {m.actions.map(action => <li key={action.id} id={`acao-${action.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2">
+          <div className="min-w-0 flex-1">
+            <p className="wrap-anywhere text-sm font-medium">{action.title}</p>
+            <p className="text-xs text-muted-foreground">{formatDate(action.dueDate)} · {action.assignees.map(p => p.name).join(", ") || "Sem responsável"}{action.done && " · Concluída"}</p>
+          </div>
+          {!action.done && <div className="flex gap-1">
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Editar ação ${action.title}`} disabled={pending || loadingOptions} onClick={() => onConclude(action)}><Pencil /></Button>
+            <Button type="button" variant="outline" size="xs" aria-label={`Concluir ação ${action.title}`} disabled={pending} onClick={() => startTransition(async () => {
+              const result = await saveMeetingAction(m.id, action.id, action.revision, "complete");
+              if ("error" in result) toast.error(result.error);
+              else { toast.success("Ação concluída."); router.refresh(); }
+            })}><Check />Concluir</Button>
+          </div>}
+        </li>)}
+      </ul>}
+      {m.status === "realizada" && <Button type="button" size="xs" variant="ghost" disabled={loadingOptions} onClick={() => onConclude()}><Plus />Adicionar próxima ação</Button>}
     </li>
-  );
-}
-
-function MeetingOutcomeDialog({
-  meeting,
-  onOpenChange,
-}: {
-  meeting: MeetingItem;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const router = useRouter();
-  const [outcome, setOutcome] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  function submit() {
-    setError(null);
-    startTransition(async () => {
-      const result = await setMeetingOutcome(meeting.id, {
-        status: "realizada",
-        outcome,
-      });
-      if ("error" in result) {
-        setError(result.error);
-        return;
-      }
-      toast.success("Resultado registrado.");
-      onOpenChange(false);
-      router.refresh();
-    });
-  }
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Como foi a reunião?</DialogTitle>
-          <DialogDescription>
-            {meeting.title} · {formatDateTime(meeting.startsAt)}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-1.5">
-          <Label htmlFor="mt-outcome">Resumo e próximos passos</Label>
-          <Textarea
-            id="mt-outcome"
-            rows={4}
-            value={outcome}
-            onChange={(e) => setOutcome(e.target.value)}
-            placeholder="O que foi decidido, objeções, o que ficou de enviar…"
-          />
-          {error && <p className="text-xs text-destructive">{error}</p>}
-        </div>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
-            Cancelar
-          </Button>
-          <Button type="button" disabled={pending} onClick={submit}>
-            {pending && <Loader2 className="animate-spin" />}
-            Marcar como realizada
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

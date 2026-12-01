@@ -24,6 +24,8 @@ import {
   dealStages,
   deals,
   meetings,
+  meetingActions,
+  meetingActionAssignees,
   users,
   type Meeting,
 } from "@/lib/db/schema";
@@ -44,7 +46,17 @@ export async function assertMeetingAccess(
   if (!row) throw new ForbiddenError();
 }
 
+export type MeetingActionItem = {
+  id: string;
+  title: string;
+  dueDate: string;
+  revision: number;
+  done: boolean;
+  assignees: { id: string; name: string }[];
+};
+
 export type MeetingItem = {
+  actions: MeetingActionItem[];
   id: string;
   title: string;
   startsAt: Date;
@@ -99,6 +111,14 @@ function baseSelect() {
       outcome: meetings.outcome,
       guestEmail: meetings.guestEmail,
       guestEmails: storedMeetingGuests,
+      actions: sql<MeetingActionItem[]>`coalesce((select jsonb_agg(jsonb_build_object(
+        'id', ${meetingActions.id}, 'title', ${meetingActions.title}, 'dueDate', ${meetingActions.dueDate},
+        'revision', ${meetingActions.revision}, 'done', ${meetingActions.completedAt} is not null,
+        'assignees', coalesce((select jsonb_agg(jsonb_build_object('id', ${users.id}, 'name', ${users.name}) order by ${users.name}, ${users.id})
+          from ${meetingActionAssignees} join ${users} on ${users.id} = ${meetingActionAssignees.userId}
+          where ${meetingActionAssignees.actionId} = ${meetingActions.id}), '[]'::jsonb))
+        order by ${meetingActions.dueDate}, ${meetingActions.title}, ${meetingActions.id})
+        from ${meetingActions} where ${meetingActions.meetingId} = ${meetings.id}), '[]'::jsonb)`,
       ownerId: meetings.ownerId,
       ownerName: users.name,
       dealId: meetings.dealId,

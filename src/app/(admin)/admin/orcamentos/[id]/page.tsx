@@ -30,9 +30,12 @@ import {
   assertCompanyAccess,
   requireUser,
 } from "@/lib/access/permissions";
+import { QuoteFollowupForm } from "@/components/quotes/quote-followup-form";
+import { getQuoteFollowup } from "@/lib/queries/quote-followups";
 import { getQuoteById } from "@/lib/queries/quotes";
 import { getChargeByQuoteId } from "@/lib/queries/finance";
 import {
+  businessToday, daysUntilDate,
   formatCurrency,
   formatDate,
   formatDateTime,
@@ -66,6 +69,8 @@ export default async function QuoteDetailPage({
   const canProjects = hasTeamModule(user, "projetos");
   const charge =
     canFinance && quote.status === "approved" ? await getChargeByQuoteId(quote.id) : null;
+  const followup = ["sent", "approved", "rejected"].includes(quote.status)
+    ? await getQuoteFollowup(user, quote.id, quote.companyId) : null;
   const number = formatQuoteNumber(quote.number);
   const subtotalCents = quote.totalCents + quote.discountCents;
 
@@ -180,6 +185,28 @@ export default async function QuoteDetailPage({
           <CopyPublicLinkButton publicToken={quote.publicToken} />
         )}
       </div>
+
+      {followup && (quote.status === "sent" || followup.history.length > 0) && <Card id="retorno" className="scroll-mt-5">
+        <CardHeader><CardTitle>Retorno comercial</CardTitle></CardHeader>
+        <CardContent className="space-y-4 text-sm">
+          {quote.status === "sent" ? <>
+            <p>{followup.ownerName ?? "Equipe comercial"} · Retorno em <strong>{formatDate(followup.dueDate)}</strong></p>
+            {quote.validUntil && daysUntilDate(quote.validUntil) <= 1 && <p className="font-medium text-warning-foreground">
+              {daysUntilDate(quote.validUntil) < 0 ? "Validade encerrada" : "Fim da validade"} em {formatDate(quote.validUntil)}
+            </p>}
+            {(user.role === "super_admin" || followup.ownerId === user.id) &&
+              <QuoteFollowupForm key={followup.history[0]?.id ?? quote.id} quoteId={quote.id} previousId={followup.history[0]?.id ?? null}
+                today={businessToday()} dueDate={followup.dueDate} />}
+          </> : <p>Acompanhamento encerrado após a resposta ao orçamento.</p>}
+          {followup.history.length > 0 && <ul aria-label="Histórico de retornos" className="divide-y border-t">
+            {followup.history.map(entry => <li key={entry.id} className="space-y-1 py-2">
+              <p>{entry.actor ?? "Equipe"} · {formatDateTime(entry.at)}</p>
+              {entry.note && <p className="whitespace-pre-wrap wrap-anywhere">{entry.note}</p>}
+              <p className="text-xs text-muted-foreground">Retorno combinado para {formatDate(entry.dueDate)}</p>
+            </li>)}
+          </ul>}
+        </CardContent>
+      </Card>}
 
       {(serviceName || quote.description) && (
         <Card>

@@ -7,7 +7,11 @@ export const calendarEventTypes = [
   "charge",
   "meeting",
   "followup",
+  "meeting-action",
+  "quote-followup",
 ] as const;
+
+export const portalCalendarEventTypes = ["project", "milestone", "task", "charge", "meeting"] as const;
 
 export type CalendarEventType = (typeof calendarEventTypes)[number];
 

@@ -44,6 +44,8 @@ const TYPE_OPTIONS: { id: CalendarEventType; label: string }[] = [
   { id: "charge", label: "Cobranças" },
   { id: "meeting", label: "Reuniões" },
   { id: "followup", label: "Retornos de vendas" },
+  { id: "meeting-action", label: "Minhas ações de reunião" },
+  { id: "quote-followup", label: "Meus retornos de orçamento" },
 ];
 
 type SelectOption = { id: string; name: string };
@@ -84,6 +86,7 @@ export function AgendaControls({
   companies,
   projects,
   allowedTypes,
+  allowMineOnlyTasks = false,
 }: {
   view: CalendarView;
   /** Data de referência yyyy-MM-dd (já validada pelo servidor). */
@@ -94,11 +97,11 @@ export function AgendaControls({
   type: string;
   companies: SelectOption[];
   projects: ProjectOption[];
-  /** Retornos de oportunidades ficam na agenda da equipe. */
-  allowedTypes?: readonly CalendarEventType[];
+  allowedTypes: readonly CalendarEventType[];
+  allowMineOnlyTasks?: boolean;
 }) {
   const router = useRouter();
-  const typeOptions = TYPE_OPTIONS.filter(({ id }) => allowedTypes ? allowedTypes.includes(id) : id !== "followup");
+  const typeOptions = TYPE_OPTIONS.filter(({ id }) => allowedTypes.includes(id));
   const pathname = usePathname();
   const reference = parseISO(date);
 
@@ -226,7 +229,7 @@ export function AgendaControls({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>Todos os tipos</SelectItem>
-            {allowedTypes?.includes("task") && <SelectItem value="minhas-tarefas">Minhas tarefas</SelectItem>}
+            {allowMineOnlyTasks && allowedTypes.includes("task") && <SelectItem value="minhas-tarefas">Minhas tarefas</SelectItem>}
             {typeOptions.map((t) => (
               <SelectItem key={t.id} value={t.id}>
                 {t.label}

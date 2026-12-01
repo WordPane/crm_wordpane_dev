@@ -17,6 +17,8 @@ export const eventTypeLabels: Record<CalendarEventType, string> = {
   charge: "Cobrança",
   meeting: "Reunião",
   followup: "Retorno",
+  "meeting-action": "Ação de reunião",
+  "quote-followup": "Retorno de orçamento",
 };
 
 /** Cor base por tipo de evento. */
@@ -27,6 +29,8 @@ export const eventTypeColors: Record<CalendarEventType, string> = {
   charge: CHARGE_EVENT_COLOR,
   meeting: MEETING_EVENT_COLOR,
   followup: FOLLOWUP_EVENT_COLOR,
+  "meeting-action": MEETING_EVENT_COLOR,
+  "quote-followup": FOLLOWUP_EVENT_COLOR,
 };
 
 export const OVERDUE_COLOR = "#ff6b6b";

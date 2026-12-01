@@ -36,6 +36,7 @@ import {
   taskStatuses,
 } from "@/lib/db/schema";
 import { dealScope } from "@/lib/queries/deals";
+import { listMyPersonalActions } from "@/lib/queries/personal-actions";
 import { meetingScope } from "@/lib/queries/meetings";
 import { completedTaskCondition, openTaskCondition } from "@/lib/queries/operational-filters";
 import { taskAssignedTo } from "@/lib/tasks/assignees";
@@ -127,11 +128,22 @@ export async function getCalendarEvents(
   user: SessionUser,
   filters: CalendarEventFilters,
 ): Promise<CalendarEvent[]> {
-  const [projectEvents, salesEvents] = await Promise.all([
+  const [projectEvents, salesEvents, personalActions] = await Promise.all([
     getProjectCalendarEvents(user, filters),
     filters.projectId || filters.mineOnlyTasks ? [] : getSalesCalendarEvents(user, filters),
+    filters.projectId || filters.mineOnlyTasks ? [] : listMyPersonalActions(user, filters),
   ]);
-  const events = [...projectEvents, ...salesEvents];
+  const today = todayStr();
+  const events = [
+    ...projectEvents,
+    ...salesEvents,
+    ...personalActions.map((action): CalendarEvent => ({
+      id: action.kind + "-" + action.id, type: action.kind, title: action.title,
+      subtitle: action.context, date: action.dueDate, href: action.href, done: false,
+      overdue: action.dueDate < today,
+      statusName: action.nearExpiry ? "Verificar validade" : "Pendente",
+    })),
+  ];
 
   const typeOrder: Record<CalendarEventType, number> = {
     meeting: 0,
@@ -140,6 +152,8 @@ export async function getCalendarEvents(
     milestone: 3,
     task: 4,
     charge: 5,
+    "meeting-action": 6,
+    "quote-followup": 7,
   };
   // Filtro por tipo (a query é a mesma; filtrar aqui mantém as consultas paralelas)
   const typeFilter = filters.types?.length ? filters.types : null;
@@ -446,17 +460,35 @@ async function getProjectCalendarEvents(
 /** Contagens de vencimentos não concluídos (escopo do usuário, sem filtros). */
 export async function getCalendarSummary(
   user: SessionUser,
-  filters: Pick<CalendarEventFilters, "mineOnlyTasks" | "companyId" | "projectId"> = {},
+  filters: Pick<CalendarEventFilters, "mineOnlyTasks" | "companyId" | "projectId" | "types"> = {},
 ): Promise<CalendarSummary> {
   requireTeam(user);
   const scope = await visibleProjectScope(user);
-  const empty = { vencidos: 0, hoje: 0, proximos7: 0, proximos30: 0 };
-  if (scope && scope.companyIds.length === 0 && scope.projectIds.length === 0) {
-    return empty;
+  const today = todayStr();
+  const tomorrow = format(addDays(parseISO(today), 1), "yyyy-MM-dd");
+  const limit7 = format(addDays(parseISO(today), 7), "yyyy-MM-dd");
+  const limit30 = format(addDays(parseISO(today), 30), "yyyy-MM-dd");
+
+  function summarize(rows: { dueDate: string | null }[]): CalendarSummary {
+    const summary = { vencidos: 0, hoje: 0, proximos7: 0, proximos30: 0 };
+    for (const { dueDate } of rows) {
+      if (!dueDate) continue;
+      if (dueDate < today) summary.vencidos += 1;
+      if (dueDate === today) summary.hoje += 1;
+      if (dueDate >= tomorrow && dueDate <= limit7) summary.proximos7 += 1;
+      if (dueDate >= tomorrow && dueDate <= limit30) summary.proximos30 += 1;
+    }
+    return summary;
   }
 
-  const today = todayStr();
-  const limit30 = format(addDays(parseISO(today), 30), "yyyy-MM-dd");
+  const personalActions = filters.projectId || filters.mineOnlyTasks ? [] :
+    await listMyPersonalActions(user, { ...filters, to: limit30 });
+  const personalOnly = Boolean(filters.types?.length) &&
+    filters.types?.every(type => type === "meeting-action" || type === "quote-followup");
+  if (personalOnly || (scope && scope.companyIds.length === 0 && scope.projectIds.length === 0)) {
+    return summarize(personalActions);
+  }
+
   // Não concluído: status final (projeto/tarefa) ou etapa concluída
   const projectNotDone = or(
     isNull(projectStatuses.isFinal),
@@ -528,23 +560,7 @@ export async function getCalendarSummary(
       ),
   ]);
 
-  const tomorrow = format(addDays(parseISO(today), 1), "yyyy-MM-dd");
-  const limit7 = format(addDays(parseISO(today), 7), "yyyy-MM-dd");
-
-  const summary = { ...empty };
-  for (const { dueDate } of [
-    ...projectRows,
-    ...milestoneRows,
-    ...taskRows,
-    ...chargeRows,
-  ]) {
-    const date = dueDate!;
-    if (date < today) summary.vencidos += 1;
-    else if (date === today) summary.hoje += 1;
-    else if (date >= tomorrow && date <= limit7) summary.proximos7 += 1;
-    if (date >= tomorrow && date <= limit30) summary.proximos30 += 1;
-  }
-  return summary;
+  return summarize([...projectRows, ...milestoneRows, ...taskRows, ...chargeRows, ...personalActions]);
 }
 
 /** Opções dos filtros Empresa/Projeto dentro do escopo, ordenadas por nome. */

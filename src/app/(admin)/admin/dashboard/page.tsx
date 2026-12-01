@@ -11,6 +11,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { PersonalActions } from "@/components/dashboard/personal-actions";
+import { listMyPersonalActions, countMyMeetingsWithoutActions } from "@/lib/queries/personal-actions";
+import { countMyOverdueQuoteFollowups } from "@/lib/queries/quote-followups";
 import { DashboardPriorities } from "@/components/dashboard/priorities";
 import { RevenueChart } from "@/components/dashboard/revenue-chart";
 import { SalesToday } from "@/components/dashboard/sales-today";
@@ -21,7 +24,7 @@ import { getAdminDashboard } from "@/lib/queries/dashboard";
 import { getOpenDealSummary } from "@/lib/queries/deals";
 import { getSalesToday } from "@/lib/queries/meetings";
 import { cn } from "@/lib/utils";
-import { formatCurrency, formatDate } from "@/lib/utils/format";
+import { businessToday, formatCurrency, formatDate } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Visão geral" };
 
@@ -70,10 +73,14 @@ export default async function AdminDashboardPage() {
   const showAgenda = hasTeamModule(user, "agenda");
   const showTasks = hasTeamModule(user, "tarefas");
   const showDemands = hasTeamModule(user, "demandas");
-  const [dashboard, sales, schedule] = await Promise.all([
+  const showQuotes = hasTeamModule(user, "orcamentos");
+  const [dashboard, sales, schedule, myActions, withoutActions, overdueQuotes] = await Promise.all([
     getAdminDashboard(user),
     showSales ? getOpenDealSummary(user) : null,
     showAgenda ? getSalesToday(user) : [],
+    listMyPersonalActions(user, { to: businessToday() }),
+    showAgenda ? countMyMeetingsWithoutActions(user) : null,
+    showQuotes ? countMyOverdueQuoteFollowups(user) : null,
   ]);
   const { finance } = dashboard;
   const date = new Intl.DateTimeFormat("pt-BR", {
@@ -86,7 +93,7 @@ export default async function AdminDashboardPage() {
       <PageHeader
         title="Visão geral"
         description={date.charAt(0).toUpperCase() + date.slice(1)}
-        actions={hasTeamModule(user, "orcamentos") && (
+        actions={showQuotes && (
           <Button render={<Link href="/admin/orcamentos/novo" />}>
             <Plus />
             Novo orçamento
@@ -140,11 +147,13 @@ export default async function AdminDashboardPage() {
         )}
       </section>
 
+      {(showAgenda || showQuotes) && <PersonalActions items={myActions} meetingsWithoutActions={withoutActions} overdueQuotes={overdueQuotes} />}
+
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         {(showTasks || showDemands) && <DashboardPriorities demands={dashboard.demandQueue} tasks={dashboard.taskQueue} showTasks={showTasks} showDemands={showDemands} />}
         {showAgenda && <SalesToday items={schedule} />}
       </div>
-      {!sales && !showAgenda && !showTasks && !showDemands && !finance && (
+      {!sales && !showQuotes && !showAgenda && !showTasks && !showDemands && !finance && (
         <p className="text-muted-foreground">Use o menu lateral para acessar as áreas liberadas para sua conta.</p>
       )}
       {finance && <RevenueChart finance={finance} />}

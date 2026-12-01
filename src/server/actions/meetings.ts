@@ -17,13 +17,15 @@ import { sendMeetingInvites } from "@/lib/meetings/email-invites";
 import { meetingGuestEmails } from "@/lib/meetings/guests";
 import { logActivity } from "@/lib/activities";
 import { db } from "@/lib/db";
-import { deals, meetings, users, type Meeting } from "@/lib/db/schema";
+import { eligibleMeetingAssignees } from "@/lib/meetings/action-assignees";
+import { deals, meetingActions, meetingActionAssignees, meetings, users, type Meeting } from "@/lib/db/schema";
 import { assertDealAccess } from "@/lib/queries/deals";
 import { assertMeetingAccess } from "@/lib/queries/meetings";
 import { formatDateTime } from "@/lib/utils/format";
 import {
   meetingFormSchema,
   meetingOutcomeSchema,
+  meetingActionSchema,
   meetingStatusLabels,
   type MeetingFormValues,
 } from "@/lib/validations/deal";
@@ -207,6 +209,12 @@ export async function setMeetingOutcome(
 
     const { meeting, cancelEmails, calendarWarning } = await db.transaction(async tx => {
       const [current] = await tx.select().from(meetings).where(eq(meetings.id, id)).for("update");
+      if (data.status === "realizada" && current?.status !== "agendada") {
+        throw new CalendarError("A reunião já foi encerrada. Atualize a ficha para conferir o resultado.");
+      }
+      if (data.actions?.length && data.status !== "realizada") {
+        throw new CalendarError("Registre próximos passos ao marcar a reunião como realizada.");
+      }
       if (!current || (current.googleAccountSub && (current.status !== "agendada" || data.status === "agendada"))) {
         throw new CalendarError("Esta reunião não está disponível para conclusão ou cancelamento.");
       }
@@ -219,30 +227,33 @@ export async function setMeetingOutcome(
         ...(data.status === "cancelada" ? { googleMeetUrl: null, googleSyncPending: false, emailInvite: false } : {}),
         ...(cancelEmails.length ? { googleRevision: current.googleRevision + 1 } : {}),
       }).where(eq(meetings.id, id)).returning();
+      if (data.actions?.length) {
+        const eligible = new Set((await eligibleMeetingAssignees(id, tx)).map(person => person.id));
+        for (const action of data.actions) {
+          if (action.assigneeIds.some(userId => !eligible.has(userId))) {
+            throw new CalendarError("Selecione responsáveis ativos com acesso à reunião e à Agenda.");
+          }
+          const [created] = await tx.insert(meetingActions).values({ meetingId: id, title: action.title, dueDate: action.dueDate }).returning({ id: meetingActions.id });
+          await tx.insert(meetingActionAssignees).values(action.assigneeIds.map(userId => ({ actionId: created.id, userId })));
+        }
+      }
+      if (updated.dealId && data.status !== "agendada") {
+        if (data.status === "realizada") {
+          await tx.update(deals).set({
+            lastContactAt: new Date(), updatedAt: new Date(),
+            nextContactAt: sql`case when ${deals.nextContactAt} = (select starts_at from meetings where id = ${id})
+              then (select min(starts_at) from meetings where deal_id = ${updated.dealId} and status = 'agendada' and starts_at >= now())
+              else ${deals.nextContactAt} end`,
+          }).where(eq(deals.id, updated.dealId));
+        }
+        await logActivity({
+          actorId: user.id, companyId: updated.companyId, entityType: "deal", entityId: updated.dealId,
+          action: data.status === "realizada" ? "deal.meeting_done" : "deal.meeting_cancelled",
+          metadata: { title: updated.title, status: meetingStatusLabels[data.status], ...(data.outcome ? { text: data.outcome } : {}) },
+        }, tx);
+      }
       return { meeting: updated, cancelEmails, calendarWarning };
     });
-
-    if (meeting.dealId && data.status !== "agendada") {
-      if (data.status === "realizada") {
-        await db
-          .update(deals)
-          .set({ lastContactAt: new Date(), updatedAt: new Date() })
-          .where(eq(deals.id, meeting.dealId));
-      }
-      await logActivity({
-        actorId: user.id,
-        companyId: meeting.companyId,
-        entityType: "deal",
-        entityId: meeting.dealId,
-        action:
-          data.status === "realizada" ? "deal.meeting_done" : "deal.meeting_cancelled",
-        metadata: {
-          title: meeting.title,
-          status: meetingStatusLabels[data.status],
-          ...(data.outcome ? { text: data.outcome } : {}),
-        },
-      });
-    }
 
     const warning = calendarWarning ??
       await sendMeetingInvites(meeting, { cancel: cancelEmails, sequence: meeting.googleRevision });
@@ -286,4 +297,56 @@ export async function retryMeetingSync(id: string): Promise<ActionResult> {
     revalidatePath("/admin/vendas/[id]", "page");
     return warning ? { error: warning } : { success: true };
   } catch (error) { return actionError(error); }
+}
+
+
+export async function getMeetingActionOptions(meetingId: string) {
+  try {
+    const user = await requireUser();
+    requireTeamModule(user, "agenda");
+    await assertMeetingAccess(user, meetingId);
+    return { options: await eligibleMeetingAssignees(meetingId) };
+  } catch (error) { return actionError(error); }
+}
+
+export async function saveMeetingAction(meetingId: string, id: string, revision: number | null, change: unknown): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    requireTeamModule(user, "agenda");
+    await assertMeetingAccess(user, meetingId);
+    const data = change === "complete" ? null : meetingActionSchema.parse(change);
+    await db.transaction(async tx => {
+      const [meeting] = await tx.select({ status: meetings.status }).from(meetings).where(eq(meetings.id, meetingId)).for("share");
+      if (meeting?.status !== "realizada") throw new CalendarError("A reunião precisa estar realizada.");
+      if (revision === null && data) {
+        const [row] = await tx.insert(meetingActions).values({ id, meetingId, title: data.title, dueDate: data.dueDate })
+          .onConflictDoNothing().returning({ id: meetingActions.id });
+        if (!row) {
+          const [existing] = await tx.select({ id: meetingActions.id }).from(meetingActions)
+            .where(and(eq(meetingActions.id, id), eq(meetingActions.meetingId, meetingId)));
+          if (!existing) throw new CalendarError("Atualize a ficha e tente novamente.");
+          return;
+        }
+      } else {
+        if (revision === null) throw new CalendarError("Ação inválida.");
+        const [updated] = await tx.update(meetingActions).set({
+          ...(data ? { title: data.title, dueDate: data.dueDate } : { completedAt: new Date() }),
+          revision: sql`${meetingActions.revision} + 1`,
+        }).where(and(eq(meetingActions.id, id), eq(meetingActions.meetingId, meetingId),
+          eq(meetingActions.revision, revision), isNull(meetingActions.completedAt))).returning({ id: meetingActions.id });
+        if (!updated) throw new CalendarError("A ação já foi alterada. Atualize a ficha.");
+      }
+      if (data) {
+        const eligible = new Set((await eligibleMeetingAssignees(meetingId, tx)).map(person => person.id));
+        if (data.assigneeIds.some(userId => !eligible.has(userId))) {
+          throw new CalendarError("Selecione responsáveis ativos com acesso à reunião e à Agenda.");
+        }
+        await tx.delete(meetingActionAssignees).where(eq(meetingActionAssignees.actionId, id));
+        await tx.insert(meetingActionAssignees).values(data.assigneeIds.map(userId => ({ actionId: id, userId })));
+      }
+    });
+    revalidateMeetings(null);
+    revalidatePath("/admin/vendas/[id]", "page");
+    return { success: true };
+  } catch (error) { return error instanceof CalendarError ? { error: error.message } : actionError(error); }
 }

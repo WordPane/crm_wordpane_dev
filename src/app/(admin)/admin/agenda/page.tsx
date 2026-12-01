@@ -48,6 +48,8 @@ const eventModules: Record<CalendarEventType, TeamModule> = {
   charge: "financeiro",
   meeting: "agenda",
   followup: "vendas",
+  "meeting-action": "agenda",
+  "quote-followup": "orcamentos",
 };
 
 function first(value: string | string[] | undefined): string {
@@ -127,7 +129,7 @@ export default async function AgendaPage({
       ...taskScope,
       types: selectedType ? [selectedType] : undefined,
     }),
-    getCalendarSummary(user, taskScope),
+    getCalendarSummary(user, { ...taskScope, types: selectedType ? [selectedType] : undefined }),
     getCalendarFilterOptions(user),
     listTeamSelectOptions(user),
     googleConnectionInfo(user.id, user.role === "super_admin"),
@@ -190,6 +192,7 @@ export default async function AgendaPage({
         companies={options.companies}
         projects={options.projects}
         allowedTypes={allowedTypes}
+        allowMineOnlyTasks
       />
 
       {view === "mes" && (

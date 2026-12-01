@@ -1043,6 +1043,8 @@ export const quotes = pgTable(
       .notNull()
       .references(() => users.id),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    followupOwnerId: uuid("followup_owner_id").references(() => users.id, { onDelete: "set null" }),
+    followupOn: date("followup_on"),
     respondedAt: timestamp("responded_at", { withTimezone: true }),
     respondedBy: uuid("responded_by").references(() => users.id),
     responseNote: text("response_note"), // comentário/motivo do cliente
@@ -1075,6 +1077,15 @@ export const quotes = pgTable(
     index("quotes_status_idx").on(t.status),
   ],
 );
+
+export const quoteFollowupEntries = pgTable("quote_followup_entries", {
+  id: uuid("id").primaryKey(),
+  quoteId: uuid("quote_id").notNull().references(() => quotes.id, { onDelete: "cascade" }),
+  actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+  note: text("note").notNull(),
+  dueDate: date("due_date").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [index("quote_followup_entries_quote_idx").on(t.quoteId, t.createdAt)]);
 
 export const quoteItems = pgTable(
   "quote_items",
@@ -1598,6 +1609,23 @@ export const meetings = pgTable(
     index("meetings_owner_idx").on(t.ownerId),
   ],
 );
+
+export const meetingActions = pgTable("meeting_actions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  meetingId: uuid("meeting_id").notNull().references(() => meetings.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 220 }).notNull(),
+  dueDate: date("due_date").notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  revision: integer("revision").notNull().default(0),
+}, (t) => [index("meeting_actions_meeting_idx").on(t.meetingId)]);
+
+export const meetingActionAssignees = pgTable("meeting_action_assignees", {
+  actionId: uuid("action_id").notNull().references(() => meetingActions.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+}, (t) => [
+  primaryKey({ columns: [t.actionId, t.userId] }),
+  index("meeting_action_assignees_user_idx").on(t.userId),
+]);
 
 // ─────────────────────────── Links temporários ───────────────────────────
 
