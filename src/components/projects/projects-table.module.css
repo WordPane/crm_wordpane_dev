@@ -1,0 +1,29 @@
+.projectTable td :global(.chip) {
+  overflow-wrap: anywhere;
+}
+
+@container crm-table (width >= 56rem) {
+  .projectTable td[data-project-column="tipo"] {
+    overflow-wrap: normal;
+  }
+
+  .projectTable td[data-project-column="status"]:has(:global(.chip)) {
+    min-width: 10.75rem;
+  }
+}
+
+@container crm-table (width < 56rem) {
+  /* Distribui o espaço entre os campos presentes em cada linha do cartão. */
+  .projectTable [data-slot="table-body"] > tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .projectTable tbody > tr > td {
+    flex: 1 1 min(100%, 8.25rem);
+  }
+
+  .projectTable tbody > tr > td:first-child {
+    flex-basis: 100%;
+  }
+}

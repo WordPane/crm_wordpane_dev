@@ -12,8 +12,10 @@ import {
 } from "@/components/ui/table";
 import { PROJECT_COLUMNS, type ProjectColumnId } from "@/lib/project-columns";
 import type { ProjectListItem } from "@/lib/queries/projects";
+import { cn } from "@/lib/utils";
 import { formatDate, isOverdue } from "@/lib/utils/format";
 import { projectTypeLabels } from "@/lib/validations/project";
+import styles from "./projects-table.module.css";
 
 function ProjectProgress({
   done,
@@ -24,9 +26,9 @@ function ProjectProgress({
 }) {
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
-    <div className="flex min-w-20 max-w-36 items-center gap-2">
+    <div className="flex min-w-22 items-center gap-2">
       <Progress value={percent} aria-label="Progresso do projeto" className="min-w-0 flex-1" />
-      <span className="text-xs text-muted-foreground tabular-nums">
+      <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
         {percent}%
       </span>
     </div>
@@ -37,16 +39,6 @@ function ProjectProgress({
 type ProjectsTableItem = Omit<ProjectListItem, "companyId" | "companyName"> & {
   companyId?: string;
   companyName?: string;
-};
-
-const columnWidths: Record<ProjectColumnId, string> = {
-  empresa: "w-1/5",
-  tipo: "w-[10%]",
-  status: "w-40",
-  prioridade: "w-24",
-  responsavel: "w-[10%]",
-  prazo: "w-26",
-  progresso: "w-28",
 };
 
 function ProjectColumnValue({
@@ -78,10 +70,10 @@ function ProjectColumnValue({
       return project.ownerName ?? "—";
     case "prazo":
       return (
-        <span className={!project.completedAt && isOverdue(project.dueDate)
-          ? "font-medium text-red-700 dark:text-red-300"
-          : undefined}
-        >
+        <span className={cn(
+          "whitespace-nowrap",
+          !project.completedAt && isOverdue(project.dueDate) && "font-medium text-red-700 dark:text-red-300",
+        )}>
           {formatDate(project.dueDate)}
         </span>
       );
@@ -107,11 +99,7 @@ export function ProjectsTable({
   );
 
   return (
-    <Table responsive className="table-fixed">
-      <colgroup>
-        <col />
-        {columns.map(({ id }) => <col key={id} className={columnWidths[id]} />)}
-      </colgroup>
+    <Table responsive className={cn("table-auto", styles.projectTable)}>
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead className="pl-4">Projeto</TableHead>
@@ -132,7 +120,7 @@ export function ProjectsTable({
               </Link>
             </TableCell>
             {columns.map(({ id, label }) => (
-              <TableCell key={id} label={label} className="text-muted-foreground last:pr-4">
+              <TableCell key={id} label={label} data-project-column={id} className="text-muted-foreground last:pr-4">
                 <ProjectColumnValue id={id} project={project} />
               </TableCell>
             ))}
