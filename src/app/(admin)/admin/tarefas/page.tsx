@@ -1,8 +1,12 @@
+import { addMonths, format, parseISO, subMonths } from "date-fns";
 import type { Metadata } from "next";
 import { CalendarClock, CalendarDays, ListChecks, TriangleAlert } from "lucide-react";
 
 import { SavedViews } from "@/components/tasks/saved-views";
 import { TaskFilters } from "@/components/tasks/task-filters";
+import { TaskBoard } from "@/components/tasks/task-board";
+import { TaskCalendar } from "@/components/tasks/task-calendar";
+import { TaskViewTabs, type TaskView } from "@/components/tasks/task-view-tabs";
 import { TasksTable } from "@/components/tasks/tasks-table";
 import { ExportCsvButton } from "@/components/reports/export-csv-button";
 import { StatCard, StatGrid } from "@/components/stat-card";
@@ -17,6 +21,8 @@ import {
 } from "@/lib/queries/tasks";
 import { listCurrentUserSavedViews } from "@/lib/queries/saved-views";
 import { listTeamSelectOptions } from "@/lib/queries/team";
+import { getRunningTimer } from "@/lib/queries/time";
+import { businessToday } from "@/lib/utils/format";
 import { exportTasksCsv } from "@/server/actions/reports";
 import { priorities } from "@/lib/validations/project";
 import type { Task } from "@/lib/db/schema";
@@ -37,6 +43,8 @@ export default async function TasksPage({
     projeto?: string | string[];
     vencimento?: string | string[];
     concluidas?: string | string[];
+    visao?: string | string[];
+    mes?: string | string[];
   }>;
 }) {
   const user = await requireUser();
@@ -49,6 +57,13 @@ export default async function TasksPage({
   const projectId = first(params.projeto);
   const dueParam = first(params.vencimento);
   const showDone = first(params.concluidas) === "sim";
+  const viewParam = first(params.visao);
+  const view: TaskView =
+    viewParam === "quadro" || viewParam === "calendario" ? viewParam : "lista";
+  const monthParam = first(params.mes);
+  const month = /^\d{4}-\d{2}$/.test(monthParam)
+    ? parseISO(`${monthParam}-01`)
+    : parseISO(`${businessToday().slice(0, 7)}-01`);
   const priority = (priorities as readonly string[]).includes(priorityParam)
     ? (priorityParam as Task["priority"])
     : "";
@@ -58,14 +73,16 @@ export default async function TasksPage({
     ? (dueParam as TaskDueFilter)
     : "";
 
-  const [items, statuses, projects, teamUsers, summary, savedViews] =
+  const [items, statuses, projects, teamUsers, summary, savedViews, runningTimer] =
     await Promise.all([
       listTasks(user, {
         search,
         statusId,
         priority: priority || undefined,
         projectId,
-        hideCompleted: !showDone,
+        // Quadro: concluídas recentes ficam na coluna final
+        hideCompleted: view === "quadro" ? false : !showDone,
+        recentDoneDays: view === "quadro" ? 14 : undefined,
         due: due || undefined,
       }),
       listActiveTaskStatuses(user),
@@ -73,6 +90,7 @@ export default async function TasksPage({
       listTeamSelectOptions(user),
       getTaskSummary(user),
       listCurrentUserSavedViews("tarefas"),
+      getRunningTimer(user.id),
     ]);
 
   /** Monta a URL da listagem preservando os filtros atuais e trocando `overrides`. */
@@ -83,6 +101,8 @@ export default async function TasksPage({
       projeto: projectId,
       vencimento: due,
       concluidas: showDone ? "" : "nao",
+      visao: view === "lista" ? "" : view,
+      mes: view === "calendario" && monthParam ? monthParam : "",
     };
     const p = new URLSearchParams();
     for (const [key, value] of Object.entries({ ...current, ...overrides })) {
@@ -149,6 +169,14 @@ export default async function TasksPage({
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <SavedViews entity="tarefas" views={savedViews} />
+        <TaskViewTabs
+          view={view}
+          hrefs={{
+            lista: tasksHref({ visao: "", mes: "" }),
+            quadro: tasksHref({ visao: "quadro", mes: "" }),
+            calendario: tasksHref({ visao: "calendario" }),
+          }}
+        />
       </div>
 
       <TaskFilters
@@ -162,7 +190,15 @@ export default async function TasksPage({
         projects={projects.map((p) => ({ id: p.id, name: p.name }))}
       />
 
-      {items.length === 0 ? (
+      {view === "calendario" ? (
+        <TaskCalendar
+          items={items}
+          month={month}
+          prevHref={tasksHref({ mes: format(subMonths(month, 1), "yyyy-MM") })}
+          nextHref={tasksHref({ mes: format(addMonths(month, 1), "yyyy-MM") })}
+          todayHref={tasksHref({ mes: "" })}
+        />
+      ) : items.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
             <ListChecks className="size-12 text-muted-foreground/40" />
@@ -174,6 +210,19 @@ export default async function TasksPage({
             </p>
           </CardContent>
         </Card>
+      ) : view === "quadro" ? (
+        <TaskBoard
+          items={items}
+          statuses={statuses}
+          running={
+            runningTimer?.taskId
+              ? {
+                  taskId: runningTimer.taskId,
+                  startedAt: runningTimer.startedAt.toISOString(),
+                }
+              : null
+          }
+        />
       ) : (
         <TasksTable
           items={items}

@@ -72,4 +72,9 @@ export const checklistItemSchema = z.object({
     .trim()
     .min(1, "Descreva o item.")
     .max(300, "Máximo de 300 caracteres."),
+  ownerId: optionalId,
+  dueDate: optionalDate,
 });
+
+/** Edição de subtarefa (texto, responsável, prazo). */
+export const checklistItemUpdateSchema = checklistItemSchema.partial();

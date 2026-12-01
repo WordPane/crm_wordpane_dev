@@ -12,6 +12,9 @@ import { TaskDeleteButton } from "@/components/tasks/task-delete-button";
 import { TaskDependencies } from "@/components/tasks/task-dependencies";
 import { TaskEditDialog } from "@/components/tasks/task-edit-dialog";
 import { TaskSidebarControls } from "@/components/tasks/task-sidebar-controls";
+import { TaskTimerButton } from "@/components/time/task-timer-button";
+import { TimeEntriesList } from "@/components/time/time-entries-list";
+import { TimeEntryForm } from "@/components/time/time-entry-form";
 import {
   Card,
   CardContent,
@@ -41,7 +44,14 @@ import {
   listTaskDependents,
 } from "@/lib/queries/tasks";
 import { listTeamSelectOptions } from "@/lib/queries/team";
-import { formatDate, formatDateTime, isOverdue } from "@/lib/utils/format";
+import { getRunningTimer, listTaskTimeEntries } from "@/lib/queries/time";
+import {
+  businessToday,
+  formatDate,
+  formatDateTime,
+  isOverdue,
+} from "@/lib/utils/format";
+import { formatMinutes } from "@/lib/validations/time";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Detalhes da tarefa" };
@@ -83,6 +93,8 @@ export default async function TaskDetailPage({
     dependencies,
     dependents,
     availableDependencyTasks,
+    timeEntries,
+    runningTimer,
   ] = await Promise.all([
     listActiveTaskStatuses(user),
     listTeamSelectOptions(user),
@@ -95,7 +107,13 @@ export default async function TaskDetailPage({
     listTaskDependencies(task.id),
     listTaskDependents(task.id),
     listProjectTasksForDependencies(project.id, task.id),
+    listTaskTimeEntries(user, task.id),
+    getRunningTimer(user.id),
   ]);
+
+  const trackedMinutes = timeEntries
+    .filter((e) => e.endedAt)
+    .reduce((sum, e) => sum + e.minutes, 0);
 
   const overdue = !task.completedAt && isOverdue(task.dueDate);
   const backHref = fromProject
@@ -179,13 +197,48 @@ export default async function TaskDetailPage({
 
           <Card>
             <CardHeader>
-              <CardTitle>Checklist</CardTitle>
+              <CardTitle>Subtarefas</CardTitle>
               <CardDescription>
-                Subtarefas e itens de verificação.
+                Divida a entrega em partes, com responsável e prazo.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <TaskChecklist taskId={task.id} items={checklist} />
+              <TaskChecklist
+                taskId={task.id}
+                items={checklist}
+                teamUsers={teamUsers.map((u) => ({ id: u.id, name: u.name }))}
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <CardTitle>Horas</CardTitle>
+                <CardDescription>
+                  {formatMinutes(trackedMinutes)} registradas nesta tarefa.
+                </CardDescription>
+              </div>
+              <TaskTimerButton
+                taskId={task.id}
+                runningStartedAt={
+                  runningTimer?.taskId === task.id
+                    ? runningTimer.startedAt.toISOString()
+                    : null
+                }
+              />
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <TimeEntryForm
+                projectId={project.id}
+                taskId={task.id}
+                today={businessToday()}
+              />
+              <TimeEntriesList
+                entries={timeEntries}
+                currentUserId={user.id}
+                isSuperAdmin={user.role === "super_admin"}
+              />
             </CardContent>
           </Card>
 

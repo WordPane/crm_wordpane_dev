@@ -31,6 +31,7 @@ import { getStorage } from "@/lib/storage";
 import { businessToday } from "@/lib/utils/format";
 import {
   checklistItemSchema,
+  checklistItemUpdateSchema,
   taskFormSchema,
   taskRecurrenceSchema,
   taskUpdateSchema,
@@ -329,7 +330,7 @@ export async function addChecklistItem(
     requireTeam(user);
     const scoped = await getScopedTask(user, taskId);
     if (!scoped) return { error: "Tarefa não encontrada." };
-    const { label } = checklistItemSchema.parse(input);
+    const { label, ownerId, dueDate } = checklistItemSchema.parse(input);
 
     const [max] = await db
       .select({
@@ -341,10 +342,12 @@ export async function addChecklistItem(
     await db.insert(taskChecklistItems).values({
       taskId,
       label,
+      ownerId: nullIfEmpty(ownerId),
+      dueDate: nullIfEmpty(dueDate),
       position: max.value + 1,
     });
 
-    revalidatePath(`/admin/tarefas/${taskId}`);
+    revalidateTask(taskId, scoped.project.id);
     return { success: true };
   } catch (error) {
     return actionError(error);
@@ -370,7 +373,42 @@ export async function toggleChecklistItem(itemId: string): Promise<ActionResult>
       .set({ done: !item.done })
       .where(eq(taskChecklistItems.id, itemId));
 
-    revalidatePath(`/admin/tarefas/${item.taskId}`);
+    revalidateTask(item.taskId, scoped.project.id);
+    return { success: true };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+/** Edita a subtarefa: texto, responsável e prazo. */
+export async function updateChecklistItem(
+  itemId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    requireTeam(user);
+    const data = checklistItemUpdateSchema.parse(input);
+
+    const [item] = await db
+      .select()
+      .from(taskChecklistItems)
+      .where(eq(taskChecklistItems.id, itemId))
+      .limit(1);
+    if (!item) return { error: "Item não encontrado." };
+    const scoped = await getScopedTask(user, item.taskId);
+    if (!scoped) return { error: "Tarefa não encontrada." };
+
+    await db
+      .update(taskChecklistItems)
+      .set({
+        ...(data.label !== undefined && { label: data.label }),
+        ...(data.ownerId !== undefined && { ownerId: nullIfEmpty(data.ownerId) }),
+        ...(data.dueDate !== undefined && { dueDate: nullIfEmpty(data.dueDate) }),
+      })
+      .where(eq(taskChecklistItems.id, itemId));
+
+    revalidateTask(item.taskId, scoped.project.id);
     return { success: true };
   } catch (error) {
     return actionError(error);
@@ -395,7 +433,7 @@ export async function deleteChecklistItem(itemId: string): Promise<ActionResult>
       .delete(taskChecklistItems)
       .where(eq(taskChecklistItems.id, itemId));
 
-    revalidatePath(`/admin/tarefas/${item.taskId}`);
+    revalidateTask(item.taskId, scoped.project.id);
     return { success: true };
   } catch (error) {
     return actionError(error);

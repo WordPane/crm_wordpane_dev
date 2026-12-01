@@ -13,7 +13,6 @@ import {
 import { logActivity } from "@/lib/activities";
 import {
   AsaasError,
-  createPayment,
   createSubscription,
   deletePayment,
   deleteSubscription,
@@ -21,6 +20,7 @@ import {
   updatePayment,
 } from "@/lib/asaas/client";
 import { db } from "@/lib/db";
+import { createAsaasCharge } from "@/lib/finance/create-charge";
 import {
   charges,
   companyServices,
@@ -28,16 +28,15 @@ import {
   quotes,
   services,
   serviceTeamMembers,
+  timeEntries,
   users,
 } from "@/lib/db/schema";
 import {
   cancelInvoiceForCharge,
   emitInvoiceForCharge,
-  emitInvoiceForNewCharge,
 } from "@/lib/invoices";
 import {
   clientUsersOfCompany,
-  notifyChargeCreated,
   notifyChargeReminder,
   notifyUsers,
 } from "@/lib/notifications";
@@ -241,61 +240,17 @@ export async function createCharge(input: unknown): Promise<ActionResult> {
       return { error: "Valor inválido (ex.: 1.500,00)." };
     }
 
-    // Insere primeiro para usar o id como externalReference (conciliação)
-    const [charge] = await db
-      .insert(charges)
-      .values({
-        companyId: data.companyId,
-        description: data.description,
-        valueCents,
-        billingType: data.billingType,
-        dueDate: data.dueDate,
-        createdBy: user.id,
-      })
-      .returning({ id: charges.id });
-
-    try {
-      const customerId = await ensureCustomer(data.companyId);
-      const payment = await createPayment({
-        customerId,
-        billingType: data.billingType,
-        valueCents,
-        dueDate: data.dueDate,
-        description: data.description,
-        externalReference: charge.id,
-      });
-      await db
-        .update(charges)
-        .set({
-          asaasPaymentId: payment.id,
-          invoiceUrl: payment.invoiceUrl ?? null,
-          bankSlipUrl: payment.bankSlipUrl ?? null,
-        })
-        .where(eq(charges.id, charge.id));
-    } catch (error) {
-      // Falhou no Asaas → remove o registro local para não ficar cobrança fantasma
-      await db.delete(charges).where(eq(charges.id, charge.id));
-      throw error;
-    }
-
-    // Empresa configurada para emitir a NF junto com a cobrança
-    await emitInvoiceForNewCharge(data.companyId, charge.id);
-
-    await logActivity({
-      actorId: user.id,
+    const chargeId = await createAsaasCharge({
       companyId: data.companyId,
-      entityType: "charge",
-      entityId: charge.id,
-      action: "charge.created",
-      metadata: {
-        description: data.description,
-        value: formatCurrency(valueCents),
-      },
+      description: data.description,
+      valueCents,
+      billingType: data.billingType,
+      dueDate: data.dueDate,
+      createdBy: user.id,
     });
-    await notifyChargeCreated(charge.id);
 
     revalidateFinance(data.companyId);
-    return { success: true, id: charge.id };
+    return { success: true, id: chargeId };
   } catch (error) {
     return financeError(error);
   }
@@ -336,6 +291,11 @@ export async function cancelCharge(chargeId: string): Promise<ActionResult> {
       .update(charges)
       .set({ status: "cancelled", updatedAt: new Date() })
       .where(eq(charges.id, chargeId));
+    // Horas cobradas nesta fatura voltam a ficar disponíveis para cobrança
+    await db
+      .update(timeEntries)
+      .set({ chargeId: null })
+      .where(eq(timeEntries.chargeId, chargeId));
 
     await logActivity({
       actorId: user.id,

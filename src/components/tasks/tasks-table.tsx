@@ -1,6 +1,6 @@
 "use client";
 
-import { ShieldAlert } from "lucide-react";
+import { ListChecks, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -19,6 +19,7 @@ import type { StatusInfo } from "@/lib/queries/projects";
 import type { TaskListItem } from "@/lib/queries/tasks";
 import { formatDate, isOverdue } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
+import { formatMinutes } from "@/lib/validations/time";
 
 export function TasksTable({
   items,
@@ -65,7 +66,7 @@ export function TasksTable({
 
       <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
         <div className="overflow-x-auto">
-          <Table className="min-w-[44rem]">
+          <Table className="min-w-[50rem]">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-10 whitespace-nowrap pl-4">
@@ -82,6 +83,7 @@ export function TasksTable({
                 <TableHead className="whitespace-nowrap">Status</TableHead>
                 <TableHead className="whitespace-nowrap">Prioridade</TableHead>
                 <TableHead className="whitespace-nowrap">Responsável</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Horas</TableHead>
                 <TableHead className="whitespace-nowrap pr-4">Prazo</TableHead>
               </TableRow>
             </TableHeader>
@@ -104,6 +106,15 @@ export function TasksTable({
                       >
                         {t.title}
                       </Link>
+                      {t.checklistTotal > 0 && (
+                        <span
+                          className="ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums"
+                          title="Subtarefas concluídas"
+                        >
+                          <ListChecks className="size-3.5" />
+                          {t.checklistDone}/{t.checklistTotal}
+                        </span>
+                      )}
                       {t.blockedByCount > 0 && (
                         <span
                           className="ml-2 inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300"
@@ -145,6 +156,9 @@ export function TasksTable({
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {t.ownerName ?? "—"}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right text-muted-foreground tabular-nums">
+                      {t.trackedMinutes > 0 ? formatMinutes(t.trackedMinutes) : "—"}
                     </TableCell>
                     <TableCell
                       className={cn(

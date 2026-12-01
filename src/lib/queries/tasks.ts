@@ -20,6 +20,7 @@ import {
   taskDependencies,
   tasks,
   taskStatuses,
+  timeEntries,
   users,
   type Task,
   type TaskChecklistItem,
@@ -37,8 +38,14 @@ export type TaskListItem = {
   companyId: string;
   companyName: string;
   status: StatusInfo | null;
+  ownerId: string | null;
   ownerName: string | null;
   blockedByCount: number;
+  /** Subtarefas concluídas / total. */
+  checklistDone: number;
+  checklistTotal: number;
+  /** Minutos registrados (lançamentos finalizados). */
+  trackedMinutes: number;
 };
 
 /** Filtro de prazo dos cards de resumo: semana atual, mês atual ou vencidas. */
@@ -53,6 +60,8 @@ export type TaskListFilters = {
   due?: TaskDueFilter;
   /** Busca por título ou descrição da tarefa. */
   search?: string;
+  /** Quadro: concluídas só dos últimos N dias (abertas sempre aparecem). */
+  recentDoneDays?: number;
 };
 
 /** Lista global de tarefas (escopo de projetos visíveis: empresa atribuída ou membro). */
@@ -82,6 +91,14 @@ export async function listTasks(
   if (filters.priority) conditions.push(eq(tasks.priority, filters.priority));
   if (filters.projectId) conditions.push(eq(tasks.projectId, filters.projectId));
   if (filters.hideCompleted) conditions.push(isNull(tasks.completedAt));
+  if (filters.recentDoneDays) {
+    conditions.push(
+      or(
+        isNull(tasks.completedAt),
+        sql`${tasks.completedAt} >= now() - make_interval(days => ${filters.recentDoneDays})`,
+      )!,
+    );
+  }
   if (filters.due === "semana") {
     conditions.push(
       isNull(tasks.completedAt),
@@ -122,7 +139,21 @@ export async function listTasks(
       statusName: taskStatuses.name,
       statusColor: taskStatuses.color,
       statusIsFinal: taskStatuses.isFinal,
+      ownerId: tasks.ownerId,
       ownerName: users.name,
+      checklistDone: sql<number>`(
+        select count(*) filter (where ${taskChecklistItems.done})::int
+        from ${taskChecklistItems} where ${taskChecklistItems.taskId} = ${tasks.id}
+      )`,
+      checklistTotal: sql<number>`(
+        select count(*)::int
+        from ${taskChecklistItems} where ${taskChecklistItems.taskId} = ${tasks.id}
+      )`,
+      trackedMinutes: sql<number>`(
+        select coalesce(sum(${timeEntries.minutes}), 0)::int
+        from ${timeEntries}
+        where ${timeEntries.taskId} = ${tasks.id} and ${timeEntries.endedAt} is not null
+      )`,
       blockedByCount: sql<number>`(
         select count(*)::int
         from ${taskDependencies}
@@ -157,8 +188,12 @@ export async function listTasks(
           isFinal: r.statusIsFinal!,
         }
       : null,
+    ownerId: r.ownerId,
     ownerName: r.ownerName,
     blockedByCount: r.blockedByCount,
+    checklistDone: r.checklistDone,
+    checklistTotal: r.checklistTotal,
+    trackedMinutes: r.trackedMinutes,
   }));
 }
 
