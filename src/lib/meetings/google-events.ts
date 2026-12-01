@@ -5,13 +5,15 @@ import { eq } from "drizzle-orm";
 import { db, type DB } from "@/lib/db";
 import { meetings, users, type Meeting } from "@/lib/db/schema";
 import { CalendarError, organizerAccessToken } from "@/lib/meetings/google-account";
+import { meetingGuestEmails } from "@/lib/meetings/guests";
 
 type GoogleEvent = {
   id?: string;
+  etag?: string;
   status?: string;
   hangoutLink?: string;
   extendedProperties?: { private?: Record<string, string> };
-  attendees?: { email: string; responseStatus?: string }[];
+  attendees?: { email: string; responseStatus?: string; comment?: string; additionalGuests?: number; optional?: boolean }[];
   conferenceData?: {
     createRequest?: { status?: { statusCode: string } };
     entryPoints?: { entryPointType: string; uri: string }[];
@@ -21,13 +23,14 @@ type GoogleEvent = {
 const eventsUrl = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 function eventId(id: string) { return id.replaceAll("-", ""); }
 
-async function googleRequest(token: string, method: string, path: string, body?: object) {
+async function googleRequest(token: string, method: string, path: string, body?: object, etag?: string) {
   const response = await fetch(eventsUrl + path, {
-    method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(etag ? { "If-Match": etag } : {}) },
     cache: "no-store", signal: AbortSignal.timeout(9000), body: body ? JSON.stringify(body) : undefined,
   });
   if ([404, 410].includes(response.status) && (method === "GET" || method === "DELETE")) return null;
   if (response.status === 409 && method === "POST") return null;
+  if (response.status === 412) throw new CalendarError("O evento mudou no Google durante a atualização. Sincronize novamente para aplicar as alterações.");
   if (!response.ok) throw new CalendarError(response.status === 401 || response.status === 403
     ? "Verifique as permissões da conta Google do organizador e se o Google Meet está habilitado."
     : "O Google não confirmou a operação. Tente sincronizar novamente.");
@@ -46,19 +49,25 @@ async function writeEvent(meeting: Meeting, token: string) {
   }
   const failed = event?.conferenceData?.createRequest?.status?.statusCode === "failure";
   if (!event || event.extendedProperties?.private?.revision !== String(meeting.googleRevision) || failed) {
-    const email = meeting.googleInvite ? meeting.guestEmail : null;
-    const previousGuest = event?.attendees?.find(a => a.email.toLowerCase() === email?.toLowerCase());
+    const emails = meeting.googleInvite ? meetingGuestEmails(meeting) : [];
+    const previousGuests = new Map(event?.attendees?.map(guest => [guest.email.toLowerCase(), guest]));
+    const guestsChanged = !event || emails.length !== previousGuests.size || emails.some(email => !previousGuests.has(email));
+    // Sem alteração de convidados, o Google mantém as respostas sem reescrevê-las.
+    const attendees = guestsChanged ? emails.map(email => {
+      const { responseStatus, comment, additionalGuests, optional } = previousGuests.get(email) ?? {};
+      return { email, responseStatus, comment, additionalGuests, optional };
+    }) : undefined;
     const conference = !event || failed ? {
       createRequest: { requestId: failed ? randomUUID() : id, conferenceSolutionKey: { type: "hangoutsMeet" } },
     } : undefined;
     const body = {
       summary: meeting.title, start: { dateTime: meeting.startsAt.toISOString() }, end: { dateTime: meeting.endsAt.toISOString() },
-      attendees: email ? [{ email, ...(previousGuest?.responseStatus ? { responseStatus: previousGuest.responseStatus } : {}) }] : [],
+      attendees,
       extendedProperties: { private: { crmMeeting: meeting.id, revision: String(meeting.googleRevision) } },
       conferenceData: conference,
     };
     event = event
-      ? await googleRequest(token, "PATCH", path + updateQuery, body)
+      ? await googleRequest(token, "PATCH", path + updateQuery, body, event.etag)
       : await googleRequest(token, "POST", updateQuery, { ...body, id });
     if (!event) event = await googleRequest(token, "GET", path);
   }

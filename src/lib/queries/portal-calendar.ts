@@ -37,6 +37,7 @@ import {
 import { chargeStatusLabels } from "@/lib/validations/finance";
 import { milestoneStatusLabels } from "@/lib/validations/project";
 import { businessToday, formatCurrency } from "@/lib/utils/format";
+import { storedMeetingGuests } from "@/lib/queries/meetings";
 
 /**
  * Agenda do portal: mesmos eventos da agenda interna, mas escopados à
@@ -169,7 +170,7 @@ export async function getPortalCalendarEvents(
     }).from(meetings).where(and(
       eq(meetings.companyId, companyId), eq(meetings.status, "agendada"),
       eq(meetings.googleInvite, true), eq(meetings.googleSyncPending, false), isNotNull(meetings.googleMeetUrl),
-      sql`lower(${meetings.guestEmail}) = ${user.email.trim().toLowerCase()}`,
+      sql`${user.email.trim().toLowerCase()} = any(${storedMeetingGuests})`,
       sql`(${meetings.startsAt} at time zone 'America/Sao_Paulo')::date between ${filters.from}::date and ${filters.to}::date`,
     )),
   ]);

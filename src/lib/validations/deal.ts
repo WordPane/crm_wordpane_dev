@@ -162,6 +162,9 @@ export const meetingStatusLabels: Record<
   cancelada: "Cancelada",
 };
 
+const meetingGuestEmail = z.string().trim().toLowerCase().max(255, "O e-mail excede 255 caracteres.")
+  .pipe(z.email("E-mail de convidado inválido."));
+
 export const meetingFormSchema = z.object({
   title: z
     .string()
@@ -180,14 +183,11 @@ export const meetingFormSchema = z.object({
   location: optionalText(500),
   notes: optionalText(5000),
   ownerId: optionalUuid,
-  guestEmail: z
-    .email("E-mail inválido.")
-    .max(255)
-    .optional()
-    .or(z.literal("")),
+  guestEmails: z.array(meetingGuestEmail).optional(),
+  guestEmail: meetingGuestEmail.optional().or(z.literal("")),
   googleMeet: z.boolean().optional(),
   requestId: z.uuid().optional(),
-  /** Envia o convite ao convidado. */
+  /** Envia os convites de calendário aos convidados. */
   sendInvite: z.boolean(),
 });
 

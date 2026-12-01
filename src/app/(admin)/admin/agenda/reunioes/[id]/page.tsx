@@ -24,7 +24,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   const [owners, companies, account] = await Promise.all([listTeamSelectOptions(user), listDealCompanyOptions(user), linkedAccount(user.id)]);
   return <div className="mx-auto max-w-3xl space-y-5">
     <Link href="/admin/agenda" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary"><ArrowLeft className="size-4" /> Voltar à Agenda</Link>
-    <PageHeader title="Reunião" description={[meeting.companyName, meeting.ownerName, meeting.guestEmail].filter(Boolean).join(" · ")} />
+    <PageHeader title="Reunião" description={[meeting.companyName, meeting.ownerName].filter(Boolean).join(" · ")} />
     <MeetingList meetings={[meeting]} showCreate={false} currentUserId={user.id} owners={owners} companies={companies} googleConnected={!!account} superAdmin={user.role === "super_admin"} />
     {meeting.notes && <div><h2 className="font-medium">Pauta e observações</h2><p className="whitespace-pre-wrap text-sm text-muted-foreground">{meeting.notes}</p></div>}
   </div>;

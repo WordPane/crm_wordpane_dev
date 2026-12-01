@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Users,
   Video,
   X,
 } from "lucide-react";
@@ -144,7 +145,7 @@ export function MeetingList({
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Excluir reunião"
-        description={deleting?.googleOrganizerRemoved && deleting.status === "agendada" ? "O organizador foi excluído. Após excluir esta reunião do CRM, você precisará cancelar o evento original no Google Agenda e avisar os convidados." : deleting?.googleManaged ? "A reunião agendada também será cancelada no Google Agenda e os convidados serão avisados." : `Excluir "${deleting?.title}"? Para avisar o convidado, use "Cancelar reunião".`}
+        description={deleting?.googleOrganizerRemoved && deleting.status === "agendada" ? "O organizador foi excluído. Após excluir esta reunião do CRM, você precisará cancelar o evento original no Google Agenda e avisar os convidados." : deleting?.googleManaged ? "A reunião agendada também será cancelada no Google Agenda e os convidados serão avisados." : `Excluir "${deleting?.title}"? Para avisar os convidados, use "Cancelar reunião".`}
         onConfirm={async () => {
           if (!deleting) return null;
           const result = await deleteMeeting(deleting.id, deleting.googleOrganizerRemoved);
@@ -279,6 +280,12 @@ function MeetingRow({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {m.guestEmails.length > 0 && (
+        <p className="flex gap-1.5 text-xs text-muted-foreground">
+          <Users aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          <span className="min-w-0 wrap-anywhere"><span className="sr-only">Convidados: </span>{m.guestEmails.join(", ")}</span>
+        </p>
+      )}
       {m.googleOrganizerRemoved && scheduled && <p className="text-xs text-muted-foreground">O organizador foi excluído. Um superadministrador pode encerrar a reunião no CRM e cancelar o evento original no Google Agenda.</p>}
       <ConfirmDialog open={confirmManual} onOpenChange={setConfirmManual} title="Cancelar reunião no CRM?" confirmLabel="Cancelar reunião no CRM"
         description="O organizador foi excluído. Você precisará cancelar o evento original no Google Agenda e avisar os convidados."

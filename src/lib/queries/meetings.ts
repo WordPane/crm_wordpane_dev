@@ -54,11 +54,13 @@ export type MeetingItem = {
   googleOrganizerRemoved: boolean;
   googleMeetUrl: string | null;
   googleInvite: boolean;
+  emailInvite: boolean;
   googleSyncPending: boolean;
   status: Meeting["status"];
   notes: string | null;
   outcome: string | null;
   guestEmail: string | null;
+  guestEmails: string[];
   ownerId: string | null;
   ownerName: string | null;
   dealId: string | null;
@@ -69,6 +71,12 @@ export type MeetingItem = {
 };
 
 const companyName = sql<string | null>`coalesce(${companies.nomeFantasia}, ${companies.razaoSocial})`;
+
+// Durante uma implantação gradual, a versão anterior ainda pode criar uma reunião com guest_email.
+export const storedMeetingGuests = sql<string[]>`case
+  when cardinality(${meetings.guestEmails}) > 0 then ${meetings.guestEmails}
+  else array_remove(array[nullif(lower(btrim(${meetings.guestEmail})), '')], null)
+end`;
 
 function baseSelect() {
   return db
@@ -85,10 +93,12 @@ function baseSelect() {
       googleMeetUrl: meetings.googleMeetUrl,
       googleSyncPending: meetings.googleSyncPending,
       googleInvite: meetings.googleInvite,
+      emailInvite: meetings.emailInvite,
       status: meetings.status,
       notes: meetings.notes,
       outcome: meetings.outcome,
       guestEmail: meetings.guestEmail,
+      guestEmails: storedMeetingGuests,
       ownerId: meetings.ownerId,
       ownerName: users.name,
       dealId: meetings.dealId,

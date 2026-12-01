@@ -2,10 +2,10 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { addMinutes, format, setHours, setMinutes, startOfHour } from "date-fns";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useController, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { meetingGuestEmails } from "@/lib/meetings/guests";
 import type { MeetingItem } from "@/lib/queries/meetings";
 import {
   meetingFormSchema,
@@ -85,6 +86,7 @@ export function MeetingDialog({
   const isEdit = !!meeting;
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [guestDraft, setGuestDraft] = useState("");
 
   const form = useForm<MeetingFormValues>({
     resolver: zodResolver(meetingFormSchema),
@@ -105,8 +107,8 @@ export function MeetingDialog({
           location: meeting.location ?? "",
           notes: meeting.notes ?? "",
           ownerId: meeting.ownerId ?? "",
-          guestEmail: meeting.guestEmail ?? "",
-          sendInvite: meeting.googleManaged ? meeting.googleInvite : false,
+          guestEmails: meeting.guestEmails,
+          sendInvite: meeting.googleManaged ? meeting.googleInvite : meeting.emailInvite,
           googleMeet: meeting.googleManaged,
         }
       : {
@@ -118,21 +120,31 @@ export function MeetingDialog({
           location: "",
           notes: "",
           ownerId: owners.some((o) => o.id === currentUserId) ? currentUserId : "",
-          guestEmail: defaultGuestEmail ?? "",
+          guestEmails: meetingGuestEmails({ guestEmail: defaultGuestEmail }),
           sendInvite: !!defaultGuestEmail,
           googleMeet: googleConnected,
           requestId: crypto.randomUUID(),
         },
   });
   const { errors } = form.formState;
-  const guestEmail = useWatch({ control: form.control, name: "guestEmail" });
-
+  const { field: { value: guests = [], onChange: setGuests, onBlur: blurGuests, ref: guestInputRef } } =
+    useController({ control: form.control, name: "guestEmails" });
+  const invalidGuest = Array.isArray(errors.guestEmails) ? errors.guestEmails.findIndex(Boolean) : -1;
+  const guestError = invalidGuest >= 0
+    ? `Confira o e-mail “${guests[invalidGuest]}”.`
+    : errors.guestEmails?.message;
   const useMeet = useWatch({ control: form.control, name: "googleMeet" });
+
+  function addGuests(text: string) {
+    setGuests(meetingGuestEmails({ guestEmails: [...guests, ...text.split(/[,;\r\n]+/)] }));
+    setGuestDraft("");
+  }
 
   function onSubmit(values: MeetingFormValues) {
     setError(null);
     const payload: MeetingFormValues = {
       ...values,
+      sendInvite: values.sendInvite && !!values.guestEmails?.length,
       startsAt: new Date(values.startsAt).toISOString(),
     };
     startTransition(async () => {
@@ -157,11 +169,14 @@ export function MeetingDialog({
         <DialogHeader>
           <DialogTitle>{isEdit ? "Editar reunião" : "Agendar reunião"}</DialogTitle>
           <DialogDescription>
-            {dealId || meeting?.dealId ? "A reunião aparece na Agenda e na oportunidade." : "Escolha o horário, a empresa e o convidado da reunião."}
+            {dealId || meeting?.dealId ? "A reunião aparece na Agenda e na oportunidade." : "Escolha o horário, a empresa e os convidados da reunião."}
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={event => {
+          if (guestDraft.trim()) addGuests(guestDraft);
+          void form.handleSubmit(onSubmit)(event);
+        }} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="mt-title">Assunto *</Label>
             <Input
@@ -264,30 +279,50 @@ export function MeetingDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="mt-guest">E-mail do convidado</Label>
-            <Input
-              id="mt-guest"
-              type="email"
-              placeholder="cliente@empresa.com"
-              aria-invalid={!!errors.guestEmail}
-              {...form.register("guestEmail")}
-            />
-            {errors.guestEmail && (
-              <p className="text-xs text-destructive">{errors.guestEmail.message}</p>
-            )}
+            <Label htmlFor="mt-guest">E-mails dos convidados</Label>
+            {guests.length > 0 && <ul aria-label="Convidados da reunião" className="flex flex-wrap gap-1.5">
+              {guests.map((email, index) => <li key={email}
+                className={`inline-flex max-w-full items-center gap-1 rounded-lg border py-0.5 pr-0.5 pl-2 text-xs ${errors.guestEmails?.[index] ? "border-destructive text-destructive" : "border-border bg-muted"}`}>
+                <span className="min-w-0 wrap-anywhere">{email}</span>
+                <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remover ${email}`}
+                  onClick={() => setGuests(guests.filter(item => item !== email))}><X /></Button>
+              </li>)}
+            </ul>}
+            <div className="flex items-center gap-2">
+              <Input id="mt-guest" inputMode="email" autoCapitalize="none" autoComplete="off" spellCheck={false}
+                placeholder="nome@empresa.com" ref={guestInputRef} value={guestDraft}
+                aria-invalid={!!guestError} aria-describedby={guestError ? "mt-guest-hint mt-guest-error" : "mt-guest-hint"}
+                onBlur={blurGuests} onChange={event => setGuestDraft(event.target.value)}
+                onKeyDown={event => {
+                  if (!event.nativeEvent.isComposing && ["Enter", ",", ";"].includes(event.key)) {
+                    event.preventDefault();
+                    addGuests(guestDraft);
+                  }
+                }}
+                onPaste={event => {
+                  const pasted = event.clipboardData.getData("text");
+                  if (!/[,;\r\n]/.test(pasted)) return;
+                  event.preventDefault();
+                  const input = event.currentTarget;
+                  addGuests(guestDraft.slice(0, input.selectionStart ?? 0) + pasted + guestDraft.slice(input.selectionEnd ?? guestDraft.length));
+                }}
+              />
+              <Button type="button" variant="outline" size="icon" aria-label="Adicionar convidado"
+                disabled={!guestDraft.trim()} onClick={() => addGuests(guestDraft)}><Plus /></Button>
+            </div>
+            <p id="mt-guest-hint" className="text-xs text-muted-foreground">Pressione Enter para adicionar ou cole uma lista separada por vírgula, ponto e vírgula ou quebra de linha.</p>
+            {guestError && <p id="mt-guest-error" role="alert" className="text-xs text-destructive wrap-anywhere">{guestError}</p>}
             <Controller
               control={form.control}
               name="sendInvite"
               render={({ field }) => (
                 <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
                   <Checkbox
-                    checked={field.value}
-                    disabled={!guestEmail}
+                    checked={field.value && (!!guests.length || !!guestDraft.trim())}
+                    disabled={!guests.length && !guestDraft.trim()}
                     onCheckedChange={(c) => field.onChange(!!c)}
                   />
-                  {useMeet ? "Incluir o cliente no convite do Google Agenda" : isEdit
-                    ? "Reenviar o convite atualizado por e-mail"
-                    : "Enviar convite de calendário por e-mail"}
+                  {useMeet ? "Convidar pelo Google Agenda" : "Enviar convites de calendário por e-mail"}
                 </label>
               )}
             />

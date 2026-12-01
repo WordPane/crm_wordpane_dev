@@ -13,13 +13,11 @@ import { hasTeamModule } from "@/lib/access/team-modules";
 import { requireTeamModule } from "@/lib/access/module-guard";
 import { CalendarError, linkedAccount } from "@/lib/meetings/google-account";
 import { removeGoogleEvent, syncGoogleMeeting } from "@/lib/meetings/google-events";
+import { sendMeetingInvites } from "@/lib/meetings/email-invites";
+import { meetingGuestEmails } from "@/lib/meetings/guests";
 import { logActivity } from "@/lib/activities";
-import { getBranding } from "@/lib/brand/settings";
 import { db } from "@/lib/db";
-import { deals, meetings, users } from "@/lib/db/schema";
-import { sendEmail } from "@/lib/email/mailer";
-import { getEmailSettings } from "@/lib/email/settings";
-import { buildIcs } from "@/lib/meetings/calendar-links";
+import { deals, meetings, users, type Meeting } from "@/lib/db/schema";
 import { assertDealAccess } from "@/lib/queries/deals";
 import { assertMeetingAccess } from "@/lib/queries/meetings";
 import { formatDateTime } from "@/lib/utils/format";
@@ -31,13 +29,14 @@ import {
 } from "@/lib/validations/deal";
 import {
   actionError,
-  normalizeEmail,
   nullIfEmpty,
   type ActionResult,
 } from "@/server/actions/utils";
 
 function revalidateMeetings(dealId: string | null) {
   revalidatePath("/admin/agenda");
+  revalidatePath("/admin/agenda/reunioes/[id]", "page");
+  revalidatePath("/portal/agenda");
   revalidatePath("/admin/dashboard");
   revalidatePath("/admin/vendas");
   if (dealId) revalidatePath(`/admin/vendas/${dealId}`);
@@ -79,59 +78,12 @@ async function resolveLinks(
   return { dealId, companyId };
 }
 
-/** Envia (ou cancela) o convite .ics ao convidado externo — best-effort. */
-async function sendInvite(
-  meeting: {
-    id: string;
-    title: string;
-    startsAt: Date;
-    endsAt: Date;
-    location: string | null;
-    notes: string | null;
-    guestEmail: string | null;
-  },
-  method: "REQUEST" | "CANCEL",
-): Promise<string | null> {
-  if (!meeting.guestEmail) return null;
-  const [settings, brand] = await Promise.all([getEmailSettings(), getBranding()]);
-  if (!settings) return "Convite não enviado: configure o SMTP em Configurações.";
-
-  const ics = buildIcs(
-    {
-      id: meeting.id,
-      title: meeting.title,
-      startsAt: meeting.startsAt,
-      endsAt: meeting.endsAt,
-      location: meeting.location,
-      description: meeting.notes,
-    },
-    {
-      method,
-      organizer: { name: brand.appName, email: settings.fromEmail },
-      attendeeEmail: meeting.guestEmail,
-      sequence: method === "CANCEL" ? 1 : 0,
-    },
-  );
-  const when = formatDateTime(meeting.startsAt);
-  const result = await sendEmail({
-    to: meeting.guestEmail,
-    subject:
-      method === "CANCEL"
-        ? `Reunião cancelada: ${meeting.title}`
-        : `Convite: ${meeting.title} — ${when}`,
-    title: method === "CANCEL" ? "Reunião cancelada" : "Você tem uma reunião agendada",
-    intro:
-      method === "CANCEL"
-        ? `A reunião "${meeting.title}" marcada para ${when} foi cancelada.`
-        : `Reservamos este horário para conversarmos. O convite está anexado — é só aceitar para adicionar à sua agenda.`,
-    rows: [
-      { label: "Assunto", value: meeting.title },
-      { label: "Quando", value: when },
-      ...(meeting.location ? [{ label: "Onde", value: meeting.location }] : []),
-    ],
-    icalEvent: { method, content: ics },
-  });
-  return result.ok ? null : `Convite não enviado: ${result.error}`;
+function formGuests(data: MeetingFormValues, previous?: Meeting): string[] {
+  if (data.guestEmails !== undefined) return meetingGuestEmails({ guestEmails: data.guestEmails });
+  const previousGuests = previous ? meetingGuestEmails(previous) : [];
+  if (data.guestEmail === undefined) return previousGuests;
+  // A versão antiga do formulário edita apenas o primeiro convidado.
+  return meetingGuestEmails({ guestEmails: [data.guestEmail, ...previousGuests.slice(1)] });
 }
 
 export async function createMeeting(
@@ -149,13 +101,15 @@ export async function createMeeting(
     const startsAt = new Date(data.startsAt);
     const endsAt = new Date(startsAt.getTime() + data.durationMinutes * 60_000);
 
+    const guestEmails = formGuests(data);
+    const invite = data.sendInvite && guestEmails.length > 0;
     const created = await db.transaction(async tx => {
       const [created] = await tx.insert(meetings).values({
         id: data.requestId, title: data.title, dealId, companyId, startsAt, endsAt,
         location: account ? null : nullIfEmpty(data.location), notes: nullIfEmpty(data.notes),
-        ownerId: data.ownerId || user.id, guestEmail: data.guestEmail ? normalizeEmail(data.guestEmail) : null,
+        ownerId: data.ownerId || user.id, guestEmails, guestEmail: guestEmails[0] ?? null,
         createdBy: user.id, googleOrganizerId: account ? user.id : null, googleAccountSub: account?.subject,
-        googleRevision: account ? 1 : 0, googleSyncPending: !!account, googleInvite: !!account && data.sendInvite,
+        googleRevision: account ? 1 : 0, googleSyncPending: !!account, googleInvite: !!account && invite, emailInvite: !account && invite,
       }).onConflictDoNothing({ target: meetings.id }).returning();
 
       if (created && dealId) {
@@ -178,7 +132,9 @@ export async function createMeeting(
       return { success: true, id: existing.id, ...(warning ? { warning } : {}) };
     }
 
-    const warning = account ? await syncGoogleMeeting(created.id) : data.sendInvite ? await sendInvite(created, "REQUEST") : null;
+    const warning = account
+      ? await syncGoogleMeeting(created.id)
+      : await sendMeetingInvites(created, { request: created.emailInvite ? guestEmails : [], sequence: created.googleRevision });
 
     revalidateMeetings(dealId);
     return { success: true, id: created.id, ...(warning ? { warning } : {}) };
@@ -207,18 +163,29 @@ export async function updateMeeting(
     const account = addingMeet ? await linkedAccount(user.id) : null;
     if (addingMeet && (!account || user.impersonatedBy)) return { error: "Conecte sua própria conta Google na Agenda." };
     const managed = addingMeet || !!previous.googleAccountSub;
+    const guestEmails = formGuests(data, previous);
+    const invite = data.sendInvite && guestEmails.length > 0;
+    const emailInvite = !managed && previous.status === "agendada" && invite;
+    const formerGuests = previous.emailInvite ? meetingGuestEmails(previous) : [];
     const [updated] = await db.update(meetings).set({
       title: data.title, dealId, companyId, startsAt, endsAt, notes: nullIfEmpty(data.notes),
       location: managed ? null : nullIfEmpty(data.location), ownerId: data.ownerId || user.id,
-      guestEmail: data.guestEmail ? normalizeEmail(data.guestEmail) : null,
+      guestEmails, guestEmail: guestEmails[0] ?? null, emailInvite,
       reminderSentAt: null, updatedAt: new Date(),
-      ...(managed ? { googleRevision: sql`${meetings.googleRevision} + 1`, googleSyncPending: true,
-        googleInvite: data.sendInvite, ...(account ? { googleOrganizerId: user.id, googleAccountSub: account.subject } : {}) } : {}),
+      googleRevision: sql`${meetings.googleRevision} + 1`,
+      ...(managed ? { googleSyncPending: true,
+        googleInvite: invite, ...(account ? { googleOrganizerId: user.id, googleAccountSub: account.subject } : {}) } : {}),
     }).where(and(eq(meetings.id, id), eq(meetings.status, previous.status), eq(meetings.googleRevision, previous.googleRevision),
       sql`${meetings.dealId} is not distinct from ${previous.dealId}::uuid`,
       sql`${meetings.companyId} is not distinct from ${previous.companyId}::uuid`)).returning();
     if (!updated) return { error: "A reunião foi alterada. Atualize a ficha e tente novamente." };
-    const warning = managed ? await syncGoogleMeeting(id) : data.sendInvite ? await sendInvite(updated, "REQUEST") : null;
+    const googleWarning = managed ? await syncGoogleMeeting(id) : null;
+    const request = emailInvite ? guestEmails : [];
+    const emailWarning = updated.status === "agendada" ? await sendMeetingInvites(updated, {
+      request, cancel: formerGuests.filter(email => !request.includes(email)),
+      cancelMeeting: previous, sequence: updated.googleRevision,
+    }) : null;
+    const warning = [googleWarning, emailWarning].filter(Boolean).join(" ");
 
     revalidateMeetings(dealId);
     return { success: true, ...(warning ? { warning } : {}) };
@@ -238,18 +205,21 @@ export async function setMeetingOutcome(
     await assertMeetingAccess(user, id);
     const data = meetingOutcomeSchema.parse(input);
 
-    const { meeting, calendarWarning } = await db.transaction(async tx => {
+    const { meeting, cancelEmails, calendarWarning } = await db.transaction(async tx => {
       const [current] = await tx.select().from(meetings).where(eq(meetings.id, id)).for("update");
       if (!current || (current.googleAccountSub && (current.status !== "agendada" || data.status === "agendada"))) {
         throw new CalendarError("Esta reunião não está disponível para conclusão ou cancelamento.");
       }
       const calendarWarning = data.status === "cancelada" ? await removeGoogleEvent(current, tx,
         user.role === "super_admin" && data.manualGoogleCancellation === true) : null;
+      const cancelEmails = data.status === "cancelada" && current.status === "agendada" && current.emailInvite
+        ? meetingGuestEmails(current) : [];
       const [updated] = await tx.update(meetings).set({
         status: data.status, outcome: nullIfEmpty(data.outcome), updatedAt: new Date(),
-        ...(data.status === "cancelada" ? { googleMeetUrl: null, googleSyncPending: false } : {}),
+        ...(data.status === "cancelada" ? { googleMeetUrl: null, googleSyncPending: false, emailInvite: false } : {}),
+        ...(cancelEmails.length ? { googleRevision: current.googleRevision + 1 } : {}),
       }).where(eq(meetings.id, id)).returning();
-      return { meeting: updated, calendarWarning };
+      return { meeting: updated, cancelEmails, calendarWarning };
     });
 
     if (meeting.dealId && data.status !== "agendada") {
@@ -275,7 +245,7 @@ export async function setMeetingOutcome(
     }
 
     const warning = calendarWarning ??
-      (data.status === "cancelada" && !meeting.googleAccountSub ? await sendInvite(meeting, "CANCEL") : null);
+      await sendMeetingInvites(meeting, { cancel: cancelEmails, sequence: meeting.googleRevision });
 
     revalidateMeetings(meeting.dealId);
     return { success: true, ...(warning ? { warning } : {}) };
@@ -312,6 +282,7 @@ export async function retryMeetingSync(id: string): Promise<ActionResult> {
     const warning = await syncGoogleMeeting(id);
     revalidatePath("/admin/agenda");
     revalidatePath(`/admin/agenda/reunioes/${id}`);
+    revalidatePath("/portal/agenda");
     revalidatePath("/admin/vendas/[id]", "page");
     return warning ? { error: warning } : { success: true };
   } catch (error) { return actionError(error); }

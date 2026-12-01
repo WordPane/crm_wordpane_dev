@@ -1577,8 +1577,10 @@ export const meetings = pgTable(
     googleRevision: integer("google_revision").notNull().default(0),
     googleSyncPending: boolean("google_sync_pending").notNull().default(false),
     googleInvite: boolean("google_invite").notNull().default(false),
-    /** E-mail do convidado externo (convite Google ou .ics). */
+    /** Primeiro convidado, mantido para compatibilidade com agendamentos antigos. */
     guestEmail: varchar("guest_email", { length: 255 }),
+    guestEmails: text("guest_emails").array().notNull().default(sql`'{}'::text[]`),
+    emailInvite: boolean("email_invite").notNull().default(false),
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id, {
       onDelete: "set null",

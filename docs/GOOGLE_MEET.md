@@ -14,9 +14,13 @@ Consulte as [instruções oficiais de autorização OAuth](https://developers.go
 
 ## Agendamento
 
-Na **Agenda** ou na ficha da oportunidade, clique em **Agendar reunião**, preencha o assunto e o horário e marque **Gerar link do Google Meet**. Para enviar o convite ao cliente, informe o e-mail e marque **Incluir o cliente no convite do Google Agenda**. A pauta e as observações ficam na ficha da equipe e no arquivo ICS exportado. O evento enviado ao Google inclui assunto, horário e convidados.
+Na **Agenda** ou na ficha da oportunidade, clique em **Agendar reunião** e preencha o assunto e o horário. Em **E-mails dos convidados**, digite um endereço e pressione **Enter**, ou cole vários endereços separados por vírgula, ponto e vírgula ou quebra de linha. O CRM reúne os endereços repetidos em um único convite. Na oportunidade, o e-mail do contato já vem preenchido.
 
-O link aparece na ficha da reunião e no arquivo de convite ICS. Quando a reunião é vinculada a uma empresa, o usuário do portal com o e-mail convidado também a encontra em sua Agenda. O CRM atualiza o mesmo evento no reagendamento e envia as alterações de convidados pelo Google. Cancelar uma reunião agendada também cancela o evento.
+Para fazer a reunião por vídeo, marque **Gerar link do Google Meet**. Marque **Convidar pelo Google Agenda** para que o Google avise os participantes. O evento inclui o assunto, o horário e os convidados. O link aparece na ficha da reunião e no convite ICS. Quando a reunião está vinculada a uma empresa, cada usuário do portal dessa empresa que foi convidado pelo seu e-mail encontra o link na própria Agenda.
+
+Para uma reunião presencial ou com link informado manualmente, marque **Enviar convites de calendário por e-mail**. Cada participante recebe uma mensagem individual com o arquivo ICS, que inclui a pauta e as observações. O envio usa o SMTP configurado no CRM.
+
+Em **Editar reunião**, você pode acrescentar um endereço ou usar o **×** ao lado de quem saiu. Com o envio de convites ativado, quem entra recebe o convite e quem sai recebe o cancelamento. Alterar a data atualiza o mesmo compromisso. Cancelar a reunião avisa os participantes convidados.
 
 Se o Google ainda estiver preparando o link ou houver uma falha de comunicação, a reunião fica gravada no CRM. Abra sua ficha e use **Sincronizar Google Meet**. Se a autorização expirou, reconecte a mesma conta do organizador e repita a sincronização. Reuniões presenciais e convites ICS via SMTP continuam disponíveis.
 
