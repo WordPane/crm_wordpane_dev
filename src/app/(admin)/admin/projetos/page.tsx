@@ -5,8 +5,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { ProjectFilters } from "@/components/projects/project-filters";
-import { ProjectsTable } from "@/components/projects/projects-table";
-import { SavedViews } from "@/components/tasks/saved-views";
+import { ProjectsList } from "@/components/projects/projects-list";
 import { ExportCsvButton } from "@/components/reports/export-csv-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -81,51 +80,49 @@ export default async function ProjectsPage({
         }
       />
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <SavedViews entity="projetos" views={savedViews} />
-      </div>
-
-      <ProjectFilters
-        search={search}
-        statusId={statusId}
-        companyId={companyId}
-        showDone={showDone}
-        statuses={statuses}
-        companies={companyOptions}
+      <ProjectsList
+        items={items}
+        userId={user.id}
+        savedViews={savedViews}
+        filters={
+          <ProjectFilters
+            search={search}
+            statusId={statusId}
+            companyId={companyId}
+            showDone={showDone}
+            statuses={statuses}
+            companies={companyOptions}
+          />
+        }
+        emptyState={
+          <Card>
+            <EmptyState icon={FolderKanban}>
+              {search || statusId || companyId ? (
+                <>
+                  <p className="font-medium">Nenhum projeto encontrado</p>
+                  <p className="text-sm text-muted-foreground">
+                    Ajuste os filtros ou a busca para ver mais resultados.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-medium">Nenhum projeto cadastrado ainda</p>
+                  <p className="text-sm text-muted-foreground">
+                    Crie o primeiro projeto para começar a execução.
+                  </p>
+                  <Button
+                    render={<Link href="/admin/projetos/novo" />}
+                    className="mt-2"
+                  >
+                    <Plus />
+                    Novo projeto
+                  </Button>
+                </>
+              )}
+            </EmptyState>
+          </Card>
+        }
       />
-
-      {items.length === 0 ? (
-        <Card>
-          <EmptyState icon={FolderKanban}>
-            {search || statusId || companyId ? (
-              <>
-                <p className="font-medium">Nenhum projeto encontrado</p>
-                <p className="text-sm text-muted-foreground">
-                  Ajuste os filtros ou a busca para ver mais resultados.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="font-medium">Nenhum projeto cadastrado ainda</p>
-                <p className="text-sm text-muted-foreground">
-                  Crie o primeiro projeto para começar a execução.
-                </p>
-                <Button
-                  render={<Link href="/admin/projetos/novo" />}
-                  className="mt-2"
-                >
-                  <Plus />
-                  Novo projeto
-                </Button>
-              </>
-            )}
-          </EmptyState>
-        </Card>
-      ) : (
-        <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
-          <ProjectsTable items={items} />
-        </div>
-      )}
     </div>
   );
 }

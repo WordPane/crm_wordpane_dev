@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { ProjectFilters } from "@/components/projects/project-filters";
-import { ProjectsTable } from "@/components/projects/projects-table";
+import { ProjectsList } from "@/components/projects/projects-list";
 import { Card } from "@/components/ui/card";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
 import {
@@ -61,43 +61,41 @@ export default async function PortalProjectsPage({
         }
       />
 
-      <ProjectFilters
-        search={search}
-        statusId={statusId}
-        showDone={showDone}
-        statuses={statuses}
-      />
-
-      {projects.length === 0 ? (
-        <Card>
-          <EmptyState icon={FolderKanban}>
-            {search || statusId ? (
-              <>
-                <p className="font-medium">Nenhum projeto encontrado</p>
-                <p className="text-sm text-muted-foreground">
-                  Ajuste os filtros ou a busca para ver mais resultados.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="font-medium">Nenhum projeto por aqui ainda</p>
-                <p className="text-sm text-muted-foreground">
-                  Quando a equipe iniciar um projeto para você, ele aparece
-                  aqui.
-                </p>
-              </>
-            )}
-          </EmptyState>
-        </Card>
-      ) : (
-        <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
-          <ProjectsTable
-            items={projects}
-            showCompany={false}
-            hrefBase="/portal/projetos"
+      <ProjectsList
+        items={projects}
+        userId={user.id}
+        portal
+        filters={
+          <ProjectFilters
+            search={search}
+            statusId={statusId}
+            showDone={showDone}
+            statuses={statuses}
           />
-        </div>
-      )}
+        }
+        emptyState={
+          <Card>
+            <EmptyState icon={FolderKanban}>
+              {search || statusId ? (
+                <>
+                  <p className="font-medium">Nenhum projeto encontrado</p>
+                  <p className="text-sm text-muted-foreground">
+                    Ajuste os filtros ou a busca para ver mais resultados.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-medium">Nenhum projeto por aqui ainda</p>
+                  <p className="text-sm text-muted-foreground">
+                    Quando a equipe iniciar um projeto para você, ele aparece
+                    aqui.
+                  </p>
+                </>
+              )}
+            </EmptyState>
+          </Card>
+        }
+      />
     </div>
   );
 }

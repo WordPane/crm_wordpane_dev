@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -38,7 +38,10 @@ export function ProjectFilters({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [value, setValue] = useState(search);
+  const [initialSearch] = useState(search);
+  const input = useRef<HTMLInputElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const submitted = useRef<string[]>([]);
 
   function updateParam(key: string, paramValue: string) {
     const params = new URLSearchParams(window.location.search);
@@ -48,24 +51,54 @@ export function ProjectFilters({
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
-  useEffect(() => {
-    const current =
-      new URLSearchParams(window.location.search).get("q") ?? "";
+  function scheduleSearch(value: string) {
+    clearTimeout(timer.current);
     const next = value.trim();
-    if (next === current) return;
+    timer.current = setTimeout(() => {
+      const current = new URLSearchParams(window.location.search).get("q") ?? "";
+      if (next === (submitted.current.at(-1) ?? current)) return;
+      submitted.current.push(next);
+      updateParam("q", next);
+    }, 350);
+  }
 
-    const timeout = setTimeout(() => updateParam("q", next), 350);
-    return () => clearTimeout(timeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
+  useEffect(() => {
+    // Uma resposta da própria busca pode chegar enquanto a pessoa continua digitando.
+    const acknowledged = submitted.current.lastIndexOf(search);
+    if (acknowledged !== -1) {
+      submitted.current.splice(0, acknowledged + 1);
+      return;
+    }
+    submitted.current = [];
+    clearTimeout(timer.current);
+    if (input.current && input.current.value !== search) {
+      input.current.value = search;
+    }
+  }, [search]);
+
+  useEffect(() => {
+    function restoreFromHistory() {
+      clearTimeout(timer.current);
+      submitted.current = [];
+      if (input.current) {
+        input.current.value = new URLSearchParams(window.location.search).get("q") ?? "";
+      }
+    }
+    window.addEventListener("popstate", restoreFromHistory);
+    return () => {
+      clearTimeout(timer.current);
+      window.removeEventListener("popstate", restoreFromHistory);
+    };
+  }, []);
 
   return (
     <div className="flex flex-wrap items-center gap-3">
       <div className="relative w-full max-w-sm">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
+          ref={input}
+          defaultValue={initialSearch}
+          onChange={(e) => scheduleSearch(e.target.value)}
           placeholder="Buscar por nome do projeto..."
           className="bg-card dark:bg-white/[0.03] pl-9"
           aria-label="Buscar projetos"

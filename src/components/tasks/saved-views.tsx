@@ -40,9 +40,11 @@ function viewToQueryString(filters: SavedView["filters"]): string {
 export function SavedViews({
   entity,
   views,
+  extraFilters,
 }: {
   entity: string;
   views: SavedView[];
+  extraFilters?: Record<string, string>;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -75,7 +77,7 @@ export function SavedViews({
       filters[key] = value === "sim" ? true : value === "nao" ? false : value;
     });
 
-    run(saveView({ name: trimmed, entity, filters }), () => {
+    run(saveView({ name: trimmed, entity, filters: { ...filters, ...extraFilters } }), () => {
       setName("");
       toast.success("Visualização salva.");
     });
@@ -85,7 +87,7 @@ export function SavedViews({
     run(deleteView({ id, entity }), () => toast.success("Visualização removida."));
   }
 
-  const hasFilters = searchParams.toString().length > 0;
+  const hasFilters = searchParams.size > 0 || Boolean(extraFilters && Object.keys(extraFilters).length);
 
   return (
     <div className="flex flex-wrap items-center gap-2">
