@@ -30,6 +30,7 @@ import {
   users,
   type Deal,
   type DealStage,
+  type LeadMeta,
 } from "@/lib/db/schema";
 import type { ActivityItem } from "@/lib/queries/activities";
 
@@ -175,6 +176,7 @@ export async function listDeals(
 
 export type DealDetail = DealListItem & {
   lastContactAt: Date | null;
+  leadMeta: LeadMeta | null;
   contactPosition: string | null;
   notes: string | null;
   lostReason: string | null;
@@ -222,6 +224,7 @@ export async function getDeal(
       updatedAt: deals.updatedAt,
       notes: deals.notes,
       lastContactAt: deals.lastContactAt,
+      leadMeta: deals.leadMeta,
       lostReason: deals.lostReason,
       serviceId: deals.serviceId,
       serviceName: services.name,

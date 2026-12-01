@@ -278,6 +278,14 @@ function describeSystem(activity: ActivityItem): string {
     const verb = activity.action === "quote.approved" ? "aprovou" : "recusou";
     return `${str(m.name) ?? "O cliente"} ${verb} o orçamento ${str(m.number) ?? ""}`;
   }
+  if (activity.action === "deal.lead_captured") {
+    const utm = str(m.utm);
+    return `${str(m.name) ?? "Um visitante"} preencheu o formulário do site e entrou em "${str(m.stage) ?? ""}"${utm ? ` (campanha: ${utm})` : ""}`;
+  }
+  if (activity.action === "deal.lead_again") {
+    const extra = str(m.text) ?? (str(m.service) ? `interesse em ${str(m.service)}` : null);
+    return `${str(m.name) ?? "O contato"} enviou o formulário do site de novo${extra ? `: ${extra}` : ""}`;
+  }
   if (activity.action === "auth.impersonated") {
     return `${str(m.admin) ?? "O super admin"} acessou o portal como ${str(m.user) ?? ""}`;
   }

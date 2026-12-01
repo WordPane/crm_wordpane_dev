@@ -24,6 +24,7 @@ import {
 } from "@/lib/queries/deals";
 import { listDealMeetings } from "@/lib/queries/meetings";
 import { listTeamSelectOptions } from "@/lib/queries/team";
+import type { LeadMeta } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils/format";
 import { dealSourceLabels } from "@/lib/validations/deal";
@@ -234,16 +235,23 @@ export default async function DealDetailPage({
                 <Info label="Previsão de fechamento">
                   {deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : "—"}
                 </Info>
-                <Info label="Origem">{dealSourceLabels[deal.source]}</Info>
+                <Info label="Origem">
+                  {dealSourceLabels[deal.source]}
+                  {deal.leadMeta && <LeadOrigin meta={deal.leadMeta} />}
+                </Info>
                 <Info label="Serviço">{deal.serviceName ?? "—"}</Info>
                 <Info label="Responsável">{deal.ownerName ?? "—"}</Info>
                 <Info label="Criada em">
                   {formatDate(deal.createdAt)}
-                  {deal.createdByName && (
+                  {deal.createdByName ? (
                     <span className="block text-xs text-muted-foreground">
                       por {deal.createdByName}
                     </span>
-                  )}
+                  ) : deal.leadMeta ? (
+                    <span className="block text-xs text-muted-foreground">
+                      pelo formulário do site
+                    </span>
+                  ) : null}
                 </Info>
                 {deal.closedAt && (
                   <Info label="Encerrada em">{formatDate(deal.closedAt)}</Info>
@@ -259,5 +267,32 @@ export default async function DealDetailPage({
         </div>
       </div>
     </div>
+  );
+}
+
+/** Campanha (UTM) e página de onde veio o lead do site. */
+function LeadOrigin({ meta }: { meta: LeadMeta }) {
+  const campaign = [meta.utmSource, meta.utmMedium, meta.utmCampaign]
+    .filter(Boolean)
+    .join(" / ");
+  const extra = [meta.utmTerm, meta.utmContent].filter(Boolean).join(" · ");
+  let page: string | null = null;
+  if (meta.page) {
+    try {
+      const url = new URL(meta.page);
+      page = `${url.hostname}${url.pathname === "/" ? "" : url.pathname}`;
+    } catch {
+      page = meta.page;
+    }
+  }
+  return (
+    <span className="mt-0.5 block space-y-0.5 text-xs text-muted-foreground">
+      {campaign && <span className="block">Campanha: {campaign}</span>}
+      {extra && <span className="block">{extra}</span>}
+      {page && <span className="block break-all">Página: {page}</span>}
+      {meta.referrer && !campaign && (
+        <span className="block break-all">Veio de: {meta.referrer}</span>
+      )}
+    </span>
   );
 }

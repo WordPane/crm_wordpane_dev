@@ -1144,6 +1144,20 @@ export const clientRegistrations = pgTable(
 
 // ─────────────────────────── Vendas (funil) ───────────────────────────
 
+/** Dados de rastreamento do lead vindo do site (sem dados pessoais). */
+export type LeadMeta = {
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmTerm?: string;
+  utmContent?: string;
+  /** Página onde o formulário foi enviado. */
+  page?: string;
+  referrer?: string;
+  /** "api" (formulário próprio do site) ou "formulario" (página pronta). */
+  channel?: "api" | "formulario";
+};
+
 /**
  * Etapas do funil de vendas (configuráveis em Configurações).
  * isFinal = encerra a oportunidade; isWon (com isFinal) = venda ganha,
@@ -1206,6 +1220,8 @@ export const deals = pgTable(
       withTimezone: true,
     }),
     notes: text("notes"),
+    /** Origem do lead capturado (UTM, página, referrer). */
+    leadMeta: jsonb("lead_meta").$type<LeadMeta>(),
     lostReason: text("lost_reason"),
     quoteId: uuid("quote_id").references(() => quotes.id, {
       onDelete: "set null",
