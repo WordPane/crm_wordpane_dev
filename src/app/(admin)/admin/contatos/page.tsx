@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/page-header";
 import { CompanySearch } from "@/components/companies/company-search";
 import { ContactsTable } from "@/components/contacts/contacts-table";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
@@ -25,13 +26,15 @@ export default async function ContactsPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Contatos</h1>
-        <p className="text-sm text-muted-foreground">
-          {items.length} {items.length === 1 ? "pessoa" : "pessoas"} nos seus clientes
-          {search && <> para &ldquo;{search}&rdquo;</>}
-        </p>
-      </div>
+      <PageHeader
+        title="Contatos"
+        description={
+          <>
+            {items.length} {items.length === 1 ? "pessoa" : "pessoas"} nos seus clientes
+            {search && <> para &ldquo;{search}&rdquo;</>}
+          </>
+        }
+      />
 
       <CompanySearch
         defaultValue={search}

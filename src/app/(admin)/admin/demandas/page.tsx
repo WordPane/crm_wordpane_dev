@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Inbox } from "lucide-react";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { DemandFilters } from "@/components/demands/demand-filters";
 import { DemandList } from "@/components/demands/demand-list";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import type { Demand } from "@/lib/db/schema";
 import {
@@ -13,7 +15,7 @@ import {
 } from "@/lib/queries/demands";
 import { listProjects } from "@/lib/queries/projects";
 import { listTeamSelectOptions } from "@/lib/queries/team";
-import { demandStatuses } from "@/lib/validations/demand";
+import { demandQueueOptions, demandStatuses } from "@/lib/validations/demand";
 
 export const metadata: Metadata = { title: "Demandas" };
 
@@ -24,12 +26,13 @@ function first(value: string | string[] | undefined): string {
 export default async function DemandsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string | string[]; minhas?: string }>;
+  searchParams: Promise<{ status?: string | string[]; minhas?: string; fila?: string | string[] }>;
 }) {
   const user = await requireUser();
   requireTeam(user);
 
   const params = await searchParams;
+  const queue = demandQueueOptions.find((option) => option.value === first(params.fila))?.value;
   const mine = params.minhas === "1";
   const statusParam = first(params.status);
   const status = (demandStatuses as readonly string[]).includes(statusParam)
@@ -38,7 +41,7 @@ export default async function DemandsPage({
 
   const [items, openCount, projects, milestones, teamUsers] =
     await Promise.all([
-      listDemands(user, { status: status || undefined, mine }),
+      listDemands(user, { status: status || undefined, mine, queue }),
       countOpenDemands(user),
       listProjects(user),
       listScopedMilestones(user),
@@ -47,34 +50,33 @@ export default async function DemandsPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold">Demandas</h1>
-          {openCount > 0 && (
-            <span className="chip">
-              {openCount} {openCount === 1 ? "aberta" : "abertas"}
-            </span>
-          )}
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {items.length}{" "}
-          {items.length === 1 ? "demanda encontrada" : "demandas encontradas"}
-        </p>
-      </div>
+      <PageHeader
+        title="Demandas"
+        description={
+          <>
+            {items.length}{" "}
+            {items.length === 1 ? "demanda encontrada" : "demandas encontradas"}
+          </>
+        }
+        badge={openCount > 0 && (
+          <span className="chip">
+            {openCount} {openCount === 1 ? "aberta" : "abertas"}
+          </span>
+        )}
+      />
 
-      <DemandFilters status={status} mine={mine} />
+      <DemandFilters status={status} mine={mine} queue={queue} />
 
       {items.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <Inbox className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={Inbox}>
             <p className="font-medium">Nenhuma demanda encontrada</p>
             <p className="text-sm text-muted-foreground">
-              {status || mine
+              {status || mine || queue
                 ? "Ajuste o filtro para ver mais resultados."
                 : "As demandas enviadas pelos clientes aparecem aqui."}
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <DemandList

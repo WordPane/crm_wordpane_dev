@@ -42,7 +42,7 @@ export default async function NewQuotePage({
           <ArrowLeft className="size-4" />
           Voltar para orçamentos
         </Link>
-        <h1 className="text-2xl font-extrabold">Novo orçamento</h1>
+        <h1 className="page-title">Novo orçamento</h1>
       </div>
 
       <Card>

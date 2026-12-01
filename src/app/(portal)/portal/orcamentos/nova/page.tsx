@@ -31,7 +31,7 @@ export default async function PortalNewQuoteRequestPage() {
           Voltar para orçamentos
         </Link>
         <div>
-          <h1 className="text-2xl font-extrabold">Solicitar orçamento</h1>
+          <h1 className="page-title">Solicitar orçamento</h1>
           <p className="text-sm text-muted-foreground">
             Conte o que você precisa — a equipe analisa e envia a proposta por
             aqui.

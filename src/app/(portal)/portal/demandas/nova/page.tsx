@@ -88,7 +88,7 @@ export default async function PortalNewDemandPage() {
           Voltar para demandas
         </Link>
         <div>
-          <h1 className="text-2xl font-extrabold">Nova demanda</h1>
+          <h1 className="page-title">Nova demanda</h1>
           <p className="text-sm text-muted-foreground">
             Conte o que você precisa — a equipe analisa e dá andamento por aqui.
           </p>

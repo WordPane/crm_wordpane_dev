@@ -129,7 +129,7 @@ export default async function CompanyDetailPage({
             Voltar para clientes
           </Link>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-extrabold">
+            <h1 className="page-title">
               {company.nomeFantasia || company.razaoSocial}
             </h1>
             <CompanyStatusChip status={company.status} />

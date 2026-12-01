@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { Building2, Plus } from "lucide-react";
 import Link from "next/link";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { CompanyStatusChip } from "@/components/chips";
 import { CompanyRowActions } from "@/components/companies/company-row-actions";
 import { CompanySearch } from "@/components/companies/company-search";
 import { TagChips } from "@/components/tags/tag-chips";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -37,29 +39,30 @@ export default async function CompaniesPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold">Clientes</h1>
-          <p className="text-sm text-muted-foreground">
+      <PageHeader
+        title="Clientes"
+        description={
+          <>
             {items.length}{" "}
             {items.length === 1
               ? "empresa encontrada"
               : "empresas encontradas"}
             {search && <> para &ldquo;{search}&rdquo;</>}
-          </p>
-        </div>
-        <Button render={<Link href="/admin/clientes/novo" />}>
-          <Plus />
-          Novo cliente
-        </Button>
-      </div>
+          </>
+        }
+        actions={
+          <Button render={<Link href="/admin/clientes/novo" />}>
+            <Plus />
+            Novo cliente
+          </Button>
+        }
+      />
 
       <CompanySearch defaultValue={search} />
 
       {items.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <Building2 className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={Building2}>
             {search ? (
               <>
                 <p className="font-medium">Nenhuma empresa encontrada</p>
@@ -82,7 +85,7 @@ export default async function CompaniesPage({
                 </Button>
               </>
             )}
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">

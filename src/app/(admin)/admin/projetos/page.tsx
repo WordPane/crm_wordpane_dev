@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { FolderKanban, Plus } from "lucide-react";
 import Link from "next/link";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { ProjectFilters } from "@/components/projects/project-filters";
 import { ProjectsTable } from "@/components/projects/projects-table";
 import { SavedViews } from "@/components/tasks/saved-views";
 import { ExportCsvButton } from "@/components/reports/export-csv-button";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { listCompanies } from "@/lib/queries/companies";
 import { listActiveProjectStatuses, listProjects } from "@/lib/queries/projects";
@@ -53,29 +55,31 @@ export default async function ProjectsPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold">Projetos</h1>
-          <p className="text-sm text-muted-foreground">
+      <PageHeader
+        title="Projetos"
+        description={
+          <>
             {items.length}{" "}
             {items.length === 1
               ? "projeto encontrado"
               : "projetos encontrados"}
             {search && <> para &ldquo;{search}&rdquo;</>}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportCsvButton
-            filename="projetos.csv"
-            action={exportProjectsCsv}
-            label="Exportar CSV"
-          />
-          <Button render={<Link href="/admin/projetos/novo" />}>
-            <Plus />
-            Novo projeto
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportCsvButton
+              filename="projetos.csv"
+              action={exportProjectsCsv}
+              label="Exportar CSV"
+            />
+            <Button render={<Link href="/admin/projetos/novo" />}>
+              <Plus />
+              Novo projeto
+            </Button>
+          </div>
+        }
+      />
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <SavedViews entity="projetos" views={savedViews} />
@@ -92,8 +96,7 @@ export default async function ProjectsPage({
 
       {items.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <FolderKanban className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={FolderKanban}>
             {search || statusId || companyId ? (
               <>
                 <p className="font-medium">Nenhum projeto encontrado</p>
@@ -116,7 +119,7 @@ export default async function ProjectsPage({
                 </Button>
               </>
             )}
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">

@@ -17,6 +17,8 @@ import {
   users,
   type Demand,
 } from "@/lib/db/schema";
+import { demandQueueCondition, firstResponseOrder } from "@/lib/queries/operational-filters";
+import type { DemandQueueFilter } from "@/lib/validations/demand";
 import { demandThreadInfo, type DemandThreadInfo } from "@/lib/queries/support";
 
 export type DemandAttachmentItem = {
@@ -49,6 +51,7 @@ export type DemandListItem = {
 };
 
 export type DemandListFilters = {
+  queue?: DemandQueueFilter;
   status?: Demand["status"];
   companyId?: string;
   mine?: boolean;
@@ -67,6 +70,7 @@ export async function listDemands(
   if (scope) conditions.push(inArray(demands.companyId, scope));
   if (filters.companyId)
     conditions.push(eq(demands.companyId, filters.companyId));
+  if (filters.queue) conditions.push(demandQueueCondition(filters.queue));
   if (filters.mine) conditions.push(eq(demands.assigneeId, user.id));
   if (filters.status) conditions.push(eq(demands.status, filters.status));
 
@@ -94,7 +98,7 @@ export async function listDemands(
     .leftJoin(projects, eq(demands.projectId, projects.id))
     .leftJoin(users, eq(demands.createdBy, users.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(demands.createdAt));
+    .orderBy(...(filters.queue === "primeira-resposta" ? firstResponseOrder : [desc(demands.createdAt)]));
 
   if (rows.length === 0) return [];
 
@@ -146,7 +150,7 @@ export async function countOpenDemands(user: SessionUser): Promise<number> {
   const scope = await visibleCompanyIds(user);
   if (scope && scope.length === 0) return 0;
 
-  const conditions: SQL[] = [eq(demands.status, "aberta")];
+  const conditions: SQL[] = [demandQueueCondition("abertas")];
   if (scope) conditions.push(inArray(demands.companyId, scope));
 
   const [row] = await db

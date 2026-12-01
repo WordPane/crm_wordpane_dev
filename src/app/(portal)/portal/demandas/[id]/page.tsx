@@ -54,7 +54,7 @@ export default async function PortalDemandDetailPage({
           Voltar para demandas
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold">{demand.title}</h1>
+          <h1 className="page-title">{demand.title}</h1>
           <DemandStatusChip status={demand.status} />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

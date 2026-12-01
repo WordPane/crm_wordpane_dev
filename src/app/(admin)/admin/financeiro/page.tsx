@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Plus, Wallet } from "lucide-react";
 import Link from "next/link";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { ChargeStatusChip } from "@/components/chips";
 import { ChargeActionsMenu } from "@/components/finance/charge-actions-menu";
 import { ChargeFilters } from "@/components/finance/charge-filters";
@@ -27,6 +29,7 @@ import { formatCurrency, formatDate, isOverdue } from "@/lib/utils/format";
 import { parsePeriod } from "@/lib/utils/period";
 import {
   chargeBillingTypeLabels,
+  chargePortfolioOptions,
   chargeStatuses,
 } from "@/lib/validations/finance";
 
@@ -44,6 +47,7 @@ export default async function FinancePage({
     empresa?: string | string[];
     periodo?: string | string[];
     base?: string | string[];
+    carteira?: string | string[];
   }>;
 }) {
   const user = await requireUser();
@@ -58,7 +62,9 @@ export default async function FinancePage({
   const periodo = first(params.periodo);
   const base = first(params.base) === "pagamento" ? "pagamento" : "";
 
+  const portfolio = chargePortfolioOptions.find((option) => option.value === first(params.carteira))?.value;
   const filters: ChargeQueryFilters = {
+    portfolio,
     status: status || undefined,
     companyId: companyId || undefined,
     period: parsePeriod(periodo || undefined) ?? undefined,
@@ -72,32 +78,30 @@ export default async function FinancePage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold">Financeiro</h1>
-          <p className="text-sm text-muted-foreground">
-            Cobranças enviadas ao Asaas e serviços ativados.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <ExportCsvButton
-            filename="cobrancas.csv"
-            action={exportChargesCsv.bind(null, filters)}
-            label="Exportar CSV"
-          />
-          <Button
-            variant="outline"
-            render={<Link href="/admin/financeiro/servicos" />}
-          >
-            <Wallet />
-            Serviços
-          </Button>
-          <Button render={<Link href="/admin/financeiro/nova" />}>
-            <Plus />
-            Nova cobrança
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Financeiro"
+        description="Cobranças enviadas ao Asaas e serviços ativados."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ExportCsvButton
+              filename="cobrancas.csv"
+              action={exportChargesCsv.bind(null, filters)}
+              label="Exportar CSV"
+            />
+            <Button
+              variant="outline"
+              render={<Link href="/admin/financeiro/servicos" />}
+            >
+              <Wallet />
+              Serviços
+            </Button>
+            <Button render={<Link href="/admin/financeiro/nova" />}>
+              <Plus />
+              Nova cobrança
+            </Button>
+          </div>
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Card>
@@ -138,6 +142,7 @@ export default async function FinancePage({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ChargeFilters
+          portfolio={portfolio}
           status={status}
           companyId={companyId}
           periodo={periodo}
@@ -152,15 +157,14 @@ export default async function FinancePage({
 
       {items.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <Wallet className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={Wallet}>
             <p className="font-medium">Nenhuma cobrança encontrada</p>
             <p className="text-sm text-muted-foreground">
-              {status || companyId || periodo
+              {status || companyId || periodo || portfolio
                 ? "Ajuste os filtros para ver mais resultados."
                 : "Crie a primeira cobrança para um cliente."}
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <Card>

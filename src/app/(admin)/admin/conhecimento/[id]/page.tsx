@@ -39,7 +39,7 @@ export default async function EditKbArticlePage({
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold">{article.title}</h1>
+            <h1 className="page-title">{article.title}</h1>
             <p className="text-sm text-muted-foreground">
               {article.views} visualizações · {article.helpfulYes} acharam útil ·{" "}
               {article.helpfulNo} não · atualizado em {formatDateTime(article.updatedAt)}

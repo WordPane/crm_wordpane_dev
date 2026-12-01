@@ -120,7 +120,7 @@ export default async function PortalProjectDetailPage({
           Voltar para projetos
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold break-words">{project.name}</h1>
+          <h1 className="page-title">{project.name}</h1>
           {status && <StatusColorChip name={status.name} color={status.color} />}
           <PriorityChip priority={project.priority} />
         </div>

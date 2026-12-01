@@ -75,7 +75,7 @@ export default async function AdminDemandDetailPage({
           Voltar para demandas
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold">{demand.title}</h1>
+          <h1 className="page-title">{demand.title}</h1>
           <DemandStatusChip status={demand.status} />
           <DemandCategoryChip category={demand.category} />
           <PriorityChip priority={demand.priority} />

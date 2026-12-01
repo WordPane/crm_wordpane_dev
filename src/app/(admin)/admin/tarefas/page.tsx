@@ -2,6 +2,8 @@ import { addMonths, format, parseISO, subMonths } from "date-fns";
 import type { Metadata } from "next";
 import { CalendarClock, CalendarDays, ListChecks, TriangleAlert } from "lucide-react";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { SavedViews } from "@/components/tasks/saved-views";
 import { TaskFilters } from "@/components/tasks/task-filters";
 import { TaskBoard } from "@/components/tasks/task-board";
@@ -10,7 +12,7 @@ import { TaskViewTabs, type TaskView } from "@/components/tasks/task-view-tabs";
 import { TasksTable } from "@/components/tasks/tasks-table";
 import { ExportCsvButton } from "@/components/reports/export-csv-button";
 import { StatCard, StatGrid } from "@/components/stat-card";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { listProjects } from "@/lib/queries/projects";
 import {
@@ -151,20 +153,22 @@ export default async function TasksPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold">Tarefas</h1>
-          <p className="text-sm text-muted-foreground">
+      <PageHeader
+        title="Tarefas"
+        description={
+          <>
             {items.length}{" "}
             {items.length === 1 ? "tarefa encontrada" : "tarefas encontradas"}
-          </p>
-        </div>
-        <ExportCsvButton
-          filename="tarefas.csv"
-          action={exportTasksCsv}
-          label="Exportar CSV"
-        />
-      </div>
+          </>
+        }
+        actions={
+          <ExportCsvButton
+            filename="tarefas.csv"
+            action={exportTasksCsv}
+            label="Exportar CSV"
+          />
+        }
+      />
 
       <StatGrid>
         {summaryCards.map((card) => (
@@ -206,15 +210,14 @@ export default async function TasksPage({
         />
       ) : items.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <ListChecks className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={ListChecks}>
             <p className="font-medium">Nenhuma tarefa encontrada</p>
             <p className="text-sm text-muted-foreground">
               {statusId || priority || projectId || due || !showDone
                 ? "Ajuste os filtros para ver mais resultados."
                 : "As tarefas criadas nos projetos aparecem aqui."}
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : view === "quadro" ? (
         <TaskBoard

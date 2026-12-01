@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/page-header";
 import { CashflowChart } from "@/components/finance/reports/cashflow-chart";
 import { Button } from "@/components/ui/button";
 import { StatCard, StatGrid } from "@/components/stat-card";
@@ -75,38 +76,36 @@ export default async function FinanceReportsPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold">Relatórios financeiros</h1>
-          <p className="text-sm text-muted-foreground">
-            Recebido (pela data de pagamento) × despesas, a receber e receita recorrente.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {(["csv", "pdf"] as const).map((format) => (
-            <Button key={format} size="sm" variant="outline" render={<a href={`/api/financeiro/relatorio?mes=${endMonth}&formato=${format}`} download />}>
-              <Download /> {format.toUpperCase()}
-            </Button>
-          ))}
-          <nav aria-label="Período" className="flex items-center rounded-lg p-0.5 ring-1 ring-border">
-            {periods.map((p) => (
-              <Link
-                key={p.label}
-                href={p.href}
-                aria-current={p.active ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-7 items-center rounded-md px-2.5 text-sm transition-colors",
-                  p.active
-                    ? "bg-secondary font-medium text-secondary-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {p.label}
-              </Link>
+      <PageHeader
+        title="Relatórios financeiros"
+        description="Recebido (pela data de pagamento) × despesas, a receber e receita recorrente."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {(["csv", "pdf"] as const).map((format) => (
+              <Button key={format} size="sm" variant="outline" render={<a href={`/api/financeiro/relatorio?mes=${endMonth}&formato=${format}`} download />}>
+                <Download /> {format.toUpperCase()}
+              </Button>
             ))}
-          </nav>
-        </div>
-      </div>
+            <nav aria-label="Período" className="flex flex-wrap items-center rounded-lg p-0.5 ring-1 ring-border">
+              {periods.map((p) => (
+                <Link
+                  key={p.label}
+                  href={p.href}
+                  aria-current={p.active ? "page" : undefined}
+                  className={cn(
+                    "inline-flex h-7 items-center rounded-md px-2.5 text-sm transition-colors",
+                    p.active
+                      ? "bg-secondary font-medium text-secondary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {p.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        }
+      />
 
       <StatGrid>
         <StatCard

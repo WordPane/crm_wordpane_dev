@@ -41,7 +41,7 @@ export default async function ServicesPage() {
           Voltar para o financeiro
         </Link>
         <div>
-          <h1 className="text-2xl font-extrabold">Serviços</h1>
+          <h1 className="page-title">Serviços</h1>
           <p className="text-sm text-muted-foreground">
             Catálogo de serviços, planos de manutenção e assinaturas ativas
             dos clientes.

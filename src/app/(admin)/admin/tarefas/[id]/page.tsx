@@ -150,7 +150,7 @@ export default async function TaskDetailPage({
         </nav>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-extrabold">{task.title}</h1>
+            <h1 className="page-title">{task.title}</h1>
             {status && <StatusColorChip name={status.name} color={status.color} />}
             <PriorityChip priority={task.priority} />
             {task.origin === "demanda_cliente" && (

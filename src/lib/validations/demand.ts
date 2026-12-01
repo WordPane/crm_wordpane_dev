@@ -3,6 +3,13 @@ import { z } from "zod";
 import type { Demand } from "@/lib/db/schema";
 import { priorities } from "@/lib/validations/project";
 
+export const demandQueueOptions = [
+  { value: "abertas", label: "Demandas em aberto" },
+  { value: "primeira-resposta", label: "Aguardando primeira resposta" },
+] as const;
+
+export type DemandQueueFilter = (typeof demandQueueOptions)[number]["value"];
+
 export const demandStatuses = [
   "aberta",
   "em_analise",

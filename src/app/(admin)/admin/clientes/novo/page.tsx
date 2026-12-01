@@ -22,7 +22,7 @@ export default async function NewCompanyPage() {
           <ArrowLeft className="size-4" />
           Voltar para clientes
         </Link>
-        <h1 className="text-2xl font-extrabold">Novo cliente</h1>
+        <h1 className="page-title">Novo cliente</h1>
         <p className="text-sm text-muted-foreground">
           Cadastre uma empresa cliente. Apenas a razão social é obrigatória.
         </p>

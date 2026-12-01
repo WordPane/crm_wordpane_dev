@@ -7,6 +7,8 @@ import {
 } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
 import { SQL_THIS_MONTH } from "@/lib/db/business-date";
+import { chargePortfolioCondition } from "@/lib/queries/operational-filters";
+import type { ChargePortfolioFilter } from "@/lib/validations/finance";
 import type { PeriodRange } from "@/lib/utils/period";
 import {
   charges,
@@ -66,6 +68,7 @@ function periodConditions(
 }
 
 export type ChargeFilters = {
+  portfolio?: ChargePortfolioFilter;
   status?: Charge["status"];
   companyId?: string;
   period?: PeriodRange;
@@ -85,6 +88,7 @@ export async function listCharges(
   if (scope) conditions.push(inArray(charges.companyId, scope));
   if (filters.companyId) conditions.push(eq(charges.companyId, filters.companyId));
   if (filters.status) conditions.push(eq(charges.status, filters.status));
+  if (filters.portfolio) conditions.push(chargePortfolioCondition(filters.portfolio));
   if (filters.period) {
     conditions.push(...periodConditions(filters.period, filters.dateBase));
   }
@@ -153,12 +157,7 @@ export type InvoiceDownloadItem = {
  */
 export async function listAuthorizedInvoices(
   user: SessionUser,
-  filters: {
-    status?: Charge["status"];
-    companyId?: string;
-    period?: PeriodRange;
-    dateBase?: PeriodDateBase;
-  } = {},
+  filters: ChargeFilters = {},
 ): Promise<InvoiceDownloadItem[]> {
   requireTeam(user);
   const scope = await visibleCompanyIds(user);
@@ -168,6 +167,7 @@ export async function listAuthorizedInvoices(
   if (scope) conditions.push(inArray(charges.companyId, scope));
   if (filters.companyId) conditions.push(eq(charges.companyId, filters.companyId));
   if (filters.status) conditions.push(eq(charges.status, filters.status));
+  if (filters.portfolio) conditions.push(chargePortfolioCondition(filters.portfolio));
   if (filters.period) {
     conditions.push(...periodConditions(filters.period, filters.dateBase));
   }
@@ -214,17 +214,17 @@ export async function financeSummary(
   const [open, overdue, received] = await Promise.all([
     db
       .select({
-        cents: sql<number>`coalesce(sum(${charges.valueCents}), 0)::int`,
+        cents: sql`coalesce(sum(${charges.valueCents}), 0)`.mapWith(Number),
         count: sql<number>`count(*)::int`,
       })
       .from(charges)
-      .where(and(scopeCondition, inArray(charges.status, ["pending", "overdue"]))),
+      .where(and(scopeCondition, chargePortfolioCondition("abertas"))),
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(charges)
-      .where(and(scopeCondition, eq(charges.status, "overdue"))),
+      .where(and(scopeCondition, chargePortfolioCondition("vencidas"))),
     db
-      .select({ cents: sql<number>`coalesce(sum(${charges.valueCents}), 0)::int` })
+      .select({ cents: sql`coalesce(sum(${charges.valueCents}), 0)`.mapWith(Number) })
       .from(charges)
       .where(
         and(

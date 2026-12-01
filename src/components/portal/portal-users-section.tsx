@@ -13,6 +13,7 @@ import { useState, useTransition } from "react";
 import { Controller, useForm, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
 
+import { PageHeader } from "@/components/page-header";
 import { CompanyAdminChip, UserStatusChip } from "@/components/chips";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -70,24 +71,22 @@ export function PortalUsersSection({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold">Usuários</h1>
-          <p className="text-sm text-muted-foreground">
-            Pessoas da sua empresa com acesso ao portal.
-          </p>
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            setEditing(null);
-            setDialogOpen(true);
-          }}
-        >
-          <Plus />
-          Novo usuário
-        </Button>
-      </div>
+      <PageHeader
+        title="Usuários"
+        description="Pessoas da sua empresa com acesso ao portal."
+        actions={
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditing(null);
+              setDialogOpen(true);
+            }}
+          >
+            <Plus />
+            Novo usuário
+          </Button>
+        }
+      />
 
       <Card>
         <CardContent>

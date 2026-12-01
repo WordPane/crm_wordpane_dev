@@ -194,6 +194,7 @@ export async function getSalesToday(user: SessionUser): Promise<SalesTodayItem[]
           sql`(${deals.nextContactAt} AT TIME ZONE ${tz})::date <= ${today}`,
         ),
       )
+      .orderBy(desc(deals.nextContactAt), asc(deals.id))
       .limit(30),
   ]);
 

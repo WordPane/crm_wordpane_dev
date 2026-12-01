@@ -38,7 +38,7 @@ export default async function NewChargePage({
           <ArrowLeft className="size-4" />
           Voltar para o financeiro
         </Link>
-        <h1 className="text-2xl font-extrabold">Nova cobrança</h1>
+        <h1 className="page-title">Nova cobrança</h1>
       </div>
 
       <Card>

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Building2, FolderKanban, LifeBuoy, Plug, Target, Wallet } from "lucide-react";
 
+import { PageHeader } from "@/components/page-header";
 import { AsaasSettingsForm } from "@/components/settings/asaas-settings-form";
 import { BrandSettingsForm } from "@/components/settings/brand-settings-form";
 import { ChargeReminderSettingsCard } from "@/components/settings/charge-reminder-settings";
@@ -163,12 +164,9 @@ export default async function SettingsPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Configurações</h1>
-        <p className="text-sm text-muted-foreground">
-          Ajuste o CRM ao jeito da sua empresa.
-        </p>
-      </div>
+      <PageHeader
+        title="Configurações"
+      />
 
       <SettingsTabs tabs={tabs} initial={typeof aba === "string" ? aba : "geral"} />
     </div>

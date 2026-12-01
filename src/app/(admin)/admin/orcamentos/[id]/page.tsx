@@ -76,7 +76,7 @@ export default async function QuoteDetailPage({
           Voltar para orçamentos
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold">
+          <h1 className="page-title">
             {number} · {quote.title}
           </h1>
           {quote.version > 1 && (

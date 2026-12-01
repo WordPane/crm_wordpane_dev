@@ -41,6 +41,7 @@ import {
 import type { ActivityItem } from "@/lib/queries/activities";
 import type { AttachmentItem } from "@/lib/queries/attachments";
 import type { CommentItem } from "@/lib/queries/comments";
+import { chargePortfolioCondition, demandQueueCondition } from "@/lib/queries/operational-filters";
 import type { StatusInfo } from "@/lib/queries/projects";
 import type { QuoteAttachmentItem } from "@/lib/queries/quotes";
 import { demandThreadInfo, type DemandThreadInfo } from "@/lib/queries/support";
@@ -278,7 +279,6 @@ export type PortalUpcomingTask = {
   dueDate: string;
   projectId: string;
   projectName: string;
-  status: StatusInfo | null;
 };
 
 export type PortalDashboardData = {
@@ -293,7 +293,6 @@ export type PortalDashboardData = {
     title: string;
     totalCents: number;
   }[];
-  openChargesCount: number;
   openChargesCents: number;
   overdueChargesCount: number;
   upcomingTasks: PortalUpcomingTask[];
@@ -306,9 +305,11 @@ export async function getPortalDashboard(
 ): Promise<PortalDashboardData> {
   const companyId = requireClientCompanyId(user);
 
+  const open = chargePortfolioCondition("abertas");
+  const overdue = chargePortfolioCondition("vencidas");
   const [projectList, upcomingRows, [openDemandsRow], [pendingQuotesRow], pendingQuotesList, [openChargesRow]] =
     await Promise.all([
-      listPortalProjects(user),
+      listPortalProjects(user, { hideCompleted: true }),
       db
         .select({
           id: tasks.id,
@@ -316,14 +317,9 @@ export async function getPortalDashboard(
           dueDate: tasks.dueDate,
           projectId: projects.id,
           projectName: projects.name,
-          statusId: taskStatuses.id,
-          statusName: taskStatuses.name,
-          statusColor: taskStatuses.color,
-          statusIsFinal: taskStatuses.isFinal,
         })
         .from(tasks)
         .innerJoin(projects, eq(tasks.projectId, projects.id))
-        .leftJoin(taskStatuses, eq(tasks.statusId, taskStatuses.id))
         .where(
           and(
             eq(projects.companyId, companyId),
@@ -340,7 +336,7 @@ export async function getPortalDashboard(
         .where(
           and(
             eq(demands.companyId, companyId),
-            inArray(demands.status, ["aberta", "em_analise", "em_andamento"]),
+            demandQueueCondition("abertas"),
           ),
         ),
       db
@@ -360,39 +356,21 @@ export async function getPortalDashboard(
         .limit(3),
       db
         .select({
-          openCount: sql<number>`count(*) filter (where ${charges.status} in ('pending', 'overdue'))::int`,
-          openCents: sql<number>`coalesce(sum(${charges.valueCents}) filter (where ${charges.status} in ('pending', 'overdue')), 0)::int`,
-          overdueCount: sql<number>`count(*) filter (where ${charges.status} = 'overdue')::int`,
+          openCents: sql`coalesce(sum(${charges.valueCents}) filter (where ${open}), 0)`.mapWith(Number),
+          overdueCount: sql`count(*) filter (where ${overdue})`.mapWith(Number),
         })
         .from(charges)
         .where(eq(charges.companyId, companyId)),
     ]);
 
   return {
-    activeProjects: projectList.filter((p) => !p.status?.isFinal).length,
+    activeProjects: projectList.length,
     openDemands: openDemandsRow?.value ?? 0,
     pendingQuotes: pendingQuotesRow?.value ?? 0,
     pendingQuotesList,
-    openChargesCount: openChargesRow?.openCount ?? 0,
     openChargesCents: openChargesRow?.openCents ?? 0,
     overdueChargesCount: openChargesRow?.overdueCount ?? 0,
-    upcomingTasks: upcomingRows
-      .filter((r): r is typeof r & { dueDate: string } => r.dueDate !== null)
-      .map((r) => ({
-        id: r.id,
-        title: r.title,
-        dueDate: r.dueDate,
-        projectId: r.projectId,
-        projectName: r.projectName,
-        status: r.statusId
-          ? {
-              id: r.statusId,
-              name: r.statusName!,
-              color: r.statusColor!,
-              isFinal: r.statusIsFinal!,
-            }
-          : null,
-      })),
+    upcomingTasks: upcomingRows.filter((row): row is typeof row & { dueDate: string } => row.dueDate !== null),
     projects: projectList,
   };
 }
@@ -1110,6 +1088,7 @@ export type PortalChargeItem = {
   billingType: Charge["billingType"];
   dueDate: string;
   status: Charge["status"];
+  overdue: boolean;
   invoiceUrl: string | null;
   bankSlipUrl: string | null;
   paidAt: Date | null;
@@ -1133,6 +1112,7 @@ export async function listPortalCharges(
       billingType: charges.billingType,
       dueDate: charges.dueDate,
       status: charges.status,
+      overdue: sql<boolean>`${chargePortfolioCondition("vencidas")}`,
       invoiceUrl: charges.invoiceUrl,
       bankSlipUrl: charges.bankSlipUrl,
       paidAt: charges.paidAt,
@@ -1153,6 +1133,7 @@ export async function listPortalCharges(
     billingType: r.billingType,
     dueDate: r.dueDate,
     status: r.status,
+    overdue: r.overdue,
     invoiceUrl: r.invoiceUrl,
     bankSlipUrl: r.bankSlipUrl,
     paidAt: r.paidAt,

@@ -152,7 +152,7 @@ export default async function ProjectDetailPage({
           Voltar para projetos
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold">{project.name}</h1>
+          <h1 className="page-title">{project.name}</h1>
           <ProjectStatusMenu
             projectId={project.id}
             current={status}

@@ -1,404 +1,141 @@
 import type { Metadata } from "next";
-import {
-  ArrowRight,
-  Calendar,
-  FileText,
-  FolderKanban,
-  Inbox,
-  Plus,
-  Repeat,
-  TriangleAlert,
-  Wallet,
-} from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronRight, FileText, FolderKanban, Inbox, Plus, Wallet } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { StatusColorChip } from "@/components/chips";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
+import { StatCard, StatGrid } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
-import {
-  getPortalCompany,
-  getPortalDashboard,
-  listPortalSubscriptions,
-} from "@/lib/queries/portal";
-import {
-  formatCurrency,
-  formatDate,
-  formatQuoteNumber,
-} from "@/lib/utils/format";
-import {
-  chargeBillingTypeLabels,
-  subscriptionCycleLabels,
-} from "@/lib/validations/finance";
-import { projectTypeLabels } from "@/lib/validations/project";
+import { getPortalDashboard } from "@/lib/queries/portal";
+import { formatCurrency, formatDate, formatQuoteNumber } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Início" };
 
 export default async function PortalDashboardPage() {
   const user = await requireUser();
-
-  let company;
   let data;
-  let subscriptions;
   try {
-    [company, data, subscriptions] = await Promise.all([
-      getPortalCompany(user),
-      getPortalDashboard(user),
-      listPortalSubscriptions(user),
-    ]);
+    data = await getPortalDashboard(user);
   } catch (error) {
     if (error instanceof ForbiddenError) notFound();
     throw error;
   }
-  if (!company) notFound();
 
   const firstName = user.name.split(" ")[0] || user.name;
-  const hasAttention =
-    data.pendingQuotesList.length > 0 || data.overdueChargesCount > 0;
+  const activeProjects = data.projects
+    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.name.localeCompare(b.name, "pt-BR"))
+    .slice(0, 4);
 
   return (
-    <div className="space-y-8">
-      {/* ─── Saudação + CTA ─── */}
-      <div className="dashboard-heading">
-        <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">Olá, {firstName}</h1>
-          <p className="text-sm text-muted-foreground">
-            {company.name}
-          </p>
-        </div>
-        <Button render={<Link href="/portal/demandas/nova" />}>
-          <Plus />
-          Nova demanda
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={`Olá, ${firstName}`}
+        actions={
+          <Button render={<Link href="/portal/demandas/nova" />}>
+            <Plus /> Nova demanda
+          </Button>
+        }
+      />
 
-      {/* ─── Precisa da sua atenção ─── */}
-      {hasAttention && (
-        <section className="grid gap-4 sm:grid-cols-2">
-          {data.pendingQuotesList.length > 0 && (
-            <Card className="border-amber-400/30 bg-amber-400/[0.04]">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <FileText className="size-4 text-amber-700 dark:text-amber-300" />
-                  {data.pendingQuotes}{" "}
-                  {data.pendingQuotes === 1
-                    ? "orçamento aguardando"
-                    : "orçamentos aguardando"}{" "}
-                  sua resposta
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <ul className="space-y-2">
-                  {data.pendingQuotesList.map((quote) => (
-                    <li key={quote.id}>
-                      <Link
-                        href={`/portal/orcamentos/${quote.id}`}
-                        className="flex items-center gap-2 text-sm transition-colors hover:text-primary"
-                      >
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {formatQuoteNumber(quote.number)}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate">
-                          {quote.title}
-                        </span>
-                        <span className="shrink-0 font-medium">
-                          {formatCurrency(quote.totalCents)}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  render={<Link href="/portal/orcamentos" />}
-                >
-                  Revisar orçamentos
-                  <ArrowRight />
-                </Button>
-              </CardContent>
-            </Card>
-          )}
+      <StatGrid>
+        <StatCard label="Projetos ativos" value={data.activeProjects} icon={FolderKanban} href="/portal/projetos" />
+        <StatCard label="Demandas em aberto" value={data.openDemands} icon={Inbox} href="/portal/demandas" />
+        <StatCard label="Orçamentos a aprovar" value={data.pendingQuotes} icon={FileText} href="/portal/orcamentos" />
+        <StatCard label="Cobranças em aberto" value={formatCurrency(data.openChargesCents)} icon={Wallet} href="/portal/financeiro" />
+      </StatGrid>
 
-          {data.overdueChargesCount > 0 && (
-            <Card className="border-red-400/30 bg-red-400/[0.04]">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <TriangleAlert className="size-4 text-red-700 dark:text-red-300" />
-                  {data.overdueChargesCount}{" "}
-                  {data.overdueChargesCount === 1
-                    ? "cobrança vencida"
-                    : "cobranças vencidas"}
-                </CardTitle>
-                <CardDescription>
-                  {formatCurrency(data.openChargesCents)} em aberto no total.
-                  Regularize para evitar bloqueios.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button
-                  size="sm"
-                  render={<Link href="/portal/financeiro" />}
-                >
-                  <Wallet />
-                  Pagar agora
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-        </section>
+      {(data.pendingQuotesList.length > 0 || data.overdueChargesCount > 0) && (
+        <Card>
+          <CardHeader><CardTitle>Para sua atenção</CardTitle></CardHeader>
+          <CardContent className="divide-y divide-border">
+            {data.overdueChargesCount > 0 && (
+              <Link href="/portal/financeiro#cobrancas-vencidas" className="flex items-center gap-3 py-3 text-sm first:pt-0 last:pb-0 hover:text-primary">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive"><Wallet className="size-4" /></span>
+                <span className="min-w-0 flex-1 font-semibold">
+                  {data.overdueChargesCount} {data.overdueChargesCount === 1 ? "cobrança vencida" : "cobranças vencidas"}
+                </span>
+                <span className="hidden text-xs text-muted-foreground sm:inline">Consultar financeiro</span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
+            )}
+            {data.pendingQuotesList.map((quote) => (
+              <Link key={quote.id} href={`/portal/orcamentos/${quote.id}`} className="flex items-center gap-3 py-3 text-sm first:pt-0 last:pb-0 hover:text-primary">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-400/10 text-amber-700 dark:text-amber-300"><FileText className="size-4" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{quote.title}</span>
+                  <span className="block text-xs text-muted-foreground">{formatQuoteNumber(quote.number)} · Aguardando aprovação</span>
+                </span>
+                <span className="shrink-0 font-medium tabular-nums">{formatCurrency(quote.totalCents)}</span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
       )}
 
-      {/* ─── Cards-resumo ─── */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Link href="/portal/projetos">
-          <Card className="h-full transition-colors hover:border-primary/40">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                <FolderKanban className="size-4" />
-                Projetos ativos
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-extrabold text-primary">
-                {data.activeProjects}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                de {data.projects.length}{" "}
-                {data.projects.length === 1 ? "projeto no total" : "projetos no total"}
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/portal/demandas">
-          <Card className="h-full transition-colors hover:border-primary/40">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                <Inbox className="size-4" />
-                Demandas em aberto
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-extrabold text-primary">
-                {data.openDemands}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                acompanhe pela aba Demandas
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/portal/orcamentos">
-          <Card className="h-full transition-colors hover:border-primary/40">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                <FileText className="size-4" />
-                Orçamentos para aprovar
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p
-                className={`text-3xl font-extrabold ${data.pendingQuotes > 0 ? "text-amber-700 dark:text-amber-300" : "text-primary"}`}
-              >
-                {data.pendingQuotes}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {data.pendingQuotes > 0
-                  ? "aguardando sua resposta"
-                  : "nenhum pendente"}
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-
-        <Link href="/portal/financeiro">
-          <Card className="h-full transition-colors hover:border-primary/40">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                <Wallet className="size-4" />
-                Cobranças em aberto
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p
-                className={`text-3xl font-extrabold ${data.overdueChargesCount > 0 ? "text-destructive" : "text-primary"}`}
-              >
-                {formatCurrency(data.openChargesCents)}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {data.openChargesCount}{" "}
-                {data.openChargesCount === 1 ? "cobrança" : "cobranças"}
-                {data.overdueChargesCount > 0 &&
-                  ` · ${data.overdueChargesCount} vencida${data.overdueChargesCount > 1 ? "s" : ""}`}
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-      </div>
-
-      {/* ─── Prazos + assinaturas ─── */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="size-4 text-muted-foreground" />
-              Próximos prazos
-            </CardTitle>
-            <CardDescription>
-              Tarefas com entrega prevista — veja também na{" "}
-              <Link
-                href="/portal/agenda"
-                className="underline underline-offset-2 hover:text-foreground"
-              >
-                agenda
-              </Link>
-            </CardDescription>
+            <CardTitle>Projetos em andamento</CardTitle>
+            <CardAction>
+              <Link href="/portal/projetos" className="section-link" aria-label="Ver todos os projetos">Ver todos <ArrowRight /></Link>
+            </CardAction>
           </CardHeader>
-          <CardContent>
-            {data.upcomingTasks.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nenhum prazo futuro no momento.
-              </p>
-            ) : (
-              <ul className="space-y-2.5">
-                {data.upcomingTasks.map((task) => (
-                  <li key={task.id} className="flex items-center gap-2 text-sm">
-                    <Link
-                      href={`/portal/projetos/${task.projectId}/tarefas/${task.id}`}
-                      className="min-w-0 flex-1 truncate transition-colors hover:text-primary"
-                      title={`${task.projectName} · ${task.title}`}
-                    >
-                      {task.title}
-                    </Link>
-                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                      {formatDate(task.dueDate)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Repeat className="size-4 text-muted-foreground" />
-              Assinaturas ativas
-            </CardTitle>
-            <CardDescription>
-              Serviços recorrentes da sua empresa.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {subscriptions.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nenhuma assinatura ativa no momento.
-              </p>
-            ) : (
-              <ul className="space-y-2.5">
-                {subscriptions.map((sub) => (
-                  <li key={sub.id} className="flex items-center gap-2 text-sm">
-                    <span className="min-w-0 flex-1 truncate">
-                      {sub.serviceName}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {subscriptionCycleLabels[sub.serviceCycle]} ·{" "}
-                      {chargeBillingTypeLabels[sub.billingType]}
-                    </span>
-                    <span className="shrink-0 text-sm font-medium">
-                      {formatCurrency(sub.valueCents)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* ─── Projetos ─── */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">Seus projetos</h2>
-          <Link
-            href="/portal/projetos"
-            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Ver todos →
-          </Link>
-        </div>
-
-        {data.projects.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-              <FolderKanban className="size-12 text-muted-foreground/40" />
-              <p className="font-medium">Nenhum projeto por aqui ainda</p>
-              <p className="text-sm text-muted-foreground">
-                Quando a equipe iniciar um projeto para você, ele aparece aqui.
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {data.projects.map((project) => {
-              const percent =
-                project.totalTasks > 0
-                  ? Math.round((project.doneTasks / project.totalTasks) * 100)
-                  : 0;
-              return (
-                <Link key={project.id} href={`/portal/projetos/${project.id}`}>
-                  <Card className="h-full transition-colors hover:border-primary/40">
-                    <CardHeader>
-                      <div className="flex min-w-0 items-start justify-between gap-2">
-                        <CardTitle className="min-w-0 flex-1 break-words text-base">
-                          {project.name}
-                        </CardTitle>
-                        {project.status && (
-                          <StatusColorChip
-                            name={project.status.name}
-                            color={project.status.color}
-                          />
-                        )}
-                      </div>
-                      <CardDescription>
-                        {projectTypeLabels[project.type]}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
+          {activeProjects.length > 0 ? (
+            <CardContent className="divide-y divide-border">
+              {activeProjects.map((project) => {
+                const progress = project.totalTasks ? Math.round(100 * project.doneTasks / project.totalTasks) : 0;
+                return (
+                  <Link key={project.id} href={`/portal/projetos/${project.id}`} className="block space-y-2 py-3 first:pt-0 last:pb-0 hover:text-primary">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 text-sm font-semibold wrap-anywhere">{project.name}</span>
+                      {project.status && <StatusColorChip name={project.status.name} color={project.status.color} />}
+                    </div>
+                    {project.totalTasks > 0 && (
                       <div className="flex items-center gap-3">
-                        <Progress value={percent} className="flex-1" />
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {percent}%
-                        </span>
+                        <Progress value={progress} aria-label={`Progresso de ${project.name}`} className="flex-1" />
+                        <span className="text-xs text-muted-foreground tabular-nums">{progress}%</span>
                       </div>
-                      <p className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>
-                          {project.doneTasks} de {project.totalTasks} tarefas
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="size-3" />
-                          {formatDate(project.dueDate)}
-                        </span>
-                      </p>
-                    </CardContent>
-                  </Card>
+                    )}
+                    {project.dueDate && <p className="text-xs text-muted-foreground">Entrega em {formatDate(project.dueDate)}</p>}
+                  </Link>
+                );
+              })}
+            </CardContent>
+          ) : (
+            <EmptyState icon={FolderKanban}><p className="font-medium">Nenhum projeto em andamento.</p></EmptyState>
+          )}
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Próximas entregas</CardTitle>
+            <CardAction>
+              <Link href="/portal/agenda" className="section-link">Ver agenda <ArrowRight /></Link>
+            </CardAction>
+          </CardHeader>
+          {data.upcomingTasks.length > 0 ? (
+            <CardContent className="divide-y divide-border">
+              {data.upcomingTasks.map((task) => (
+                <Link key={task.id} href={`/portal/projetos/${task.projectId}/tarefas/${task.id}`} className="flex items-center gap-3 py-3 text-sm first:pt-0 last:pb-0 hover:text-primary">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{task.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{task.projectName}</span>
+                  </span>
+                  <time dateTime={task.dueDate} className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatDate(task.dueDate)}</time>
                 </Link>
-              );
-            })}
-          </div>
-        )}
-      </section>
+              ))}
+            </CardContent>
+          ) : (
+            <EmptyState icon={CalendarDays}><p className="font-medium">Nenhuma entrega com data marcada.</p></EmptyState>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

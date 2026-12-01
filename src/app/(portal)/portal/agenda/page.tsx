@@ -11,6 +11,7 @@ import {
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/page-header";
 import {
   AgendaControls,
   type CalendarView,
@@ -131,12 +132,10 @@ export default async function PortalAgendaPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Agenda</h1>
-        <p className="text-sm text-muted-foreground">
-          Vencimentos dos seus projetos, etapas, tarefas e cobranças.
-        </p>
-      </div>
+      <PageHeader
+        title="Agenda"
+        description="Vencimentos dos seus projetos, etapas, tarefas e cobranças."
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (

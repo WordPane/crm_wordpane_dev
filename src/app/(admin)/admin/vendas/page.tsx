@@ -1,6 +1,7 @@
 import { CalendarClock, Percent, Trophy, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/page-header";
 import { DealBoard } from "@/components/deals/deal-board";
 import { DealForecast } from "@/components/deals/deal-forecast";
 import { StatCard, StatGrid, type StatCardProps } from "@/components/stat-card";
@@ -74,13 +75,10 @@ export default async function SalesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Vendas</h1>
-        <p className="text-sm text-muted-foreground">
-          Funil de oportunidades: arraste os cartões entre as etapas e não
-          perca nenhum retorno.
-        </p>
-      </div>
+      <PageHeader
+        title="Vendas"
+        description="Arraste as oportunidades entre as etapas do funil."
+      />
 
       <StatGrid>
         {cards.map((card) => (

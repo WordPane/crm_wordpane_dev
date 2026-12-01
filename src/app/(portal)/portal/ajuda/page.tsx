@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { BookOpen, ChevronRight, Inbox, Search } from "lucide-react";
 import Link from "next/link";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { requireUser } from "@/lib/access/permissions";
 import { listKbArticles, type KbArticleListItem } from "@/lib/queries/support";
@@ -52,12 +54,10 @@ export default async function PortalHelpPage({
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="space-y-4">
-        <div>
-          <h1 className="text-2xl font-extrabold">Central de ajuda</h1>
-          <p className="text-sm text-muted-foreground">
-            Respostas para as dúvidas mais comuns.
-          </p>
-        </div>
+        <PageHeader
+          title="Central de ajuda"
+          description="Respostas para as dúvidas mais comuns."
+        />
         <form className="relative" action="/portal/ajuda">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -72,15 +72,14 @@ export default async function PortalHelpPage({
 
       {articles.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
-            <BookOpen className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={BookOpen}>
             <p className="font-medium">
               {q ? `Nada encontrado para "${q}"` : "Ainda não há artigos por aqui"}
             </p>
             <p className="text-sm text-muted-foreground">
               Envie sua dúvida para a equipe que respondemos por lá.
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <div className="space-y-6">

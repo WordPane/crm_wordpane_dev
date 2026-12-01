@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/page-header";
 import { PortalPasswordForm } from "@/components/portal/portal-password-form";
 import { PortalProfileForm } from "@/components/portal/portal-profile-form";
 import { AvatarUpload } from "@/components/profile/avatar-upload";
@@ -28,12 +29,10 @@ export default async function PortalProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Perfil</h1>
-        <p className="text-sm text-muted-foreground">
-          Seus dados de acesso e contato no portal.
-        </p>
-      </div>
+      <PageHeader
+        title="Perfil"
+        description="Seus dados de acesso e contato no portal."
+      />
 
       <Card>
         <CardHeader>

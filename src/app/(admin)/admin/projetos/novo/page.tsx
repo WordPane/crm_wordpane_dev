@@ -46,7 +46,7 @@ export default async function NewProjectPage({
           <ArrowLeft className="size-4" />
           Voltar para projetos
         </Link>
-        <h1 className="text-2xl font-extrabold">Novo projeto</h1>
+        <h1 className="page-title">Novo projeto</h1>
       </div>
 
       <Card>

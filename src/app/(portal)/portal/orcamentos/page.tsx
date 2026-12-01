@@ -3,9 +3,11 @@ import { FileText, Plus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { QuoteStatusChip } from "@/components/chips";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
 import { getBranding } from "@/lib/brand/settings";
 import { listPortalQuotes } from "@/lib/queries/portal";
@@ -31,29 +33,30 @@ export default async function PortalQuotesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold">Orçamentos</h1>
-          <p className="text-sm text-muted-foreground">
+      <PageHeader
+        title="Orçamentos"
+        description={
+          <>
             Propostas enviadas pela equipe {brand.appName} para a sua empresa.
-          </p>
-        </div>
-        <Button render={<Link href="/portal/orcamentos/nova" />}>
-          <Plus />
-          Solicitar orçamento
-        </Button>
-      </div>
+          </>
+        }
+        actions={
+          <Button render={<Link href="/portal/orcamentos/nova" />}>
+            <Plus />
+            Solicitar orçamento
+          </Button>
+        }
+      />
 
       {quotes.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <FileText className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={FileText}>
             <p className="font-medium">Nenhum orçamento disponível</p>
             <p className="text-sm text-muted-foreground">
               Quando a equipe enviar um orçamento, ele aparece aqui e você
               recebe um aviso por e-mail.
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <ul className="space-y-2">

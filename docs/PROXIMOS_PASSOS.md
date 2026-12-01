@@ -37,6 +37,14 @@ No build standalone, 54 rotas autenticadas da equipe e do portal foram abertas c
 
 O SLA usa horas corridas. Os pares de prazos para primeira resposta e solução são 1/8 na urgência, 4/24 na prioridade alta, 8/48 na média e 24/120 na baixa. O encerramento automático começa desativado. O administrador pode escolher o intervalo em Configurações → Suporte. O cliente recebe um aviso com pelo menos 24 horas de antecedência.
 
+### Painéis da equipe e do cliente
+
+A **Visão geral** da equipe reúne negociações abertas, demandas, tarefas vencidas e contas a receber. A fila de atendimento prioriza o prazo de primeira resposta. A fila de entregas começa pelas tarefas de prazo mais antigo. A agenda mostra as reuniões e os retornos do responsável. O histórico financeiro cobre os últimos seis meses. Comentários, anexos e registros de atividade são consultados no módulo correspondente.
+
+Os indicadores de demandas e cobranças abrem listas filtradas com os mesmos critérios usados no cálculo. Uma cobrança aberta entra em vencidas quando o dia do vencimento passou no horário de Brasília. A que vence hoje permanece em **A vencer**. Cada perfil visualiza apenas as empresas e os projetos aos quais tem acesso.
+
+O início do portal destaca cobranças vencidas, orçamentos aguardando aprovação, projetos em andamento e próximas entregas. As assinaturas ficam no Financeiro. As telas da equipe e do portal compartilham tipografia de títulos, cabeçalhos de lista, tratamento de estados vazios e estilos de tabela.
+
 ### Verificações operacionais ainda distintas dos testes isolados
 
 - A conversa, a reabertura, a satisfação e o isolamento de notas foram exercitados com usuários fictícios e a aplicação do CRM. Uma troca acompanhada com um cliente real continua disponível como homologação da equipe.

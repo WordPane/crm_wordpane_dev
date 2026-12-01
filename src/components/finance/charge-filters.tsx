@@ -5,6 +5,7 @@ import { ptBR } from "date-fns/locale";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -13,6 +14,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  chargePortfolioOptions,
+  type ChargePortfolioFilter,
   chargeStatusLabels,
   chargeStatuses,
 } from "@/lib/validations/finance";
@@ -27,12 +30,14 @@ const periodLabels: Record<string, string> = {
 /** Filtros da lista de cobranças — searchParams (status, empresa, periodo, base). */
 export function ChargeFilters({
   status,
+  portfolio,
   companyId,
   periodo,
   base,
   companies,
 }: {
   status: string;
+  portfolio?: ChargePortfolioFilter;
   companyId: string;
   periodo: string;
   base: string;
@@ -65,6 +70,18 @@ export function ChargeFilters({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
+      <Select
+        value={portfolio ?? ALL}
+        onValueChange={(value) => updateParam("carteira", value && value !== ALL ? value : "")}
+      >
+        <SelectTrigger aria-label="Filtrar por carteira de cobranças">
+          <SelectValue>{(value) => chargePortfolioOptions.find((item) => item.value === value)?.label ?? "Toda a carteira"}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>Toda a carteira</SelectItem>
+          {chargePortfolioOptions.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
       <Select
         value={status || ALL}
         onValueChange={(v) => updateParam("status", !v || v === ALL ? "" : v)}
@@ -155,6 +172,11 @@ export function ChargeFilters({
             <SelectItem value="pagamento">Por pagamento</SelectItem>
           </SelectContent>
         </Select>
+      )}
+      {(portfolio || status || companyId || periodo) && (
+        <Button variant="ghost" size="sm" onClick={() => router.replace(pathname, { scroll: false })}>
+          Limpar filtros
+        </Button>
       )}
     </div>
   );

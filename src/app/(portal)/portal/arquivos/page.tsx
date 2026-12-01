@@ -10,7 +10,9 @@ import {
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
+import { Card } from "@/components/ui/card";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
 import { listPortalFiles } from "@/lib/queries/portal";
 import { formatDate, formatFileSize } from "@/lib/utils/format";
@@ -54,22 +56,19 @@ export default async function PortalFilesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Arquivos</h1>
-        <p className="text-sm text-muted-foreground">
-          Todos os anexos dos seus projetos, tarefas e demandas.
-        </p>
-      </div>
+      <PageHeader
+        title="Arquivos"
+        description="Todos os anexos dos seus projetos, tarefas e demandas."
+      />
 
       {files.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <Paperclip className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={Paperclip}>
             <p className="font-medium">Nenhum arquivo por aqui ainda</p>
             <p className="text-sm text-muted-foreground">
               Os anexos enviados por você e pela equipe aparecem aqui.
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <ul className="space-y-2">

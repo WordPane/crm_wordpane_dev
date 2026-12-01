@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/page-header";
 import { NotificationSettingsForm } from "@/components/profile/notification-settings-form";
 import { PasswordForm } from "@/components/profile/password-form";
 import { AvatarUpload } from "@/components/profile/avatar-upload";
@@ -43,12 +44,10 @@ export default async function AdminProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Meu perfil</h1>
-        <p className="text-sm text-muted-foreground">
-          Seus dados de acesso à área administrativa.
-        </p>
-      </div>
+      <PageHeader
+        title="Meu perfil"
+        description="Seus dados de acesso à área administrativa."
+      />
 
       <Card>
         <CardHeader>

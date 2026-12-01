@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { PageHeader } from "@/components/page-header";
 import { TeamManager } from "@/components/team/team-manager";
 import { requireUser } from "@/lib/access/permissions";
 import {
@@ -23,13 +24,10 @@ export default async function TeamPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Equipe</h1>
-        <p className="text-sm text-muted-foreground">
-          Gerencie os membros da equipe interna e as empresas atribuídas a cada
-          admin.
-        </p>
-      </div>
+      <PageHeader
+        title="Equipe"
+        description="Gerencie os membros da equipe interna e as empresas atribuídas a cada admin."
+      />
 
       <TeamManager
         members={members}

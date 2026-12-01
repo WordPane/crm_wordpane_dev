@@ -11,14 +11,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  demandQueueOptions,
+  type DemandQueueFilter,
   demandStatusLabels,
   demandStatuses,
 } from "@/lib/validations/demand";
 
 const ALL = "__all__";
 
-/** Filtro da lista de demandas — searchParams (status). */
-export function DemandFilters({ status, mine }: { status: string; mine: boolean }) {
+export function DemandFilters({ status, mine, queue }: {
+  status: string;
+  mine: boolean;
+  queue?: DemandQueueFilter;
+}) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -32,6 +37,18 @@ export function DemandFilters({ status, mine }: { status: string; mine: boolean 
 
   return (
     <div className="flex flex-wrap items-center gap-3">
+      <Select
+        value={queue ?? ALL}
+        onValueChange={(value) => updateParam("fila", value && value !== ALL ? value : "")}
+      >
+        <SelectTrigger aria-label="Filtrar por fila de atendimento">
+          <SelectValue>{(value) => demandQueueOptions.find((item) => item.value === value)?.label ?? "Todas as filas"}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>Todas as filas</SelectItem>
+          {demandQueueOptions.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
       <Select
         value={status || ALL}
         onValueChange={(v) => updateParam("status", !v || v === ALL ? "" : v)}
@@ -57,6 +74,11 @@ export function DemandFilters({ status, mine }: { status: string; mine: boolean 
       <Button variant={mine ? "secondary" : "outline"} aria-pressed={mine} onClick={() => updateParam("minhas", mine ? "" : "1")}>
         Minhas demandas
       </Button>
+      {(queue || status || mine) && (
+        <Button variant="ghost" size="sm" onClick={() => router.replace(pathname, { scroll: false })}>
+          Limpar filtros
+        </Button>
+      )}
     </div>
   );
 }

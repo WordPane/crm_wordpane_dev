@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { BookOpen, Eye, Plus, Search, ThumbsDown, ThumbsUp } from "lucide-react";
 import Link from "next/link";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { listKbArticles, listKbCategories } from "@/lib/queries/support";
@@ -42,18 +44,16 @@ export default async function KnowledgeBasePage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold">Base de conhecimento</h1>
-          <p className="text-sm text-muted-foreground">
-            Artigos publicados aparecem na central de ajuda do portal do cliente.
-          </p>
-        </div>
-        <Button render={<Link href="/admin/conhecimento/novo" />}>
-          <Plus />
-          Novo artigo
-        </Button>
-      </div>
+      <PageHeader
+        title="Base de conhecimento"
+        description="Artigos publicados aparecem na central de ajuda do portal do cliente."
+        actions={
+          <Button render={<Link href="/admin/conhecimento/novo" />}>
+            <Plus />
+            Novo artigo
+          </Button>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <form className="relative w-full max-w-xs" action="/admin/conhecimento">
@@ -81,8 +81,7 @@ export default async function KnowledgeBasePage({
 
       {articles.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <BookOpen className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={BookOpen}>
             <p className="font-medium">
               {q || category ? "Nenhum artigo encontrado" : "Nenhum artigo ainda"}
             </p>
@@ -91,7 +90,7 @@ export default async function KnowledgeBasePage({
                 ? "Tente outra busca ou categoria."
                 : "Escreva respostas para as dúvidas que os clientes mais mandam. Elas ficam disponíveis no portal."}
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">

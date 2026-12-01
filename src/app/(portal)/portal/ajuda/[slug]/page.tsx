@@ -42,7 +42,7 @@ export default async function PortalHelpArticlePage({
         </Link>
         <div>
           <p className="text-xs font-medium text-primary">{article.category}</p>
-          <h1 className="text-2xl font-extrabold">{article.title}</h1>
+          <h1 className="page-title">{article.title}</h1>
           <p className="text-xs text-muted-foreground">
             Atualizado em {formatDate(article.updatedAt)}
           </p>

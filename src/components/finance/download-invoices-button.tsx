@@ -33,7 +33,7 @@ export function DownloadInvoicesButton() {
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      for (const key of ["status", "empresa", "periodo", "base"]) {
+      for (const key of ["status", "empresa", "periodo", "base", "carteira"]) {
         const value = searchParams.get(key);
         if (value) params.set(key, value);
       }

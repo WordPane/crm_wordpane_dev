@@ -10,6 +10,7 @@ import {
 } from "date-fns";
 import type { Metadata } from "next";
 
+import { PageHeader } from "@/components/page-header";
 import {
   AgendaControls,
   type CalendarView,
@@ -136,12 +137,10 @@ export default async function AgendaPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Agenda</h1>
-        <p className="text-sm text-muted-foreground">
-          Reuniões, retornos de vendas e vencimentos de projetos, etapas, tarefas e cobranças.
-        </p>
-      </div>
+      <PageHeader
+        title="Agenda"
+        description="Reuniões, retornos de vendas e vencimentos de projetos, etapas, tarefas e cobranças."
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (

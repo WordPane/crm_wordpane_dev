@@ -93,7 +93,7 @@ export default async function EditQuotePage({
           <ArrowLeft className="size-4" />
           Voltar para o orçamento
         </Link>
-        <h1 className="text-2xl font-extrabold">Editar orçamento</h1>
+        <h1 className="page-title">Editar orçamento</h1>
       </div>
 
       <Card>

@@ -5,7 +5,7 @@ import { getSessionUser, isTeam } from "@/lib/access/permissions";
 import type { Charge } from "@/lib/db/schema";
 import { listAuthorizedInvoices } from "@/lib/queries/finance";
 import { parsePeriod } from "@/lib/utils/period";
-import { chargeStatuses } from "@/lib/validations/finance";
+import { chargePortfolioOptions, chargeStatuses } from "@/lib/validations/finance";
 
 const FORMATS = ["pdf", "xml", "ambos"] as const;
 type DownloadFormat = (typeof FORMATS)[number];
@@ -47,6 +47,7 @@ export async function GET(request: Request) {
 
   const items = await listAuthorizedInvoices(user, {
     status,
+    portfolio: chargePortfolioOptions.find((option) => option.value === url.searchParams.get("carteira"))?.value,
     companyId,
     period: period ?? undefined,
     dateBase,

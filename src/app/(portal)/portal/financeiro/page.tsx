@@ -2,17 +2,19 @@ import type { Metadata } from "next";
 import { ExternalLink, Wallet } from "lucide-react";
 import { notFound } from "next/navigation";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { ChargeStatusChip } from "@/components/chips";
 import { PixQrDialog } from "@/components/finance/pix-qr-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
 import type { PortalChargeItem } from "@/lib/queries/portal";
 import {
   listPortalCharges,
   listPortalSubscriptions,
 } from "@/lib/queries/portal";
-import { formatCurrency, formatDate, isOverdue } from "@/lib/utils/format";
+import { formatCurrency, formatDate } from "@/lib/utils/format";
 import {
   chargeBillingTypeLabels,
   subscriptionCycleLabels,
@@ -21,33 +23,24 @@ import {
 export const metadata: Metadata = { title: "Financeiro" };
 
 function ChargeRow({ charge }: { charge: PortalChargeItem }) {
-  const overdue = charge.status === "overdue";
+  const open = charge.status === "pending" || charge.status === "overdue";
+  const displayStatus = open ? (charge.overdue ? "overdue" : "pending") : charge.status;
   return (
     <li className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-sm font-semibold">
           {charge.description}
         </span>
-        <ChargeStatusChip status={charge.status} />
-        {overdue && (
-          <span className="chip border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300">
-            Vencida
-          </span>
-        )}
+        <ChargeStatusChip status={displayStatus} />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
         <span className="text-sm font-medium text-foreground">
           {formatCurrency(charge.valueCents)}
         </span>
-        <span>Vence em {formatDate(charge.dueDate)}</span>
+        <span>Vencimento em {formatDate(charge.dueDate)}</span>
         <span>{chargeBillingTypeLabels[charge.billingType]}</span>
-        {charge.status === "pending" &&
-          !overdue &&
-          isOverdue(charge.dueDate) && (
-            <span className="text-red-700 dark:text-red-300">em atraso</span>
-          )}
       </div>
-      {(charge.status === "pending" || charge.status === "overdue") && (
+      {open && (
         <div className="mt-3 flex flex-wrap gap-2">
           {charge.invoiceUrl && (
             <Button
@@ -99,6 +92,8 @@ export default async function PortalFinancePage() {
   const open = charges.filter(
     (c) => c.status === "pending" || c.status === "overdue",
   );
+  const overdue = open.filter((charge) => charge.overdue);
+  const upcoming = open.filter((charge) => !charge.overdue);
   const paid = charges.filter(
     (c) => c.status === "received" || c.status === "confirmed",
   );
@@ -108,40 +103,38 @@ export default async function PortalFinancePage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-extrabold">Financeiro</h1>
-        <p className="text-sm text-muted-foreground">
-          Suas cobranças, assinaturas e pagamentos.
-        </p>
-      </div>
+      <PageHeader
+        title="Financeiro"
+        description="Suas cobranças, assinaturas e pagamentos."
+      />
 
       {charges.length === 0 && subscriptions.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <Wallet className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={Wallet}>
             <p className="font-medium">Nenhuma cobrança por aqui ainda</p>
             <p className="text-sm text-muted-foreground">
               Quando a equipe gerar uma cobrança, ela aparece nesta página e
               você recebe um aviso por e-mail.
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <>
-          <section className="space-y-3">
-            <h2 className="text-lg font-bold">Em aberto</h2>
-            {open.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nenhuma cobrança em aberto. 🎉
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {open.map((charge) => (
-                  <ChargeRow key={charge.id} charge={charge} />
-                ))}
-              </ul>
-            )}
-          </section>
+          {open.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma cobrança em aberto.</p>
+          ) : (
+            [
+              { id: "cobrancas-vencidas", title: "Vencidas", rows: overdue },
+              { id: "cobrancas-a-vencer", title: "A vencer", rows: upcoming },
+            ].filter((group) => group.rows.length).map((group) => (
+              <section key={group.id} id={group.id} className="scroll-mt-20 space-y-3">
+                <h2 className="text-lg font-semibold">{group.title}</h2>
+                <ul className="space-y-2">
+                  {group.rows.map((charge) => <ChargeRow key={charge.id} charge={charge} />)}
+                </ul>
+              </section>
+            ))
+          )}
 
           {subscriptions.length > 0 && (
             <section className="space-y-3">

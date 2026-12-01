@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { ClipboardList } from "lucide-react";
 import { redirect } from "next/navigation";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { RegistrationFilters } from "@/components/registrations/registration-filters";
 import { RegistrationList } from "@/components/registrations/registration-list";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import type { ClientRegistration } from "@/lib/db/schema";
 import {
@@ -47,36 +49,35 @@ export default async function RegistrationsPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold">Cadastros</h1>
-          {pendingCount > 0 && (
-            <span className="chip">
-              {pendingCount} {pendingCount === 1 ? "pendente" : "pendentes"}
-            </span>
-          )}
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {items.length}{" "}
-          {items.length === 1
-            ? "cadastro encontrado"
-            : "cadastros encontrados"}
-        </p>
-      </div>
+      <PageHeader
+        title="Cadastros"
+        description={
+          <>
+            {items.length}{" "}
+            {items.length === 1
+              ? "cadastro encontrado"
+              : "cadastros encontrados"}
+          </>
+        }
+        badge={pendingCount > 0 && (
+          <span className="chip">
+            {pendingCount} {pendingCount === 1 ? "pendente" : "pendentes"}
+          </span>
+        )}
+      />
 
       <RegistrationFilters status={status ?? "todos"} />
 
       {items.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <ClipboardList className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={ClipboardList}>
             <p className="font-medium">Nenhum cadastro encontrado</p>
             <p className="text-sm text-muted-foreground">
               {status === "pendente"
                 ? "Não há cadastros aguardando triagem no momento."
                 : "Ajuste o filtro para ver mais resultados."}
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <RegistrationList registrations={items} />

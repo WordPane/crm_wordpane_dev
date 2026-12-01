@@ -23,7 +23,7 @@ export default async function NewKbArticlePage() {
           <ArrowLeft className="size-4" />
           Voltar para a base de conhecimento
         </Link>
-        <h1 className="text-2xl font-extrabold">Novo artigo</h1>
+        <h1 className="page-title">Novo artigo</h1>
       </div>
       <Card>
         <CardContent>

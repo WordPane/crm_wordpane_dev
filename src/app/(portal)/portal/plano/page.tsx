@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/page-header";
 import { PortalPlansClient } from "@/components/portal/portal-plans-client";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
 import {
@@ -29,13 +30,10 @@ export default async function PortalPlanPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Manutenção</h1>
-        <p className="text-sm text-muted-foreground">
-          Seu plano de manutenção: cota mensal de ajustes e páginas novas para
-          os seus sites, pacotes extras e contratação.
-        </p>
-      </div>
+      <PageHeader
+        title="Manutenção"
+        description="Consulte sua cota mensal de ajustes e páginas e contrate pacotes extras para os seus sites."
+      />
 
       <PortalPlansClient
         instances={instances}

@@ -63,7 +63,7 @@ export default async function PortalQuoteDetailPage({
           Voltar para orçamentos
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold">
+          <h1 className="page-title">
             {formatQuoteNumber(quote.number)} · {quote.title}
           </h1>
           <QuoteStatusChip status={quote.status} />

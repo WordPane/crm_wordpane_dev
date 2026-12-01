@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { FolderKanban } from "lucide-react";
 import { notFound } from "next/navigation";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { ProjectFilters } from "@/components/projects/project-filters";
 import { ProjectsTable } from "@/components/projects/projects-table";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
 import {
   listPortalProjects,
@@ -46,16 +48,18 @@ export default async function PortalProjectsPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Projetos</h1>
-        <p className="text-sm text-muted-foreground">
-          {projects.length}{" "}
-          {projects.length === 1
-            ? "projeto encontrado"
-            : "projetos encontrados"}
-          {search && <> para &ldquo;{search}&rdquo;</>}
-        </p>
-      </div>
+      <PageHeader
+        title="Projetos"
+        description={
+          <>
+            {projects.length}{" "}
+            {projects.length === 1
+              ? "projeto encontrado"
+              : "projetos encontrados"}
+            {search && <> para &ldquo;{search}&rdquo;</>}
+          </>
+        }
+      />
 
       <ProjectFilters
         search={search}
@@ -66,8 +70,7 @@ export default async function PortalProjectsPage({
 
       {projects.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <FolderKanban className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={FolderKanban}>
             {search || statusId ? (
               <>
                 <p className="font-medium">Nenhum projeto encontrado</p>
@@ -84,7 +87,7 @@ export default async function PortalProjectsPage({
                 </p>
               </>
             )}
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">

@@ -344,6 +344,27 @@ export type DealSummary = {
   newFromSiteLast7Days: number;
 };
 
+const openCondition = or(isNull(deals.stageId), eq(dealStages.isFinal, false))!;
+const dealTotal = sql`coalesce(sum(${deals.valueCents}), 0)`.mapWith(Number);
+const weightedDealTotal = sql`coalesce(round(sum(${deals.valueCents}::numeric * coalesce(${dealStages.probability}, 0) / 100)), 0)`.mapWith(Number);
+
+function openDeals(scope: SQL | undefined) {
+  return db
+    .select({
+      count: sql<number>`count(*)::int`,
+      value: dealTotal,
+      weighted: weightedDealTotal,
+    })
+    .from(deals)
+    .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
+    .where(and(scope, openCondition));
+}
+
+export async function getOpenDealSummary(user: SessionUser) {
+  const [summary] = await openDeals(await dealScope(user));
+  return summary;
+}
+
 /** Indicadores do topo do funil. */
 export async function getDealSummary(user: SessionUser): Promise<DealSummary> {
   const scope = await dealScope(user);
@@ -354,22 +375,12 @@ export async function getDealSummary(user: SessionUser): Promise<DealSummary> {
   const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-  const openCondition = or(isNull(deals.stageId), eq(dealStages.isFinal, false))!;
-
   const [[open], [wonMonth], [closed90], [overdue], [recent]] = await Promise.all([
+    openDeals(scope),
     db
       .select({
         count: sql<number>`count(*)::int`,
-        value: sql<number>`coalesce(sum(${deals.valueCents}), 0)::int`,
-        weighted: sql<number>`coalesce(round(sum(${deals.valueCents} * coalesce(${dealStages.probability}, 0) / 100.0)), 0)::int`,
-      })
-      .from(deals)
-      .leftJoin(dealStages, eq(deals.stageId, dealStages.id))
-      .where(where(openCondition)),
-    db
-      .select({
-        count: sql<number>`count(*)::int`,
-        value: sql<number>`coalesce(sum(${deals.valueCents}), 0)::int`,
+        value: dealTotal,
       })
       .from(deals)
       .innerJoin(dealStages, eq(deals.stageId, dealStages.id))
@@ -437,7 +448,6 @@ export type ForecastBucket = {
  */
 export async function getDealForecast(user: SessionUser): Promise<ForecastBucket[]> {
   const scope = await dealScope(user);
-  const openCondition = or(isNull(deals.stageId), eq(dealStages.isFinal, false))!;
   const bucket = sql<string>`case
     when ${deals.expectedCloseDate} is null then 'sem_data'
     when ${deals.expectedCloseDate} < current_date then 'atrasadas'
@@ -447,8 +457,8 @@ export async function getDealForecast(user: SessionUser): Promise<ForecastBucket
     .select({
       key: bucket,
       count: sql<number>`count(*)::int`,
-      valueCents: sql<number>`coalesce(sum(${deals.valueCents}), 0)::int`,
-      weightedValueCents: sql<number>`coalesce(round(sum(${deals.valueCents} * coalesce(${dealStages.probability}, 0) / 100.0)), 0)::int`,
+      valueCents: dealTotal,
+      weightedValueCents: weightedDealTotal,
     })
     .from(deals)
     .leftJoin(dealStages, eq(deals.stageId, dealStages.id))

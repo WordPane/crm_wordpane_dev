@@ -41,7 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: null,
     items: [
-      { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard, shortcut: "D" },
+      { href: "/admin/dashboard", label: "Visão geral", icon: LayoutDashboard, shortcut: "D" },
       { href: "/admin/agenda", label: "Agenda", icon: CalendarDays, shortcut: "A" },
     ],
   },

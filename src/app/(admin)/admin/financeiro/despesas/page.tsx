@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PageHeader } from "@/components/page-header";
 import { ExpensesTable } from "@/components/expenses/expenses-table";
 import { StatCard, StatGrid } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
@@ -87,38 +88,36 @@ export default async function ExpensesPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold">Despesas</h1>
-          <p className="text-sm text-muted-foreground">
-            Custos da empresa. Entram no resultado dos relatórios financeiros.
-          </p>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            variant="outline"
-            size="icon-sm"
-            render={<Link href={href({ mes: format(addMonths(monthStart, -1), "yyyy-MM") })} />}
-            aria-label="Mês anterior"
-          >
-            <ChevronLeft />
-          </Button>
-          <span className="w-40 text-center text-sm font-semibold">{label}</span>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            render={<Link href={href({ mes: format(addMonths(monthStart, 1), "yyyy-MM") })} />}
-            aria-label="Próximo mês"
-          >
-            <ChevronRight />
-          </Button>
-          {!isCurrentMonth && (
-            <Button variant="ghost" size="sm" render={<Link href={href({ mes: "" })} />}>
-              Mês atual
+      <PageHeader
+        title="Despesas"
+        description="Custos da empresa. Entram no resultado dos relatórios financeiros."
+        actions={
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
+              variant="outline"
+              size="icon-sm"
+              render={<Link href={href({ mes: format(addMonths(monthStart, -1), "yyyy-MM") })} />}
+              aria-label="Mês anterior"
+            >
+              <ChevronLeft />
             </Button>
-          )}
-        </div>
-      </div>
+            <span className="w-40 text-center text-sm font-semibold">{label}</span>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              render={<Link href={href({ mes: format(addMonths(monthStart, 1), "yyyy-MM") })} />}
+              aria-label="Próximo mês"
+            >
+              <ChevronRight />
+            </Button>
+            {!isCurrentMonth && (
+              <Button variant="ghost" size="sm" render={<Link href={href({ mes: "" })} />}>
+                Mês atual
+              </Button>
+            )}
+          </div>
+        }
+      />
 
       <StatGrid>
         <StatCard label="Total do mês" value={formatCurrency(total)} icon={Receipt} hint={`${allInMonth.length} ${allInMonth.length === 1 ? "lançamento" : "lançamentos"}`} />

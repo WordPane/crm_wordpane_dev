@@ -3,13 +3,15 @@ import { ArrowRight, Inbox, MessageSquare, Plus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import {
   DemandCategoryChip,
   DemandStatusChip,
   PriorityChip,
 } from "@/components/chips";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { ForbiddenError, requireUser } from "@/lib/access/permissions";
 import { getBranding } from "@/lib/brand/settings";
 import { listPortalDemands } from "@/lib/queries/portal";
@@ -31,23 +33,24 @@ export default async function PortalDemandsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold">Demandas</h1>
-          <p className="text-sm text-muted-foreground">
+      <PageHeader
+        title="Demandas"
+        description={
+          <>
             Pedidos que você enviou para a equipe {brand.appName}.
-          </p>
-        </div>
-        <Button render={<Link href="/portal/demandas/nova" />}>
-          <Plus />
-          Nova demanda
-        </Button>
-      </div>
+          </>
+        }
+        actions={
+          <Button render={<Link href="/portal/demandas/nova" />}>
+            <Plus />
+            Nova demanda
+          </Button>
+        }
+      />
 
       {demands.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <Inbox className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={Inbox}>
             <p className="font-medium">Nenhuma demanda enviada ainda</p>
             <p className="text-sm text-muted-foreground">
               Precisa de um ajuste, correção ou novidade? Envie sua primeira
@@ -57,7 +60,7 @@ export default async function PortalDemandsPage() {
               <Plus />
               Nova demanda
             </Button>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <ul className="space-y-2">

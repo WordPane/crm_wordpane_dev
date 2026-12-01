@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { FileText, Plus } from "lucide-react";
 import Link from "next/link";
 
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { QuoteStatusChip } from "@/components/chips";
 import { QuoteFilters } from "@/components/quotes/quote-filters";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -84,22 +86,24 @@ export default async function QuotesPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold">Orçamentos</h1>
-          <p className="text-sm text-muted-foreground">
+      <PageHeader
+        title="Orçamentos"
+        description={
+          <>
             {items.length}{" "}
             {items.length === 1
               ? "orçamento encontrado"
               : "orçamentos encontrados"}
             {status ? ` em ${quoteStatusLabels[status].toLowerCase()}` : ""}
-          </p>
-        </div>
-        <Button render={<Link href="/admin/orcamentos/novo" />}>
-          <Plus />
-          Novo orçamento
-        </Button>
-      </div>
+          </>
+        }
+        actions={
+          <Button render={<Link href="/admin/orcamentos/novo" />}>
+            <Plus />
+            Novo orçamento
+          </Button>
+        }
+      />
 
       {/* Resumo por status */}
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -142,15 +146,14 @@ export default async function QuotesPage({
 
       {items.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-            <FileText className="size-12 text-muted-foreground/40" />
+          <EmptyState icon={FileText}>
             <p className="font-medium">Nenhum orçamento encontrado</p>
             <p className="text-sm text-muted-foreground">
               {status || companyId
                 ? "Ajuste os filtros para ver mais resultados."
                 : "Crie o primeiro orçamento para um cliente."}
             </p>
-          </CardContent>
+          </EmptyState>
         </Card>
       ) : (
         <>

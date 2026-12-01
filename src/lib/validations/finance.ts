@@ -4,6 +4,14 @@ import type { Charge, Service } from "@/lib/db/schema";
 
 // ─────────────────────────── Labels pt-BR ───────────────────────────
 
+export const chargePortfolioOptions = [
+  { value: "abertas", label: "Todas a receber" },
+  { value: "vencidas", label: "Vencidas" },
+  { value: "a-vencer", label: "A vencer" },
+] as const;
+
+export type ChargePortfolioFilter = (typeof chargePortfolioOptions)[number]["value"];
+
 export const serviceBillings = ["one_time", "recurring"] as const;
 export const serviceBillingLabels: Record<Service["billing"], string> = {
   one_time: "Avulso",

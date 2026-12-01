@@ -94,7 +94,7 @@ export function StatusColorChip({
     <span
       className="chip shrink-0"
       style={{
-        color,
+        color: `color-mix(in srgb, var(--foreground) 75%, ${color})`,
         borderColor: `${color}4d`,
         backgroundColor: `${color}1a`,
       }}
