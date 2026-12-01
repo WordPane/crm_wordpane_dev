@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CompanyStatusChip } from "@/components/chips";
 import { CompanyRowActions } from "@/components/companies/company-row-actions";
 import { CompanySearch } from "@/components/companies/company-search";
+import { TagChips } from "@/components/tags/tag-chips";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/table";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { listCompanies } from "@/lib/queries/companies";
+import { tagsByCompany } from "@/lib/queries/tags";
 
 export const metadata: Metadata = { title: "Clientes" };
 
@@ -31,6 +33,7 @@ export default async function CompaniesPage({
   const { q } = await searchParams;
   const search = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
   const items = await listCompanies(user, search);
+  const tagMap = await tagsByCompany(items.map((c) => c.id));
 
   return (
     <div className="space-y-6">
@@ -111,6 +114,7 @@ export default async function CompaniesPage({
                           </span>
                         )}
                       </Link>
+                      <TagChips tags={tagMap.get(c.id) ?? []} max={3} className="mt-1" />
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {c.cnpj ?? "—"}

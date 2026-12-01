@@ -12,6 +12,13 @@ export const statusFormSchema = z.object({
   isFinal: z.boolean(),
   /** Só etapas do funil: encerra como venda ganha (com isFinal). */
   isWon: z.boolean().optional(),
+  /** Só etapas do funil: chance de fechar (%) para a previsão ponderada. */
+  probability: z
+    .number("Informe um número de 0 a 100.")
+    .int("Use um número inteiro.")
+    .min(0, "Mínimo 0%.")
+    .max(100, "Máximo 100%.")
+    .optional(),
   active: z.boolean(),
 });
 

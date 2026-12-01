@@ -39,9 +39,17 @@ const tables = {
   },
 } as const;
 
-/** "Venda ganha" só existe nas etapas do funil. */
-function wonField(kind: StatusKind, isWon: boolean | undefined) {
-  return kind === "deal" ? { isWon: !!isWon } : {};
+/** "Venda ganha" e a chance de fechar só existem nas etapas do funil. */
+function wonField(
+  kind: StatusKind,
+  isWon: boolean | undefined,
+  probability?: number,
+) {
+  if (kind !== "deal") return {};
+  return {
+    isWon: !!isWon,
+    ...(probability !== undefined ? { probability } : {}),
+  };
 }
 
 function revalidateSettings() {
@@ -71,7 +79,12 @@ export async function createStatus(
       isFinal: data.isFinal,
       active: data.active,
       position: max.value + 1,
-      ...wonField(kind, data.isWon),
+      ...wonField(
+        kind,
+        data.isWon,
+        // Etapas finais: ganha = 100%, perdida = 0%
+        data.isFinal ? (data.isWon ? 100 : 0) : data.probability,
+      ),
     });
 
     revalidateSettings();
@@ -101,7 +114,12 @@ export async function updateStatus(
         color: data.color,
         isFinal: data.isFinal,
         active: data.active,
-        ...wonField(kind, data.isWon),
+        ...wonField(
+          kind,
+          data.isWon,
+          // Etapas finais: ganha = 100%, perdida = 0%
+          data.isFinal ? (data.isWon ? 100 : 0) : data.probability,
+        ),
       })
       .where(eq(t.statuses.id, id));
 

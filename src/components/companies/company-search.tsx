@@ -6,7 +6,15 @@ import { useEffect, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 
-export function CompanySearch({ defaultValue }: { defaultValue: string }) {
+export function CompanySearch({
+  defaultValue,
+  placeholder = "Buscar por nome, CNPJ ou CPF...",
+  label = "Buscar clientes",
+}: {
+  defaultValue: string;
+  placeholder?: string;
+  label?: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const [value, setValue] = useState(defaultValue);
@@ -31,9 +39,9 @@ export function CompanySearch({ defaultValue }: { defaultValue: string }) {
       <Input
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        placeholder="Buscar por nome, CNPJ ou CPF..."
+        placeholder={placeholder}
         className="bg-card dark:bg-white/[0.03] pl-9"
-        aria-label="Buscar clientes"
+        aria-label={label}
       />
     </div>
   );

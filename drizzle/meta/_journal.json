@@ -295,6 +295,13 @@
       "when": 1796087862485,
       "tag": "0041_deals_lead_meta",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796093357857,
+      "tag": "0042_contacts_tags_forecast",
+      "breakpoints": true
     }
   ]
 }

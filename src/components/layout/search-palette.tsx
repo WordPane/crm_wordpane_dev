@@ -2,11 +2,13 @@
 
 import {
   Building2,
+  Contact,
   FolderKanban,
   Inbox,
   ListChecks,
   Paperclip,
   Search,
+  Target,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -25,7 +27,9 @@ import {
 } from "@/components/ui/command";
 
 const GROUPS: { key: keyof SearchResults; label: string; icon: LucideIcon }[] = [
+  { key: "deals", label: "Oportunidades", icon: Target },
   { key: "companies", label: "Clientes", icon: Building2 },
+  { key: "contacts", label: "Contatos", icon: Contact },
   { key: "projects", label: "Projetos", icon: FolderKanban },
   { key: "tasks", label: "Tarefas", icon: ListChecks },
   { key: "demands", label: "Demandas", icon: Inbox },
@@ -34,7 +38,9 @@ const GROUPS: { key: keyof SearchResults; label: string; icon: LucideIcon }[] = 
 ];
 
 const EMPTY_RESULTS: SearchResults = {
+  deals: [],
   companies: [],
+  contacts: [],
   projects: [],
   tasks: [],
   demands: [],
@@ -130,11 +136,11 @@ export function SearchPalette() {
         open={open}
         onOpenChange={handleOpenChange}
         title="Pesquisa global"
-        description="Busque clientes, projetos, tarefas, demandas, equipe e arquivos."
+        description="Busque oportunidades, clientes, contatos, projetos, tarefas, demandas, equipe e arquivos."
       >
         <Command shouldFilter={false}>
           <CommandInput
-            placeholder="Buscar clientes, projetos, tarefas…"
+            placeholder="Buscar oportunidades, clientes, contatos…"
             value={query}
             onValueChange={setQuery}
           />

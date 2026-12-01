@@ -12,6 +12,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import {
+  ArrowDownWideNarrow,
   CalendarClock,
   MessageCircle,
   MoreHorizontal,
@@ -31,6 +32,8 @@ import {
 } from "@/components/deals/deal-form-dialog";
 import { DealLostDialog } from "@/components/deals/deal-lost-dialog";
 import { DealPeek } from "@/components/deals/deal-peek";
+import { LeadScoreBadge } from "@/components/deals/lead-score";
+import { TagChips } from "@/components/tags/tag-chips";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -99,6 +102,7 @@ export function DealBoard({
     ALL,
   );
   const [sourceFilter, setSourceFilter] = useState<string>(ALL);
+  const [tagFilter, setTagFilter] = useState<string>(ALL);
   const [search, setSearch] = useState("");
   const [dialogStage, setDialogStage] = useState<string | null>(null);
   const [lostTarget, setLostTarget] = useState<{
@@ -128,6 +132,7 @@ export function DealBoard({
     if (ownerFilter !== ALL && ownerFilter !== "minhas" && d.ownerId !== ownerFilter)
       return false;
     if (sourceFilter !== ALL && d.source !== sourceFilter) return false;
+    if (tagFilter !== ALL && !d.tags.some((t) => t.id === tagFilter)) return false;
     if (term) {
       const haystack = [
         d.title,
@@ -136,6 +141,7 @@ export function DealBoard({
         d.companyName,
         d.contactEmail,
         d.contactPhone,
+        ...d.tags.map((t) => t.name),
       ]
         .filter(Boolean)
         .join(" ")
@@ -157,10 +163,12 @@ export function DealBoard({
           Date.now() - new Date(d.closedAt).getTime() < CLOSED_WINDOW_MS,
       )
       .sort((a, b) => a.position - b.position);
+    const total = items.reduce((sum, d) => sum + d.valueCents, 0);
     return {
       stage,
       items,
-      total: items.reduce((sum, d) => sum + d.valueCents, 0),
+      total,
+      weighted: Math.round((total * stage.probability) / 100),
     };
   });
 
@@ -260,6 +268,32 @@ export function DealBoard({
           </SelectContent>
         </Select>
 
+        {options.tags.length > 0 && (
+          <Select value={tagFilter} onValueChange={(v) => setTagFilter(v ?? ALL)}>
+            <SelectTrigger className="w-40" aria-label="Filtrar por etiqueta">
+              <SelectValue>
+                {(value: string | null) =>
+                  !value || value === ALL
+                    ? "Todas as etiquetas"
+                    : (options.tags.find((t) => t.id === value)?.name ?? "Etiqueta")
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Todas as etiquetas</SelectItem>
+              {options.tags.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  <span
+                    className="size-2 rounded-full"
+                    style={{ backgroundColor: t.color }}
+                  />
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
         <ViewToggle value={view} onChange={setView} />
 
         <Button className="sm:ml-auto" onClick={() => setDialogStage("")}>
@@ -287,6 +321,7 @@ export function DealBoard({
                 stage={column.stage}
                 count={column.items.length}
                 total={column.total}
+                weighted={column.weighted}
                 onAdd={
                   column.stage.isFinal
                     ? undefined
@@ -343,6 +378,7 @@ export function DealBoard({
 
       <DealPeek
         deal={peekDeal}
+        allTags={options.tags}
         stages={stages}
         pending={pending}
         onMove={move}
@@ -379,12 +415,14 @@ function StageColumn({
   stage,
   count,
   total,
+  weighted,
   onAdd,
   children,
 }: {
   stage: DealStageOption;
   count: number;
   total: number;
+  weighted: number;
   onAdd?: () => void;
   children: React.ReactNode;
 }) {
@@ -414,8 +452,16 @@ function StageColumn({
             )}
           </div>
         </div>
-        <p className="text-sm font-semibold tabular-nums">
+        <p className="flex items-baseline justify-between gap-2 text-sm font-semibold tabular-nums">
           {formatCurrency(total)}
+          {!stage.isFinal && total > 0 && (
+            <span
+              className="text-xs font-normal text-muted-foreground"
+              title={`Chance de fechar nesta etapa: ${stage.probability}%`}
+            >
+              {stage.probability}% · {formatCurrency(weighted)}
+            </span>
+          )}
         </p>
       </header>
       <div className="flex flex-col gap-2">{children}</div>
@@ -523,6 +569,13 @@ function DealCardBody({
         {menu}
       </div>
 
+      {(deal.tags.length > 0 || deal.score) && (
+        <div className="flex items-start justify-between gap-2">
+          <TagChips tags={deal.tags} max={2} />
+          {deal.score && <LeadScoreBadge score={deal.score} className="ml-auto shrink-0" />}
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-semibold tabular-nums">
           {formatCurrency(deal.valueCents)}
@@ -575,6 +628,11 @@ function DealTable({
   stageById: Map<string, DealStageOption>;
   onOpen: (dealId: string) => void;
 }) {
+  // Ordenar pela pontuação (mais quentes primeiro) ou manter a ordem do funil
+  const [byScore, setByScore] = useState(false);
+  const rows = byScore
+    ? [...deals].sort((a, b) => (b.score?.score ?? -1) - (a.score?.score ?? -1))
+    : deals;
   return (
     <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
       <div className="overflow-x-auto">
@@ -582,6 +640,21 @@ function DealTable({
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="pl-4">Oportunidade</TableHead>
+              <TableHead>
+                <button
+                  type="button"
+                  onClick={() => setByScore((v) => !v)}
+                  className={cn(
+                    "inline-flex items-center gap-1 hover:text-foreground",
+                    byScore && "text-foreground",
+                  )}
+                  aria-pressed={byScore}
+                  title="Ordenar pela pontuação"
+                >
+                  Pontuação
+                  <ArrowDownWideNarrow className="size-3.5" />
+                </button>
+              </TableHead>
               <TableHead>Etapa</TableHead>
               <TableHead className="text-right">Valor</TableHead>
               <TableHead>Origem</TableHead>
@@ -591,7 +664,7 @@ function DealTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {deals.map((d) => {
+            {rows.map((d) => {
               const stage = d.stageId ? stageById.get(d.stageId) : undefined;
               return (
                 <TableRow key={d.id}>
@@ -608,6 +681,10 @@ function DealTable({
                           ` · ${d.companyName ?? d.contactCompany}`}
                       </span>
                     </Link>
+                    <TagChips tags={d.tags} max={3} className="mt-1" />
+                  </TableCell>
+                  <TableCell>
+                    {d.score ? <LeadScoreBadge score={d.score} /> : "—"}
                   </TableCell>
                   <TableCell>
                     {stage ? (

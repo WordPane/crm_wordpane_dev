@@ -13,6 +13,8 @@ import { useState } from "react";
 
 import { StatusColorChip } from "@/components/chips";
 import { DealContactForm } from "@/components/deals/deal-detail-actions";
+import { DealTagPicker } from "@/components/deals/deal-tag-picker";
+import { LeadScoreDetail } from "@/components/deals/lead-score";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -29,6 +31,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import type { DealListItem, DealStageOption } from "@/lib/queries/deals";
+import type { TagItem } from "@/lib/queries/tags";
 import { whatsappHref } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils/format";
@@ -49,12 +52,14 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  */
 export function DealPeek({
   deal,
+  allTags,
   stages,
   pending,
   onMove,
   onOpenChange,
 }: {
   deal: DealListItem | null;
+  allTags: TagItem[];
   stages: DealStageOption[];
   pending: boolean;
   onMove: (dealId: string, stageId: string) => void;
@@ -93,6 +98,7 @@ export function DealPeek({
                   <span className="text-sm font-normal text-muted-foreground">/mês</span>
                 )}
               </p>
+              <DealTagPicker key={deal.id} dealId={deal.id} value={deal.tags} allTags={allTags} />
             </SheetHeader>
 
             <div className="space-y-5 p-5">
@@ -163,6 +169,13 @@ export function DealPeek({
                   </SelectContent>
                 </Select>
               </div>
+
+              {deal.score && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground">Pontuação do lead</p>
+                  <LeadScoreDetail score={deal.score} />
+                </div>
+              )}
 
               <dl className="divide-y divide-border/70">
                 <Row label="Próximo contato">

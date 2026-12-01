@@ -72,7 +72,7 @@ export const DEAL_STAGE_LIST: ListConfig = {
   kind: "deal",
   title: "Etapas do funil de vendas",
   description:
-    "Colunas do kanban de vendas. Marque as etapas que encerram a oportunidade e qual delas conta como venda ganha.",
+    "Colunas do kanban de vendas e a chance de fechar em cada uma (usada na previsão). Marque as etapas que encerram a oportunidade e qual delas conta como venda ganha.",
   usageLabel: "oportunidade(s)",
 };
 
@@ -124,6 +124,7 @@ export function StatusList({
         isFinal:
           field === "isFinal" ? !s.isFinal : s.isFinal || (field === "isWon" && isWon),
         isWon,
+        probability: s.probability,
         active: field === "active" ? !s.active : s.active,
       });
       if ("error" in result) {
@@ -212,6 +213,9 @@ export function StatusList({
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {s.usageCount} {config.usageLabel}
+                    {config.kind === "deal" && !s.isFinal && (
+                      <> · {s.probability ?? 0}% de chance</>
+                    )}
                   </p>
                 </div>
 
@@ -326,6 +330,7 @@ function StatusDialog({
       color: status?.color ?? "#00d164",
       isFinal: status?.isFinal ?? false,
       isWon: status?.isWon ?? false,
+      probability: kind === "deal" ? (status?.probability ?? 0) : undefined,
       active: status?.active ?? true,
     },
   });
@@ -412,6 +417,29 @@ function StatusDialog({
               <p className="text-xs text-destructive">{errors.color.message}</p>
             )}
           </div>
+
+          {kind === "deal" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="st-probability">Chance de fechar (%)</Label>
+              <Input
+                id="st-probability"
+                type="number"
+                min={0}
+                max={100}
+                step={5}
+                className="w-28"
+                aria-invalid={!!errors.probability}
+                {...form.register("probability", { valueAsNumber: true })}
+              />
+              <p className="text-xs text-muted-foreground">
+                Usada na previsão de vendas: valor da oportunidade × chance.
+                Etapa de venda ganha = 100%, perdida = 0%.
+              </p>
+              {errors.probability && (
+                <p className="text-xs text-destructive">{errors.probability.message}</p>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-6">
             <Controller

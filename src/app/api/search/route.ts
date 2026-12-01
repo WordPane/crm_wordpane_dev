@@ -18,10 +18,13 @@ import {
   visibleCompanyIds,
 } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
+import { dealScope } from "@/lib/queries/deals";
 import {
   attachments,
   comments,
   companies,
+  contacts,
+  deals,
   demands,
   projects,
   tasks,
@@ -36,7 +39,9 @@ export type SearchResultItem = {
 };
 
 export type SearchResults = {
+  deals: SearchResultItem[];
   companies: SearchResultItem[];
+  contacts: SearchResultItem[];
   projects: SearchResultItem[];
   tasks: SearchResultItem[];
   demands: SearchResultItem[];
@@ -45,7 +50,9 @@ export type SearchResults = {
 };
 
 const EMPTY: SearchResults = {
+  deals: [],
   companies: [],
+  contacts: [],
   projects: [],
   tasks: [],
   demands: [],
@@ -72,6 +79,55 @@ export async function GET(request: NextRequest) {
 
     const pattern = `%${q}%`;
     const taskProjects = alias(projects, "task_projects");
+    const dealsScope = await dealScope(user);
+
+    const [dealRows, contactRows] = await Promise.all([
+      db
+        .select({
+          id: deals.id,
+          title: deals.title,
+          contactName: deals.contactName,
+          companyName: companyNameSql,
+        })
+        .from(deals)
+        .leftJoin(companies, eq(deals.companyId, companies.id))
+        .where(
+          and(
+            or(
+              ilike(deals.title, pattern),
+              ilike(deals.contactName, pattern),
+              ilike(deals.contactCompany, pattern),
+              ilike(deals.contactEmail, pattern),
+              ilike(deals.contactPhone, pattern),
+            ),
+            dealsScope,
+          ),
+        )
+        .orderBy(desc(deals.updatedAt))
+        .limit(5),
+      db
+        .select({
+          id: contacts.id,
+          name: contacts.name,
+          position: contacts.position,
+          companyId: contacts.companyId,
+          companyName: companyNameSql,
+        })
+        .from(contacts)
+        .innerJoin(companies, eq(contacts.companyId, companies.id))
+        .where(
+          and(
+            or(
+              ilike(contacts.name, pattern),
+              ilike(contacts.email, pattern),
+              ilike(contacts.phone, pattern),
+            ),
+            scope ? inArray(contacts.companyId, scope) : undefined,
+          ),
+        )
+        .orderBy(asc(contacts.name))
+        .limit(5),
+    ]);
 
     const [companyRows, projectRows, taskRows, commentRows, demandRows, userRows, fileRows] =
       await Promise.all([
@@ -206,6 +262,18 @@ export async function GET(request: NextRequest) {
     }
 
     const results: SearchResults = {
+      deals: dealRows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        subtitle: [r.contactName, r.companyName].filter(Boolean).join(" · "),
+        href: `/admin/vendas/${r.id}`,
+      })),
+      contacts: contactRows.map((r) => ({
+        id: r.id,
+        title: r.name,
+        subtitle: [r.position, r.companyName].filter(Boolean).join(" · "),
+        href: `/admin/clientes/${r.companyId}?tab=contatos`,
+      })),
       companies: companyRows.map((r) => ({
         id: r.id,
         title: r.name,

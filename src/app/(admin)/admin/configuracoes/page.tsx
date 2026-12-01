@@ -14,6 +14,7 @@ import {
   StatusManager,
 } from "@/components/settings/status-manager";
 import { SettingsTabs, type SettingsTab } from "@/components/settings/settings-tabs";
+import { TagManager } from "@/components/settings/tag-manager";
 import { TemplateManager } from "@/components/settings/template-manager";
 import { requireUser } from "@/lib/access/permissions";
 import { getMaskedAsaasSettings } from "@/lib/asaas/settings";
@@ -21,6 +22,7 @@ import { getBranding } from "@/lib/brand/settings";
 import { getMaskedEmailSettings } from "@/lib/email/settings";
 import { getIssuer } from "@/lib/issuer";
 import { getLeadCaptureSettings } from "@/lib/leads/settings";
+import { listTagsWithUsage } from "@/lib/queries/tags";
 import { listTeamSelectOptions } from "@/lib/queries/team";
 import {
   listDealStagesWithUsage,
@@ -40,7 +42,7 @@ export default async function SettingsPage({
   const user = await requireUser();
   if (user.role !== "super_admin") redirect("/admin/dashboard");
 
-  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, leadCapture, owners] =
+  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, leadCapture, owners, tags] =
     await Promise.all([
       listProjectStatusesWithUsage(user),
       listTaskStatusesWithUsage(user),
@@ -52,6 +54,7 @@ export default async function SettingsPage({
       listDealStagesWithUsage(user),
       getLeadCaptureSettings(),
       listTeamSelectOptions(user),
+      listTagsWithUsage(),
     ]);
 
   // URL pública usada nos códigos de integração do site
@@ -83,10 +86,11 @@ export default async function SettingsPage({
       label: "Vendas",
       icon: <Target />,
       description:
-        "Etapas do funil de vendas e a entrada automática de leads pelo formulário do seu site.",
+        "Etapas do funil com a chance de fechar em cada uma, etiquetas e a entrada automática de leads pelo formulário do seu site.",
       content: (
         <>
           <StatusList config={DEAL_STAGE_LIST} statuses={dealStages} />
+          <TagManager tags={tags} />
           <LeadCaptureSettingsCard
             settings={leadCapture}
             appUrl={appUrl.replace(/\/$/, "")}

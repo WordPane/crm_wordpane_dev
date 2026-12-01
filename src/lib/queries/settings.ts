@@ -19,6 +19,8 @@ export type StatusWithUsage = {
   isFinal: boolean;
   /** Só etapas do funil de vendas. */
   isWon?: boolean;
+  /** Só etapas do funil de vendas: chance de fechar (%). */
+  probability?: number;
   active: boolean;
   usageCount: number;
 };

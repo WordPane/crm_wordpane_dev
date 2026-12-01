@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
-import { ArrowLeft, FolderKanban, Inbox, Pencil, Plus, UserRound } from "lucide-react";
+import { ArrowLeft, FolderKanban, Inbox, Pencil, Plus, Target, UserRound } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { CompanyStatusChip } from "@/components/chips";
+import { CompanyStatusChip, StatusColorChip } from "@/components/chips";
 import { CompanyForm } from "@/components/companies/company-form";
 import { CompanyPlanSection } from "@/components/companies/company-plan-section";
 import { CompanyUsersSection } from "@/components/companies/company-users-section";
+import { CompanyTagPicker } from "@/components/companies/company-tag-picker";
+import { ContactsTable } from "@/components/contacts/contacts-table";
+import { LeadScoreBadge } from "@/components/deals/lead-score";
 import { DemandList } from "@/components/demands/demand-list";
 import { ProjectsTable } from "@/components/projects/projects-table";
 import { Button } from "@/components/ui/button";
@@ -18,6 +21,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ForbiddenError,
@@ -29,6 +40,8 @@ import {
   listCompanyAdmins,
   listCompanyUsers,
 } from "@/lib/queries/companies";
+import { listCompanyContacts } from "@/lib/queries/contacts";
+import { listDeals, listDealStages } from "@/lib/queries/deals";
 import { listDemands, listScopedMilestones } from "@/lib/queries/demands";
 import {
   getCompanyPlanInstances,
@@ -36,12 +49,22 @@ import {
   listActiveMaintenancePlans,
 } from "@/lib/queries/maintenance";
 import { listProjects } from "@/lib/queries/projects";
+import { listTags, tagsByCompany } from "@/lib/queries/tags";
 import { listTeamSelectOptions } from "@/lib/queries/team";
+import { formatCurrency, formatDate } from "@/lib/utils/format";
 import { companyToFormValues } from "@/lib/validations/company";
 
 export const metadata: Metadata = { title: "Detalhes do cliente" };
 
-const TABS = ["dados", "usuarios", "projetos", "demandas", "manutencao"] as const;
+const TABS = [
+  "dados",
+  "contatos",
+  "vendas",
+  "usuarios",
+  "projetos",
+  "demandas",
+  "manutencao",
+] as const;
 type TabValue = (typeof TABS)[number];
 
 function isTab(value: string | undefined): value is TabValue {
@@ -72,7 +95,7 @@ export default async function CompanyDetailPage({
   }
   if (!company) notFound();
 
-  const [companyUsers, admins, companyProjects, companyDemands, milestones, teamUsers, planInstances, maintenancePlans, maintenancePackages] =
+  const [companyUsers, admins, companyProjects, companyDemands, milestones, teamUsers, planInstances, maintenancePlans, maintenancePackages, contacts, companyDeals, stages, allTags, companyTagMap] =
     await Promise.all([
       listCompanyUsers(user, id),
       user.role === "super_admin"
@@ -85,7 +108,13 @@ export default async function CompanyDetailPage({
       getCompanyPlanInstances(user, id),
       listActiveMaintenancePlans(user),
       listActiveMaintenancePackages(),
+      listCompanyContacts(user, id),
+      listDeals(user, { companyId: id }),
+      listDealStages(),
+      listTags(),
+      tagsByCompany([id]),
     ]);
+  const stageById = new Map(stages.map((s) => [s.id, s]));
 
   return (
     <div className="space-y-6">
@@ -110,6 +139,11 @@ export default async function CompanyDetailPage({
               {company.personType === "pf" ? "CPF" : "CNPJ"} {company.cnpj}
             </p>
           )}
+          <CompanyTagPicker
+            companyId={company.id}
+            value={companyTagMap.get(company.id) ?? []}
+            allTags={allTags}
+          />
         </div>
         <Button
           variant="outline"
@@ -124,7 +158,15 @@ export default async function CompanyDetailPage({
       <Tabs defaultValue={activeTab}>
         <TabsList className="w-full max-w-full overflow-x-auto">
           <TabsTrigger value="dados">Dados</TabsTrigger>
-          <TabsTrigger value="usuarios">Usuários</TabsTrigger>
+          <TabsTrigger value="contatos">
+            Contatos
+            <span className="text-xs text-muted-foreground tabular-nums">{contacts.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="vendas">
+            Oportunidades
+            <span className="text-xs text-muted-foreground tabular-nums">{companyDeals.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="usuarios">Usuários do portal</TabsTrigger>
           <TabsTrigger value="projetos">Projetos</TabsTrigger>
           <TabsTrigger value="demandas">Demandas</TabsTrigger>
           <TabsTrigger value="manutencao">Manutenção</TabsTrigger>
@@ -171,6 +213,103 @@ export default async function CompanyDetailPage({
                   <p className="mt-3 text-xs text-muted-foreground">
                     Gerencie as atribuições em Equipe → Empresas atribuídas.
                   </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="contatos" className="pt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Contatos</CardTitle>
+              <CardDescription>
+                Pessoas com quem você fala neste cliente. A estrela marca o
+                contato principal.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ContactsTable
+                contacts={contacts}
+                companyId={company.id}
+                emptyText="Nenhum contato ainda. Adicione as pessoas que decidem e acompanham o projeto."
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="vendas" className="pt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Oportunidades</CardTitle>
+              <CardDescription>
+                Negociações abertas e encerradas com este cliente.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {companyDeals.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 py-12 text-center">
+                  <Target className="size-10 text-muted-foreground/40" />
+                  <p className="text-sm text-muted-foreground">
+                    Nenhuma oportunidade com este cliente.
+                  </p>
+                  <Button size="sm" variant="outline" render={<Link href="/admin/vendas" />}>
+                    Ir para o funil de vendas
+                  </Button>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table className="min-w-[40rem]">
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead>Oportunidade</TableHead>
+                        <TableHead>Etapa</TableHead>
+                        <TableHead className="text-right">Valor</TableHead>
+                        <TableHead>Previsão</TableHead>
+                        <TableHead>Responsável</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {companyDeals.map((d) => {
+                        const stage = d.stageId ? stageById.get(d.stageId) : undefined;
+                        return (
+                          <TableRow key={d.id}>
+                            <TableCell>
+                              <Link
+                                href={`/admin/vendas/${d.id}`}
+                                className="font-medium hover:text-primary"
+                              >
+                                {d.title}
+                              </Link>
+                              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                {d.contactName}
+                                {d.score && <LeadScoreBadge score={d.score} />}
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              {stage ? (
+                                <StatusColorChip name={stage.name} color={stage.color} />
+                              ) : (
+                                "—"
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {formatCurrency(d.valueCents)}
+                              {d.recurring && (
+                                <span className="text-xs text-muted-foreground">/mês</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {d.expectedCloseDate ? formatDate(d.expectedCloseDate) : "—"}
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {d.ownerName ?? "—"}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
                 </div>
               )}
             </CardContent>

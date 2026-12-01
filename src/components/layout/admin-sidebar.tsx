@@ -4,6 +4,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import {
   Building2,
   CalendarDays,
+  Contact,
   FileText,
   FolderKanban,
   Inbox,
@@ -42,6 +43,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/vendas", label: "Funil de vendas", icon: Target, shortcut: "V" },
       { href: "/admin/orcamentos", label: "Orçamentos", icon: FileText, shortcut: "O" },
       { href: "/admin/clientes", label: "Clientes", icon: Building2, shortcut: "C" },
+      { href: "/admin/contatos", label: "Contatos", icon: Contact, shortcut: "K" },
     ],
   },
   {
