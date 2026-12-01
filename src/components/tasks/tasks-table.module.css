@@ -1,0 +1,21 @@
+@container crm-table (width >= 56rem) {
+  .table .company {
+    width: 20%;
+  }
+
+  .companyName {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .table .singleLine {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .table .singleLine :global(.chip) {
+    white-space: nowrap;
+  }
+}

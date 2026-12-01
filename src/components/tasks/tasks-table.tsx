@@ -24,6 +24,8 @@ import { formatDate, isOverdue } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { formatMinutes } from "@/lib/validations/time";
 
+import styles from "./tasks-table.module.css";
+
 export function TasksTable({
   items,
   statuses,
@@ -72,17 +74,17 @@ export function TasksTable({
       />
 
       <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-        <Table responsive>
+        <Table responsive className={styles.table}>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Tarefa</TableHead>
               <TableHead>Projeto</TableHead>
-              <TableHead>Empresa</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Prioridade</TableHead>
+              <TableHead className={styles.company}>Empresa</TableHead>
+              <TableHead className={styles.singleLine}>Status</TableHead>
+              <TableHead className={styles.singleLine}>Prioridade</TableHead>
               <TableHead>Responsáveis</TableHead>
-              <TableHead className="text-right">Horas</TableHead>
-              <TableHead className="pr-4">Prazo</TableHead>
+              <TableHead className={cn(styles.singleLine, "text-right")}>Horas</TableHead>
+              <TableHead className={cn(styles.singleLine, "pr-4")}>Prazo</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -130,15 +132,17 @@ export function TasksTable({
                       {t.projectName}
                     </RelatedRecordLink>
                   </TableCell>
-                  <TableCell label="Empresa">
-                    <RelatedRecordLink enabled={clientIds === null || clientIds.includes(t.companyId)}
-                      href={`/admin/clientes/${t.companyId}`}
-                      className="text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      {t.companyName}
-                    </RelatedRecordLink>
+                  <TableCell label="Empresa" className={styles.company}>
+                    <div className={styles.companyName} title={t.companyName}>
+                      <RelatedRecordLink enabled={clientIds === null || clientIds.includes(t.companyId)}
+                        href={`/admin/clientes/${t.companyId}`}
+                        className="text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        {t.companyName}
+                      </RelatedRecordLink>
+                    </div>
                   </TableCell>
-                  <TableCell label="Status">
+                  <TableCell label="Status" className={styles.singleLine}>
                     {t.status ? (
                       <StatusColorChip
                         name={t.status.name}
@@ -148,19 +152,20 @@ export function TasksTable({
                       <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
-                  <TableCell label="Prioridade">
+                  <TableCell label="Prioridade" className={styles.singleLine}>
                     <PriorityChip priority={t.priority} />
                   </TableCell>
                   <TableCell label="Responsáveis" className="text-muted-foreground">
                     {t.assignees.map((person) => person.name).join(", ") || "—"}
                   </TableCell>
-                  <TableCell label="Horas" className="text-right text-muted-foreground tabular-nums">
+                  <TableCell label="Horas" className={cn(styles.singleLine, "text-right text-muted-foreground tabular-nums")}>
                     {t.trackedMinutes > 0 ? formatMinutes(t.trackedMinutes) : "—"}
                   </TableCell>
                   <TableCell
                     label="Prazo"
                     className={cn(
-                      "pr-4",
+                      styles.singleLine,
+                      "pr-4 tabular-nums",
                       overdue
                         ? "font-medium text-red-700 dark:text-red-300"
                         : "text-muted-foreground",
