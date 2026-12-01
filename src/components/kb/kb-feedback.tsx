@@ -1,20 +1,26 @@
 "use client";
 
 import { ThumbsDown, ThumbsUp } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { voteKbArticle } from "@/server/actions/support";
+import { recordKbRead } from "@/server/actions/support";
 
-/** "Este artigo ajudou?" — um voto por visita. */
-export function KbFeedback({ articleId }: { articleId: string }) {
-  const [voted, setVoted] = useState<boolean | null>(null);
+export function KbFeedback({ articleId, initialVote }: { articleId: string; initialVote: boolean | null }) {
+  const [voted, setVoted] = useState<boolean | null>(initialVote);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    void recordKbRead(articleId, null);
+  }, [articleId]);
 
   function vote(helpful: boolean) {
     startTransition(async () => {
-      const result = await voteKbArticle(articleId, helpful);
-      if (!("error" in result)) setVoted(helpful);
+      const result = await recordKbRead(articleId, helpful);
+      if ("error" in result) toast.error(result.error);
+      else setVoted(helpful);
     });
   }
 

@@ -15,6 +15,8 @@ import {
   StatusList,
   StatusManager,
 } from "@/components/settings/status-manager";
+import { DemandCloseSettings } from "@/components/support/demand-close-settings";
+import { getAutoCloseDays } from "@/lib/queries/demand-automation";
 import { ReplyTemplateManager } from "@/components/settings/reply-template-manager";
 import { SettingsTabs, type SettingsTab } from "@/components/settings/settings-tabs";
 import { TagManager } from "@/components/settings/tag-manager";
@@ -48,7 +50,7 @@ export default async function SettingsPage({
   const user = await requireUser();
   if (user.role !== "super_admin") redirect("/admin/dashboard");
 
-  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, leadCapture, owners, tags, reminderSettings, expenseCategories, replyTemplates] =
+  const [projectStatuses, taskStatuses, emailSettings, asaasSettings, issuer, brand, templates, dealStages, leadCapture, owners, tags, reminderSettings, expenseCategories, replyTemplates, closeDays] =
     await Promise.all([
       listProjectStatusesWithUsage(user),
       listTaskStatusesWithUsage(user),
@@ -64,6 +66,7 @@ export default async function SettingsPage({
       getChargeReminderSettings(),
       listExpenseCategories(),
       listReplyTemplates(),
+      getAutoCloseDays(),
     ]);
 
   // URL pública usada nos códigos de integração do site
@@ -141,7 +144,7 @@ export default async function SettingsPage({
       icon: <LifeBuoy />,
       description:
         "Respostas prontas para a conversa das demandas. Os artigos de ajuda ficam em Base de conhecimento.",
-      content: <ReplyTemplateManager templates={replyTemplates} />,
+      content: <><DemandCloseSettings days={closeDays} /><ReplyTemplateManager templates={replyTemplates} /></>,
     },
     {
       value: "integracoes",

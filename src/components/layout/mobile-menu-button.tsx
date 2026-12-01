@@ -1,22 +1,14 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
+import { Menu } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useSidebar } from "@/components/layout/sidebar-context";
+import { SheetTrigger } from "@/components/ui/sheet";
 
 export function MobileMenuButton() {
-  const { open, toggle } = useSidebar();
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      className="lg:hidden"
-      onClick={toggle}
-      aria-label={open ? "Fechar menu" : "Abrir menu"}
-      aria-expanded={open}
-    >
-      {open ? <X /> : <Menu />}
-    </Button>
+    <SheetTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu" />}>
+      <Menu />
+    </SheetTrigger>
   );
 }

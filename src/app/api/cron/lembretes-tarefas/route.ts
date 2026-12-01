@@ -22,6 +22,7 @@ export async function GET(request: Request) {
   const baseConditions = and(
     isNull(tasks.completedAt),
     isNotNull(tasks.dueDate),
+    isNotNull(tasks.ownerId),
     or(
       isNull(tasks.lastReminderAt),
       sql`${tasks.lastReminderAt} AT TIME ZONE 'America/Sao_Paulo' < ${SQL_TODAY}`,

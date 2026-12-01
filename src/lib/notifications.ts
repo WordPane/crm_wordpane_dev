@@ -2,7 +2,7 @@ import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 
 import { getPixQrCode } from "@/lib/asaas/client";
 import { getBranding } from "@/lib/brand/settings";
-import { db } from "@/lib/db";
+import { db, type DB } from "@/lib/db";
 import {
   adminCompanyAssignments,
   charges,
@@ -74,11 +74,21 @@ export async function notifyUsers(
   userIds: string[],
   n: NotificationInput,
 ): Promise<void> {
+  const emailIds = await queueNotifications(db, userIds, n);
+  await emailNotificationRecipients(emailIds, n);
+}
+
+/** Grava os avisos no banco e retorna os e-mails a disparar após o commit. */
+export async function queueNotifications(
+  connection: Pick<DB, "select" | "insert">,
+  userIds: string[],
+  n: NotificationInput,
+): Promise<string[]> {
   const ids = [...new Set(userIds)].filter(Boolean);
-  if (ids.length === 0) return;
+  if (ids.length === 0) return [];
 
   const category = notificationCategory(n.type);
-  const userRows = await db
+  const userRows = await connection
     .select({ id: users.id, settings: users.notificationSettings })
     .from(users)
     .where(and(inArray(users.id, ids), eq(users.status, "active")));
@@ -93,19 +103,18 @@ export async function notifyUsers(
   }
 
   if (inAppIds.length > 0) {
-    await db.insert(notifications).values(
+    await connection.insert(notifications).values(
       inAppIds.map((userId) => ({
         userId,
         type: n.type,
-        title: n.title,
+        title: [...n.title].slice(0, 220).join(""),
         body: n.body ?? null,
         href: n.href ?? null,
       })),
     );
   }
 
-  // E-mail é best-effort: nunca falha a notificação principal por causa de SMTP
-  await emailNotificationRecipients(emailIds, n);
+  return emailIds;
 }
 
 /**
@@ -126,10 +135,11 @@ export async function notifyUsersSafe(
 }
 
 /** Envia a notificação por e-mail aos usuários ativos (nunca lança exceção). */
-async function emailNotificationRecipients(
+export async function emailNotificationRecipients(
   ids: string[],
   n: NotificationInput,
 ): Promise<void> {
+  if (ids.length === 0) return;
   try {
     const settings = await getEmailSettings();
     if (!settings) {
@@ -244,8 +254,8 @@ export async function sendWelcomeEmail(input: {
 }
 
 /** Super admins + admins ativos atribuídos à empresa. */
-export async function teamUsersOfCompany(companyId: string): Promise<string[]> {
-  const assigned = await db
+export async function teamUsersOfCompany(companyId: string, connection: Pick<DB, "select"> = db): Promise<string[]> {
+  const assigned = await connection
     .select({ adminId: adminCompanyAssignments.adminId })
     .from(adminCompanyAssignments)
     .where(eq(adminCompanyAssignments.companyId, companyId));
@@ -258,7 +268,7 @@ export async function teamUsersOfCompany(companyId: string): Promise<string[]> {
     );
   }
 
-  const rows = await db
+  const rows = await connection
     .select({ id: users.id })
     .from(users)
     .where(and(eq(users.status, "active"), or(...roleConditions)));
@@ -268,8 +278,9 @@ export async function teamUsersOfCompany(companyId: string): Promise<string[]> {
 /** Usuários client ativos da empresa. */
 export async function clientUsersOfCompany(
   companyId: string,
+  connection: Pick<DB, "select"> = db,
 ): Promise<string[]> {
-  const rows = await db
+  const rows = await connection
     .select({ id: users.id })
     .from(users)
     .where(
@@ -490,7 +501,7 @@ export type ChargeReminderKind = "upcoming" | "due_today" | "overdue";
 export async function notifyChargeReminder(
   charge: Charge,
   kind?: ChargeReminderKind,
-): Promise<void> {
+): Promise<boolean> {
   const today = businessToday();
   const resolved: ChargeReminderKind =
     kind ??
@@ -518,7 +529,7 @@ export async function notifyChargeReminder(
       body: `A cobrança de ${value} venceu em ${due} e ainda está em aberto. Regularize agora pelo link abaixo${pix}.`,
     },
   };
-  await notifyUsers(recipients, {
+  const notice: NotificationInput = {
     type: "charge.reminder",
     title: copy[resolved].title,
     body: copy[resolved].body,
@@ -527,15 +538,27 @@ export async function notifyChargeReminder(
     cta: payment.cta,
     links: payment.links,
     qrCode: payment.qrCode,
-  });
+  };
 
-  await db
-    .update(charges)
-    .set({
-      lastReminderAt: new Date(),
-      ...(resolved === "overdue" && {
-        overdueReminderCount: sql`${charges.overdueReminderCount} + 1`,
-      }),
-    })
-    .where(eq(charges.id, charge.id));
+  // O aviso e a marcação pertencem à mesma transação. Outra execução do
+  // cron só avança se a cobrança continuar aberta e ainda não tiver aviso hoje.
+  const emailIds = await db.transaction(async (tx) => {
+    const [claimed] = await tx.update(charges)
+      .set({
+        lastReminderAt: new Date(),
+        ...(resolved === "overdue" && { overdueReminderCount: sql`${charges.overdueReminderCount} + 1` }),
+      })
+      .where(and(
+        eq(charges.id, charge.id),
+        inArray(charges.status, ["pending", "overdue"]),
+        eq(charges.dueDate, charge.dueDate),
+        kind && sql`(${charges.lastReminderAt} is null or (${charges.lastReminderAt} at time zone 'America/Sao_Paulo')::date < ${today}::date)`,
+      ))
+      .returning({ id: charges.id });
+    if (!claimed) return null;
+    return queueNotifications(tx, recipients, notice);
+  });
+  if (!emailIds) return false;
+  await emailNotificationRecipients(emailIds, notice);
+  return true;
 }

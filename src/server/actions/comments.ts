@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -14,11 +14,11 @@ import {
   getCommentAuthorId,
   notifyCommentMentions,
   resolveCommentParent,
+  saveScopedComment,
 } from "@/lib/comments";
 import { db } from "@/lib/db";
 import { comments, projects, tasks } from "@/lib/db/schema";
 import {
-  extractMentionsFromHtml,
   isEmptyHtml,
   sanitizeCommentHtml,
 } from "@/lib/rich-text";
@@ -32,7 +32,7 @@ async function getScopedComment(user: SessionUser, commentId: string) {
     .select({ comment: comments, task: tasks, project: projects })
     .from(comments)
     .leftJoin(tasks, eq(comments.taskId, tasks.id))
-    .leftJoin(projects, eq(comments.projectId, projects.id))
+    .leftJoin(projects, eq(projects.id, sql`coalesce(${tasks.projectId}, ${comments.projectId})`))
     .where(eq(comments.id, commentId))
     .limit(1);
   if (!row?.project) return null;
@@ -68,27 +68,16 @@ export async function createComment(
       return { error: "Escreva um comentário." };
     }
 
-    const extracted = extractMentionsFromHtml(cleanBody);
-    const mentions = data.mentions?.length
-      ? data.mentions.filter((id) => extracted.mentions.includes(id))
-      : extracted.mentions;
-    const taskMentions = data.taskMentions?.length
-      ? data.taskMentions.filter((id) => extracted.taskMentions.includes(id))
-      : extracted.taskMentions;
-
+    const { created, mentions } = await saveScopedComment({
+      projectId: row.project.id,
+      companyId: row.project.companyId,
+      taskId,
+      visibleToClient: row.task.visibleToClient,
+      authorId: user.id,
+      parentId,
+      body: cleanBody,
+    });
     const excerpt = cleanBody.replace(/<[^>]+>/g, "").slice(0, 140);
-
-    const [created] = await db
-      .insert(comments)
-      .values({
-        taskId,
-        authorId: user.id,
-        parentId,
-        mentions: mentions.length ? mentions : null,
-        taskMentions: taskMentions.length ? taskMentions : null,
-        body: cleanBody,
-      })
-      .returning({ id: comments.id });
 
     await logActivity({
       actorId: user.id,
@@ -168,27 +157,15 @@ export async function createProjectComment(
       return { error: "Escreva um comentário." };
     }
 
-    const extracted = extractMentionsFromHtml(cleanBody);
-    const mentions = data.mentions?.length
-      ? data.mentions.filter((id) => extracted.mentions.includes(id))
-      : extracted.mentions;
-    const taskMentions = data.taskMentions?.length
-      ? data.taskMentions.filter((id) => extracted.taskMentions.includes(id))
-      : extracted.taskMentions;
-
+    const { created, mentions } = await saveScopedComment({
+      projectId,
+      companyId: project.companyId,
+      visibleToClient: true,
+      authorId: user.id,
+      parentId,
+      body: cleanBody,
+    });
     const excerpt = cleanBody.replace(/<[^>]+>/g, "").slice(0, 140);
-
-    const [created] = await db
-      .insert(comments)
-      .values({
-        projectId,
-        authorId: user.id,
-        parentId,
-        mentions: mentions.length ? mentions : null,
-        taskMentions: taskMentions.length ? taskMentions : null,
-        body: cleanBody,
-      })
-      .returning({ id: comments.id });
 
     await logActivity({
       actorId: user.id,

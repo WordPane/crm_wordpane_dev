@@ -14,11 +14,11 @@ import {
   getCommentAuthorId,
   notifyCommentMentions,
   resolveCommentParent,
+  saveScopedComment,
 } from "@/lib/comments";
 import { db } from "@/lib/db";
 import {
   attachments,
-  comments,
   demands,
   projects,
   tasks,
@@ -34,7 +34,6 @@ import {
   usageKindForCategory,
 } from "@/lib/queries/maintenance";
 import {
-  extractMentionsFromHtml,
   isEmptyHtml,
   sanitizeCommentHtml,
 } from "@/lib/rich-text";
@@ -106,27 +105,16 @@ export async function createPortalComment(
       return { error: "Escreva um comentário." };
     }
 
-    const extracted = extractMentionsFromHtml(cleanBody);
-    const mentions = data.mentions?.length
-      ? data.mentions.filter((id) => extracted.mentions.includes(id))
-      : extracted.mentions;
-    const taskMentions = data.taskMentions?.length
-      ? data.taskMentions.filter((id) => extracted.taskMentions.includes(id))
-      : extracted.taskMentions;
-
+    const { created, mentions } = await saveScopedComment({
+      projectId: row.project.id,
+      companyId: row.project.companyId,
+      taskId,
+      visibleToClient: row.task.visibleToClient,
+      authorId: user.id,
+      parentId,
+      body: cleanBody,
+    });
     const excerpt = cleanBody.replace(/<[^>]+>/g, "").slice(0, 140);
-
-    const [created] = await db
-      .insert(comments)
-      .values({
-        taskId,
-        authorId: user.id,
-        parentId,
-        mentions: mentions.length ? mentions : null,
-        taskMentions: taskMentions.length ? taskMentions : null,
-        body: cleanBody,
-      })
-      .returning({ id: comments.id });
 
     await logActivity({
       actorId: user.id,
@@ -206,27 +194,15 @@ export async function createPortalProjectComment(
       return { error: "Escreva um comentário." };
     }
 
-    const extracted = extractMentionsFromHtml(cleanBody);
-    const mentions = data.mentions?.length
-      ? data.mentions.filter((id) => extracted.mentions.includes(id))
-      : extracted.mentions;
-    const taskMentions = data.taskMentions?.length
-      ? data.taskMentions.filter((id) => extracted.taskMentions.includes(id))
-      : extracted.taskMentions;
-
+    const { created, mentions } = await saveScopedComment({
+      projectId,
+      companyId: project.companyId,
+      visibleToClient: true,
+      authorId: user.id,
+      parentId,
+      body: cleanBody,
+    });
     const excerpt = cleanBody.replace(/<[^>]+>/g, "").slice(0, 140);
-
-    const [created] = await db
-      .insert(comments)
-      .values({
-        projectId,
-        authorId: user.id,
-        parentId,
-        mentions: mentions.length ? mentions : null,
-        taskMentions: taskMentions.length ? taskMentions : null,
-        body: cleanBody,
-      })
-      .returning({ id: comments.id });
 
     await logActivity({
       actorId: user.id,

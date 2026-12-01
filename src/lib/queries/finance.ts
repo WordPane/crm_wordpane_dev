@@ -54,10 +54,9 @@ function periodConditions(
   dateBase: PeriodDateBase = "vencimento",
 ): SQL[] {
   if (dateBase === "pagamento") {
-    // paidAt é timestamp: cobre o dia inteiro (fuso local do servidor)
     return [
-      gte(charges.paidAt, new Date(`${period.from}T00:00:00`)),
-      lte(charges.paidAt, new Date(`${period.to}T23:59:59.999`)),
+      sql`${charges.paidAt} >= (${period.from}::date::timestamp AT TIME ZONE 'America/Sao_Paulo')`,
+      sql`${charges.paidAt} < ((${period.to}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')`,
     ];
   }
   return [
@@ -66,17 +65,17 @@ function periodConditions(
   ];
 }
 
+export type ChargeFilters = {
+  status?: Charge["status"];
+  companyId?: string;
+  period?: PeriodRange;
+  dateBase?: PeriodDateBase;
+};
+
 /** Cobranças no escopo do usuário (mais recentes primeiro), filtráveis. */
 export async function listCharges(
   user: SessionUser,
-  filters: {
-    status?: Charge["status"];
-    companyId?: string;
-    /** Intervalo de datas (yyyy-MM-dd, inclusive). */
-    period?: PeriodRange;
-    /** Coluna do filtro de período: vencimento (padrão) ou pagamento. */
-    dateBase?: PeriodDateBase;
-  } = {},
+  filters: ChargeFilters = {},
 ): Promise<ChargeListItem[]> {
   requireTeam(user);
   const scope = await visibleCompanyIds(user);

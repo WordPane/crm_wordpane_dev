@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandLogo } from "@/components/brand-logo";
+import { SidebarFrame } from "@/components/layout/sidebar-frame";
 import {
   CalendarDays,
   FileText,
@@ -18,7 +18,6 @@ import { usePathname } from "next/navigation";
 
 import { useSidebar } from "@/components/layout/sidebar-context";
 import { type BrandConfig } from "@/lib/brand/config";
-import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/portal/dashboard", label: "Início", icon: LayoutDashboard },
@@ -49,64 +48,35 @@ export function PortalSidebar({
   brand: BrandConfig;
 }) {
   const pathname = usePathname();
-  const { open, setOpen } = useSidebar();
+  const { setOpen } = useSidebar();
   const items = canManageUsers
     ? [...NAV_ITEMS.slice(0, 5), USERS_NAV_ITEM, ...NAV_ITEMS.slice(5)]
     : [...NAV_ITEMS];
 
   return (
-    <>
-      {open && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={() => setOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      <aside
-        className={cn(
-          "glass fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-sidebar-border transition-transform duration-200",
-          "-translate-x-full lg:translate-x-0",
-          open && "translate-x-0",
-        )}
-        style={{ paddingTop: "env(safe-area-inset-top)" }}
-      >
-        <div className="flex h-14 items-center border-b border-sidebar-border px-5">
-          <BrandLogo brand={brand} className="h-7" />
-        </div>
-
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          {items.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href || pathname.startsWith(`${href}/`);
-            return (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4" />
-                {label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="border-t border-sidebar-border p-4">
-          <p className="truncate text-xs font-medium text-muted-foreground">
-            {companyName}
-          </p>
-          <p className="text-[0.65rem] tracking-widest text-muted-foreground/50 uppercase">
-            {brand.appName} · Portal
-          </p>
-        </div>
-      </aside>
-    </>
+    <SidebarFrame
+      brand={brand}
+      homeHref="/portal/dashboard"
+      label="Navegação do portal"
+      footer={companyName}
+    >
+      <div className="space-y-0.5">
+        {items.map(({ href, label, icon: Icon }) => {
+          const active = pathname === href || pathname.startsWith(`${href}/`);
+          return (
+            <Link
+              key={href}
+              href={href}
+              onClick={() => setOpen(false)}
+              className="sidebar-link"
+              aria-current={active ? "page" : undefined}
+            >
+              <Icon className="size-4" />
+              {label}
+            </Link>
+          );
+        })}
+      </div>
+    </SidebarFrame>
   );
 }

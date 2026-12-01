@@ -1,9 +1,10 @@
-import { uploadFile } from "@/lib/upload";
+import { MAX_EDITOR_IMAGE_BYTES } from "@/lib/storage/constants";
 
-/** Envia uma imagem para o storage e retorna a URL pública para inserção no editor. */
+/** Envia a imagem privada que será vinculada ao comentário, mensagem ou artigo ao salvar. */
 export async function uploadCommentImage(file: File): Promise<string> {
-  const meta = await uploadFile(file);
-  const url = meta.publicUrl ?? meta.fileKey;
-  if (!url) throw new Error("URL da imagem não disponível.");
-  return url;
+  if (file.size > MAX_EDITOR_IMAGE_BYTES) throw new Error("A imagem deve ter até 4 MB.");
+  const response = await fetch("/api/editor-images", { method: "POST", body: file });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload?.url) throw new Error(payload?.error ?? "Falha ao enviar imagem.");
+  return payload.url;
 }

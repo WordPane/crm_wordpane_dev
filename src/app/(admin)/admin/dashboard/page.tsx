@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
 import { ActivityTimeline } from "@/components/activities/activity-timeline";
 import { CommentExcerpt } from "@/components/dashboard/comment-excerpt";
 import { RevenueChart } from "@/components/dashboard/revenue-chart";
@@ -60,7 +61,7 @@ function SectionLabel({ href, children }: { href: string; children: React.ReactN
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+      className="inline-flex items-center gap-1 text-base font-semibold text-foreground transition-colors hover:text-foreground"
     >
       {children}
       <ChevronRight className="size-3.5" />
@@ -215,15 +216,20 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          Olá, {user.name.split(" ")[0]} — vendas, clientes e operação num só lugar.
-        </p>
+      <div className="dashboard-heading">
+        <div>
+          <h1 className="text-2xl font-bold sm:text-3xl">Dashboard</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "America/Sao_Paulo" }).format(new Date())}
+          </p>
+        </div>
+        <Button variant="outline" render={<Link href="/admin/agenda" />}>
+          <CalendarClock /> Abrir agenda
+        </Button>
       </div>
 
       {/* ─── Vendas ─── */}
-      <section className="space-y-2">
+      <section className="space-y-3">
         <SectionLabel href="/admin/vendas">Vendas</SectionLabel>
         <StatGrid>
           {salesCards.map((card) => (
@@ -233,7 +239,7 @@ export default async function AdminDashboardPage() {
       </section>
 
       {/* ─── Financeiro ─── */}
-      <section className="space-y-2">
+      <section className="space-y-3">
         <SectionLabel href="/admin/financeiro">Financeiro</SectionLabel>
         <StatGrid>
           {financeCards.map((card) => (
@@ -331,7 +337,7 @@ export default async function AdminDashboardPage() {
             {receivables.length === 0 ? (
               <EmptySection
                 icon={Wallet}
-                message="Nenhuma cobrança em aberto no momento."
+                message="Nenhuma cobrança em aberto."
               />
             ) : (
               <ul className="divide-y divide-border">
@@ -392,7 +398,7 @@ export default async function AdminDashboardPage() {
                 value={counts.tasksUnassigned}
                 total={counts.tasksOpen}
                 alert
-                href="/admin/tarefas?concluidas=nao"
+                href="/admin/tarefas?responsavel=sem"
               />
             </div>
             <div className="flex items-center justify-between border-t border-border pt-3 text-sm">

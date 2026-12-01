@@ -1,8 +1,43 @@
 import { eq, inArray } from "drizzle-orm";
 
+import { bindEditorImages } from "@/lib/editor-images";
+import { extractMentionsFromHtml } from "@/lib/rich-text";
+import { listMentionableTasks, listMentionableUsers } from "@/lib/queries/comments";
 import { db } from "@/lib/db";
 import { comments, users } from "@/lib/db/schema";
 import { notifyUsers } from "@/lib/notifications";
+
+export async function saveScopedComment(input: {
+  projectId: string;
+  companyId: string;
+  taskId?: string;
+  visibleToClient: boolean;
+  authorId: string;
+  parentId: string | null;
+  body: string;
+}) {
+  const { mentions, taskMentions } = extractMentionsFromHtml(input.body);
+  const [people, tasks] = await Promise.all([
+    mentions.length ? listMentionableUsers(input.projectId, input.companyId, input.visibleToClient) : [],
+    taskMentions.length ? listMentionableTasks(input.projectId, input.visibleToClient) : [],
+  ]);
+  const userIds = people.filter((person) => mentions.includes(person.id)).map((person) => person.id).slice(0, 10);
+  const taskIds = tasks.filter((task) => taskMentions.includes(task.id)).map((task) => task.id).slice(0, 10);
+  const [created] = await db.transaction(async (tx) => {
+    const rows = await tx.insert(comments).values({
+      taskId: input.taskId,
+      projectId: input.taskId ? null : input.projectId,
+      authorId: input.authorId,
+      parentId: input.parentId,
+      body: input.body,
+      mentions: userIds.length ? userIds : null,
+      taskMentions: taskIds.length ? taskIds : null,
+    }).returning({ id: comments.id });
+    await bindEditorImages(tx, input.authorId, "commentId", rows[0].id, input.body);
+    return rows;
+  });
+  return { created, mentions: userIds };
+}
 
 /**
  * Resolve o comentário pai de uma resposta: valida que é da mesma tarefa ou

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -9,8 +9,8 @@ import {
   requireUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
-import { db } from "@/lib/db";
-import { contacts } from "@/lib/db/schema";
+import { db, type DB } from "@/lib/db";
+import { companies, contacts, deals } from "@/lib/db/schema";
 import { contactFormSchema } from "@/lib/validations/contact";
 import {
   actionError,
@@ -36,8 +36,8 @@ async function getContactCompany(id: string): Promise<string> {
 }
 
 /** Garante um único contato principal por empresa. */
-async function clearOtherPrimary(companyId: string, keepId: string) {
-  await db
+async function clearOtherPrimary(tx: Pick<DB, "update">, companyId: string, keepId: string) {
+  await tx
     .update(contacts)
     .set({ isPrimary: false })
     .where(
@@ -55,27 +55,32 @@ export async function createContact(input: unknown): Promise<ActionResult> {
     const data = contactFormSchema.parse(input);
     await requireTeamCompanyAccess(user, data.companyId);
 
-    // O primeiro contato da empresa vira o principal
-    const [existing] = await db
-      .select({ id: contacts.id })
-      .from(contacts)
-      .where(eq(contacts.companyId, data.companyId))
-      .limit(1);
+    const created = await db.transaction(async (tx) => {
+      await tx.select({ id: companies.id }).from(companies)
+        .where(eq(companies.id, data.companyId)).for("update");
+      // O primeiro contato da empresa vira o principal
+      const [existing] = await tx
+        .select({ id: contacts.id })
+        .from(contacts)
+        .where(eq(contacts.companyId, data.companyId))
+        .limit(1);
 
-    const [created] = await db
-      .insert(contacts)
-      .values({
-        companyId: data.companyId,
-        name: data.name,
-        email: data.email ? normalizeEmail(data.email) : null,
-        phone: nullIfEmpty(data.phone),
-        position: nullIfEmpty(data.position),
-        notes: nullIfEmpty(data.notes),
-        isPrimary: data.isPrimary || !existing,
-      })
-      .returning({ id: contacts.id, isPrimary: contacts.isPrimary });
+      const [created] = await tx
+        .insert(contacts)
+        .values({
+          companyId: data.companyId,
+          name: data.name,
+          email: data.email ? normalizeEmail(data.email) : null,
+          phone: nullIfEmpty(data.phone),
+          position: nullIfEmpty(data.position),
+          notes: nullIfEmpty(data.notes),
+          isPrimary: data.isPrimary || !existing,
+        })
+        .returning({ id: contacts.id, isPrimary: contacts.isPrimary });
 
-    if (created.isPrimary) await clearOtherPrimary(data.companyId, created.id);
+      if (created.isPrimary) await clearOtherPrimary(tx, data.companyId, created.id);
+      return created;
+    });
 
     await logActivity({
       actorId: user.id,
@@ -106,21 +111,33 @@ export async function updateContact(
       await requireTeamCompanyAccess(user, data.companyId);
     }
 
-    await db
-      .update(contacts)
-      .set({
-        companyId: data.companyId,
-        name: data.name,
-        email: data.email ? normalizeEmail(data.email) : null,
-        phone: nullIfEmpty(data.phone),
-        position: nullIfEmpty(data.position),
-        notes: nullIfEmpty(data.notes),
-        isPrimary: data.isPrimary,
-        updatedAt: new Date(),
-      })
-      .where(eq(contacts.id, id));
+    await db.transaction(async (tx) => {
+      await tx.select({ id: companies.id }).from(companies)
+        .where(inArray(companies.id, [currentCompanyId, data.companyId]))
+        .orderBy(asc(companies.id)).for("update");
+      const [updated] = await tx
+        .update(contacts)
+        .set({
+          companyId: data.companyId,
+          name: data.name,
+          email: data.email ? normalizeEmail(data.email) : null,
+          phone: nullIfEmpty(data.phone),
+          position: nullIfEmpty(data.position),
+          notes: nullIfEmpty(data.notes),
+          isPrimary: data.isPrimary,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(contacts.id, id), eq(contacts.companyId, currentCompanyId)))
+        .returning({ id: contacts.id });
+      if (!updated) throw new ForbiddenError("O contato foi alterado. Atualize a página.");
 
-    if (data.isPrimary) await clearOtherPrimary(data.companyId, id);
+      if (data.isPrimary) await clearOtherPrimary(tx, data.companyId, id);
+      if (data.companyId !== currentCompanyId) {
+        // A oportunidade retém o contato histórico copiado da empresa anterior.
+        await tx.update(deals).set({ contactId: null })
+          .where(and(eq(deals.contactId, id), eq(deals.companyId, currentCompanyId)));
+      }
+    });
 
     revalidateContacts(data.companyId);
     if (data.companyId !== currentCompanyId) revalidateContacts(currentCompanyId);
@@ -136,7 +153,7 @@ export async function deleteContact(id: string): Promise<ActionResult> {
     const companyId = await getContactCompany(id);
     await requireTeamCompanyAccess(user, companyId);
     // Oportunidades vinculadas mantêm nome/telefone/e-mail copiados
-    await db.delete(contacts).where(eq(contacts.id, id));
+    await db.delete(contacts).where(and(eq(contacts.id, id), eq(contacts.companyId, companyId)));
     revalidateContacts(companyId);
     return { success: true };
   } catch (error) {

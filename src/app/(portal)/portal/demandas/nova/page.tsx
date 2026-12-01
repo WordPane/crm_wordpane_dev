@@ -21,14 +21,14 @@ import {
   getPlanIdCoveringProject,
   type ProjectPlanBalance,
 } from "@/lib/queries/maintenance";
+import { listPublishedArticleTitles } from "@/lib/queries/support";
 import { listPortalProjects } from "@/lib/queries/portal";
 
 export const metadata: Metadata = { title: "Nova demanda" };
 
 export default async function PortalNewDemandPage() {
   const user = await requireUser();
-  const projects = await listPortalProjects(user);
-  const brand = await getBranding();
+  const [projects, articles, brand] = await Promise.all([listPortalProjects(user), listPublishedArticleTitles(), getBranding()]);
 
   // Saldo do plano de manutenção por projeto (projetos sem plano ficam fora).
   // Projetos cobertos pela MESMA instância compartilham o pool — cache por
@@ -110,6 +110,7 @@ export default async function PortalNewDemandPage() {
             </p>
           ) : (
             <PortalDemandForm
+              articles={articles}
               projects={projects.map((p) => ({ id: p.id, name: p.name }))}
               plans={plans}
             />

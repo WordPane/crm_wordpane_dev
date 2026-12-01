@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 export function ServiceWorkerRegister() {
   useEffect(() => {
-    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) {
       return;
     }
 

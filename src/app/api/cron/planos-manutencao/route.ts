@@ -2,7 +2,7 @@ import { addDays, format, parseISO } from "date-fns";
 import { and, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { createPayment, deletePayment, ensureCustomer } from "@/lib/asaas/client";
+import { sendReservedPayment } from "@/lib/finance/create-charge";
 import { db } from "@/lib/db";
 import {
   charges,
@@ -48,6 +48,7 @@ export async function GET(request: Request) {
     .limit(100);
 
   let billed = 0;
+  let failed = 0;
   for (const { projectPlan: instance, plan } of instances) {
     try {
       const periodStart = instance.currentPeriodStart;
@@ -55,9 +56,19 @@ export async function GET(request: Request) {
       const description = `Plano de manutenção "${plan.name}" — ciclo ${cycleLabel}`;
       const dueDate = format(addDays(parseISO(today), 3), "yyyy-MM-dd");
 
-      const [charge] = await db
-        .insert(charges)
-        .values({
+      // Reserva o ciclo e a fatura juntos, antes de emitir o pagamento externo.
+      const charge = await db.transaction(async (tx) => {
+        const [claimed] = await tx.update(projectPlans)
+          .set({ lastBilledPeriodStart: periodStart, updatedAt: new Date() })
+          .where(and(
+            eq(projectPlans.id, instance.id),
+            eq(projectPlans.status, "pending_payment"),
+            eq(projectPlans.billingMode, "one_time"),
+            eq(projectPlans.currentPeriodStart, periodStart),
+            or(isNull(projectPlans.lastBilledPeriodStart), lt(projectPlans.lastBilledPeriodStart, periodStart)),
+          )).returning({ id: projectPlans.id });
+        if (!claimed) return null;
+        const [created] = await tx.insert(charges).values({
           companyId: instance.companyId,
           projectPlanId: instance.id,
           description,
@@ -65,67 +76,14 @@ export async function GET(request: Request) {
           billingType: "undefined",
           dueDate,
           createdBy: null,
-        })
-        .returning({ id: charges.id });
-
-      let asaasPaymentId: string | null = null;
-      try {
-        const customerId = await ensureCustomer(instance.companyId);
-        const payment = await createPayment({
-          customerId,
-          billingType: "undefined",
-          valueCents: plan.valueCents,
-          dueDate,
-          description,
-          externalReference: charge.id,
-        });
-        asaasPaymentId = payment.id;
-        await db
-          .update(charges)
-          .set({
-            asaasPaymentId: payment.id,
-            invoiceUrl: payment.invoiceUrl ?? null,
-            bankSlipUrl: payment.bankSlipUrl ?? null,
-          })
-          .where(eq(charges.id, charge.id));
-      } catch (error) {
-        await db.delete(charges).where(eq(charges.id, charge.id));
-        throw error;
-      }
-
-      // Guarda atômica de idempotência: só prossegue quem marcar o ciclo
-      // como faturado primeiro; a execução perdedora desfaz a cobrança
-      // duplicada que acabou de criar (duas execuções simultâneas não
-      // podem faturar o mesmo ciclo duas vezes)
-      const [claimed] = await db
-        .update(projectPlans)
-        .set({ lastBilledPeriodStart: periodStart, updatedAt: new Date() })
-        .where(
-          and(
-            eq(projectPlans.id, instance.id),
-            or(
-              isNull(projectPlans.lastBilledPeriodStart),
-              lt(projectPlans.lastBilledPeriodStart, periodStart),
-            ),
-          ),
-        )
-        .returning({ id: projectPlans.id });
-      if (!claimed) {
-        if (asaasPaymentId) {
-          try {
-            await deletePayment(asaasPaymentId);
-          } catch (error) {
-            // Best-effort: a cobrança duplicada pode restar no Asaas —
-            // o espelho local é removido de qualquer forma
-            console.error(
-              `Falha ao cancelar cobrança duplicada ${asaasPaymentId} no Asaas:`,
-              error,
-            );
-          }
-        }
-        await db.delete(charges).where(eq(charges.id, charge.id));
-        continue;
-      }
+        }).returning();
+        return created;
+      });
+      if (!charge) continue;
+      await sendReservedPayment(charge, (tx) => tx.update(projectPlans)
+        .set({ lastBilledPeriodStart: instance.lastBilledPeriodStart, updatedAt: new Date() })
+        .where(and(eq(projectPlans.id, instance.id), eq(projectPlans.lastBilledPeriodStart, periodStart))));
+      billed += 1;
 
       await emitInvoiceForNewCharge(instance.companyId, charge.id);
 
@@ -137,8 +95,8 @@ export async function GET(request: Request) {
         href: "/portal/financeiro",
       });
 
-      billed += 1;
     } catch (error) {
+      failed += 1;
       console.error(
         `Falha ao faturar o ciclo do plano ${instance.id}:`,
         error,
@@ -146,5 +104,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, billed, checked: instances.length });
+  return NextResponse.json({ ok: failed === 0, billed, failed, checked: instances.length }, { status: failed ? 502 : 200 });
 }

@@ -11,11 +11,17 @@
  */
 import path from "node:path";
 
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { Pool } from "pg";
+import { readMigrationFiles } from "drizzle-orm/migrator";
+import { Client } from "pg";
 
 async function main(): Promise<void> {
+  if (!process.env.DATABASE_URL && process.env.NODE_ENV !== "production") {
+    try {
+      process.loadEnvFile(".env.local");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
   const url = process.env.DATABASE_URL;
   if (!url) {
     console.error("[migrate] DATABASE_URL não configurada.");
@@ -25,15 +31,42 @@ async function main(): Promise<void> {
   const migrationsFolder = path.resolve(
     process.env.MIGRATIONS_DIR ?? path.join(process.cwd(), "drizzle"),
   );
-  const pool = new Pool({ connectionString: url, max: 1 });
+  const migrations = readMigrationFiles({ migrationsFolder });
+  const client = new Client({ connectionString: url });
   const started = Date.now();
   console.log(`[migrate] Aplicando migrações de ${migrationsFolder}…`);
 
+  await client.connect();
   try {
-    await migrate(drizzle(pool), { migrationsFolder });
+    // A conexão mantém o lock entre arquivos durante o start de réplicas.
+    await client.query("SELECT pg_advisory_lock(hashtext('wordpane:drizzle:migrate'))");
+    await client.query("CREATE SCHEMA IF NOT EXISTS drizzle");
+    await client.query(`CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (
+      id serial PRIMARY KEY, hash text NOT NULL, created_at bigint
+    )`);
+    const { rows } = await client.query<{ latest: string | null }>(
+      "SELECT max(created_at) AS latest FROM drizzle.__drizzle_migrations",
+    );
+    const latest = Number(rows[0].latest);
+    for (const migration of migrations) {
+      if (migration.folderMillis <= latest) continue;
+      // O Postgres exige COMMIT antes de usar um novo valor de enum (0027/0028).
+      await client.query("BEGIN");
+      try {
+        for (const statement of migration.sql) await client.query(statement);
+        await client.query(
+          "INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)",
+          [migration.hash, migration.folderMillis],
+        );
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
+    }
     console.log(`[migrate] Banco atualizado em ${Date.now() - started} ms.`);
   } finally {
-    await pool.end();
+    await client.end();
   }
 }
 

@@ -6,6 +6,7 @@ import {
   visibleCompanyIds,
   type SessionUser,
 } from "@/lib/access/permissions";
+import { demandSla } from "@/lib/demand-sla";
 import { db } from "@/lib/db";
 import {
   attachments,
@@ -32,6 +33,8 @@ export type DemandListItem = {
   category: Demand["category"];
   priority: Demand["priority"];
   status: Demand["status"];
+  sla: ReturnType<typeof demandSla>;
+  assigneeId: string | null;
   taskId: string | null;
   projectId: string | null;
   projectName: string | null;
@@ -48,6 +51,7 @@ export type DemandListItem = {
 export type DemandListFilters = {
   status?: Demand["status"];
   companyId?: string;
+  mine?: boolean;
 };
 
 /** Lista demandas dentro do escopo do usuário, com filtro opcional por status/empresa. */
@@ -63,6 +67,7 @@ export async function listDemands(
   if (scope) conditions.push(inArray(demands.companyId, scope));
   if (filters.companyId)
     conditions.push(eq(demands.companyId, filters.companyId));
+  if (filters.mine) conditions.push(eq(demands.assigneeId, user.id));
   if (filters.status) conditions.push(eq(demands.status, filters.status));
 
   const rows = await db
@@ -73,6 +78,9 @@ export async function listDemands(
       category: demands.category,
       priority: demands.priority,
       status: demands.status,
+      firstResponseAt: demands.firstResponseAt,
+      resolutionStartedAt: demands.resolutionStartedAt,
+      assigneeId: demands.assigneeId,
       taskId: demands.taskId,
       projectId: demands.projectId,
       projectName: projects.name,
@@ -123,8 +131,10 @@ export async function listDemands(
 
   const threads = await demandThreadInfo(rows.map((r) => r.id));
 
+  const now = new Date();
   return rows.map((row) => ({
     ...row,
+    sla: demandSla(row, now),
     attachments: attachmentsByDemand.get(row.id) ?? [],
     thread: threads.get(row.id) ?? { messageCount: 0, lastFrom: null },
   }));

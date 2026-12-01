@@ -9,6 +9,7 @@ export const demandStatuses = [
   "em_andamento",
   "concluida",
   "recusada",
+  "encerrada",
 ] as const;
 
 export const demandStatusLabels: Record<Demand["status"], string> = {
@@ -17,6 +18,7 @@ export const demandStatusLabels: Record<Demand["status"], string> = {
   em_andamento: "Em andamento",
   concluida: "Concluída",
   recusada: "Recusada",
+  encerrada: "Encerrada",
 };
 
 export const demandCategories = [

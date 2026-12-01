@@ -26,8 +26,8 @@ export async function GET() {
   }
 
   let driver: string;
-  if (usingBlobStorage()) driver = "blob";
-  else if (usingS3Storage()) driver = "s3";
+  if (usingS3Storage()) driver = "s3";
+  else if (usingBlobStorage()) driver = "blob";
   else driver = "local";
 
   return NextResponse.json({ driver });

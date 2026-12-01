@@ -8,6 +8,7 @@ import {
   DemandStatusChip,
   PriorityChip,
 } from "@/components/chips";
+import { DemandRating } from "@/components/support/demand-rating";
 import { DemandThread } from "@/components/support/demand-thread";
 import {
   Card,
@@ -77,6 +78,12 @@ export default async function PortalDemandDetailPage({
         </div>
       </div>
 
+      {demand.status === "concluida" && demand.closeWarningAt && (
+        <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-sm">
+          Esta demanda está aguardando encerramento automático. Responda na conversa se precisar continuar o atendimento.
+        </p>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Seu pedido</CardTitle>
@@ -118,9 +125,12 @@ export default async function PortalDemandDetailPage({
             viewer="client"
             currentUserId={user.id}
             closed={closed}
+            readOnly={demand.status === "encerrada"}
           />
         </CardContent>
       </Card>
+
+      {(demand.status === "concluida" || demand.status === "encerrada") && <DemandRating id={demand.id} rating={demand.satisfaction} />}
 
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <BookOpen className="size-3.5" />

@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandLogo } from "@/components/brand-logo";
+import { SidebarFrame } from "@/components/layout/sidebar-frame";
 import {
   BookOpen,
   Building2,
@@ -26,7 +26,6 @@ import { usePathname } from "next/navigation";
 import { useSidebar } from "@/components/layout/sidebar-context";
 import type { UserRole } from "@/lib/auth/types";
 import { type BrandConfig } from "@/lib/brand/config";
-import { cn } from "@/lib/utils";
 
 type NavItem = {
   href: string;
@@ -116,7 +115,7 @@ export function AdminSidebar({
   brand: BrandConfig;
 }) {
   const pathname = usePathname();
-  const { open, setOpen } = useSidebar();
+  const { setOpen } = useSidebar();
   const groups = visibleNavGroups(role);
   // Item ativo = o de href mais específico que casa com a rota atual
   const activeHref = groups
@@ -125,66 +124,37 @@ export function AdminSidebar({
     .sort((a, b) => b.length - a.length)[0];
 
   return (
-    <>
-      {/* Overlay para fechar ao clicar fora em telas pequenas */}
-      {open && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={() => setOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      <aside
-        className={cn(
-          "glass fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-sidebar-border transition-transform duration-200",
-          "-translate-x-full lg:translate-x-0",
-          open && "translate-x-0",
-        )}
-        style={{ paddingTop: "env(safe-area-inset-top)" }}
-      >
-        <div className="flex h-14 items-center border-b border-sidebar-border px-5">
-          <BrandLogo brand={brand} className="h-7" />
+    <SidebarFrame
+      brand={brand}
+      homeHref="/admin/dashboard"
+      label="Navegação da equipe"
+      footer={`${brand.appName} · Equipe`}
+    >
+      {groups.map((group) => (
+        <div key={group.label ?? "inicio"} className="space-y-0.5">
+          {group.label && (
+            <p className="px-3 pb-1 text-[0.65rem] font-bold tracking-widest text-muted-foreground uppercase">
+              {group.label}
+            </p>
+          )}
+          {group.items.map(({ href, label, icon: Icon, shortcut }) => {
+            const active = href === activeHref;
+            return (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setOpen(false)}
+                title={shortcut ? `${label} (G ${shortcut})` : label}
+                className="sidebar-link"
+                aria-current={active ? "page" : undefined}
+              >
+                <Icon className="size-4" />
+                {label}
+              </Link>
+            );
+          })}
         </div>
-
-        <nav className="flex-1 space-y-4 overflow-y-auto p-3">
-          {groups.map((group) => (
-            <div key={group.label ?? "inicio"} className="space-y-0.5">
-              {group.label && (
-                <p className="px-3 pb-1 text-[0.7rem] font-semibold text-muted-foreground/70">
-                  {group.label}
-                </p>
-              )}
-              {group.items.map(({ href, label, icon: Icon, shortcut }) => {
-                const active = href === activeHref;
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    onClick={() => setOpen(false)}
-                    title={shortcut ? `${label} (G ${shortcut})` : label}
-                    className={cn(
-                      "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                      active
-                        ? "bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-                    )}
-                  >
-                    <Icon className="size-4" />
-                    {label}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        <div className="border-t border-sidebar-border p-4">
-          <p className="text-[0.65rem] tracking-widest text-muted-foreground/50 uppercase">
-            {brand.appName} · Admin
-          </p>
-        </div>
-      </aside>
-    </>
+      ))}
+    </SidebarFrame>
   );
 }

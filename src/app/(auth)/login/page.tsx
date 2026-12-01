@@ -26,7 +26,7 @@ export default async function LoginPage() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-8 shadow-[0_24px_60px_rgba(0,0,0,0.35)]">
+        <div className="rounded-2xl border border-border bg-card p-8 shadow-lg shadow-foreground/5 dark:shadow-black/20">
           <h1 className="mb-6 text-center text-lg font-bold">Acesse sua conta</h1>
           <LoginForm />
         </div>

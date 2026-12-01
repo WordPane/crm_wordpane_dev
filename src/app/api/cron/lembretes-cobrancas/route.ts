@@ -80,8 +80,7 @@ export async function GET(request: Request) {
   let sent = 0;
   for (const { charge, kind } of queue) {
     try {
-      await notifyChargeReminder(charge, kind);
-      sent += 1;
+      if (await notifyChargeReminder(charge, kind)) sent += 1;
     } catch (error) {
       console.error(`Falha no lembrete da cobrança ${charge.id}:`, error);
     }

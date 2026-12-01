@@ -1,7 +1,6 @@
 "use server";
 
-import { addDays, addMonths, parseISO, format } from "date-fns";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -28,6 +27,7 @@ import {
 } from "@/lib/db/schema";
 import { notifyTaskAssigned } from "@/lib/notifications";
 import { getStorage } from "@/lib/storage";
+import { generateRecurrenceOccurrences } from "@/lib/tasks/recurrence";
 import { businessToday } from "@/lib/utils/format";
 import {
   checklistItemSchema,
@@ -62,6 +62,13 @@ function revalidateTask(taskId: string, projectId: string) {
   revalidatePath("/admin/projetos");
 }
 
+async function milestoneBelongsToProject(projectId: string, milestoneId?: string) {
+  if (!milestoneId) return true;
+  const [row] = await db.select({ id: milestones.id }).from(milestones)
+    .where(and(eq(milestones.id, milestoneId), eq(milestones.projectId, projectId)));
+  return Boolean(row);
+}
+
 export async function createTask(
   projectId: string,
   input: unknown,
@@ -79,17 +86,14 @@ export async function createTask(
     if (!project) return { error: "Projeto não encontrado." };
     await assertProjectAccess(user, project);
 
-    // Sem status informado → primeiro status ativo pela ordem
-    let statusId = data.statusId || null;
-    if (!statusId) {
-      const [first] = await db
-        .select({ id: taskStatuses.id })
-        .from(taskStatuses)
-        .where(eq(taskStatuses.active, true))
-        .orderBy(asc(taskStatuses.position))
-        .limit(1);
-      statusId = first?.id ?? null;
+    if (!(await milestoneBelongsToProject(projectId, data.milestoneId))) {
+      return { error: "Etapa não encontrada neste projeto." };
     }
+    const [status] = await db.select({ id: taskStatuses.id, isFinal: taskStatuses.isFinal })
+      .from(taskStatuses)
+      .where(data.statusId ? eq(taskStatuses.id, data.statusId) : eq(taskStatuses.active, true))
+      .orderBy(asc(taskStatuses.position)).limit(1);
+    if (data.statusId && !status) return { error: "Status não encontrado." };
 
     const [created] = await db
       .insert(tasks)
@@ -101,7 +105,8 @@ export async function createTask(
         ownerId: data.ownerId || null,
         priority: data.priority,
         dueDate: data.dueDate || null,
-        statusId,
+        statusId: status?.id,
+        completedAt: status?.isFinal ? new Date() : null,
         visibleToClient: data.visibleToClient,
         createdBy: user.id,
       })
@@ -370,7 +375,7 @@ export async function toggleChecklistItem(itemId: string): Promise<ActionResult>
 
     await db
       .update(taskChecklistItems)
-      .set({ done: !item.done })
+      .set({ done: sql`not ${taskChecklistItems.done}` })
       .where(eq(taskChecklistItems.id, itemId));
 
     revalidateTask(item.taskId, scoped.project.id);
@@ -537,6 +542,14 @@ export async function bulkUpdateTasks(input: unknown): Promise<ActionResult> {
       : null;
     if (data.statusId && !status) return { error: "Status não encontrado." };
 
+    if (status?.isFinal) {
+      const [blocker] = await db.select({ title: tasks.title }).from(taskDependencies)
+        .innerJoin(tasks, eq(taskDependencies.dependsOnTaskId, tasks.id))
+        .where(and(inArray(taskDependencies.taskId, data.taskIds),
+          notInArray(tasks.id, data.taskIds), isNull(tasks.completedAt))).limit(1);
+      if (blocker) return { error: `Conclua a dependência "${blocker.title}" antes de finalizar as tarefas.` };
+    }
+
     await db.transaction(async (tx) => {
       for (const { task, project } of rows) {
         const set: Partial<typeof tasks.$inferInsert> = { updatedAt: new Date() };
@@ -702,7 +715,24 @@ export async function addTaskDependency(
       return { error: "As tarefas devem pertencer ao mesmo projeto." };
     }
 
-    await db.insert(taskDependencies).values({ taskId, dependsOnTaskId });
+    const added = await db.transaction(async (tx) => {
+      // Serializa edições do grafo para impedir ciclos em inclusões simultâneas.
+      await tx.select({ id: projects.id }).from(projects)
+        .where(eq(projects.id, taskRow.project.id)).for("update");
+      const cycle = await tx.execute(sql`
+        WITH RECURSIVE dependencies(id) AS (
+          SELECT ${dependsOnTaskId}::uuid
+          UNION
+          SELECT d.depends_on_task_id FROM task_dependencies d
+          JOIN dependencies previous ON d.task_id = previous.id
+        )
+        SELECT id FROM dependencies WHERE id = ${taskId}::uuid
+      `);
+      if (cycle.rows.length) return false;
+      await tx.insert(taskDependencies).values({ taskId, dependsOnTaskId }).onConflictDoNothing();
+      return true;
+    });
+    if (!added) return { error: "Esta dependência criaria um ciclo entre tarefas." };
     revalidatePath(`/admin/tarefas/${taskId}`);
     return { success: true };
   } catch (error) {
@@ -738,147 +768,6 @@ export async function removeTaskDependency(
 
 // ─────────────────────────── Tarefas recorrentes ───────────────────────────
 
-/** Avança uma data yyyy-MM-dd conforme a frequência da regra. */
-function nextRecurrenceDate(dateStr: string, frequency: string): string {
-  const d = parseISO(dateStr);
-  switch (frequency) {
-    case "semanal":
-      return format(addDays(d, 7), "yyyy-MM-dd");
-    case "quinzenal":
-      return format(addDays(d, 14), "yyyy-MM-dd");
-    case "mensal":
-      return format(addMonths(d, 1), "yyyy-MM-dd");
-    default:
-      return format(addDays(d, 7), "yyyy-MM-dd");
-  }
-}
-
-async function resolveStatusId(
-  projectId: string,
-  statusId: string | undefined | null,
-): Promise<string | null> {
-  if (statusId) return statusId;
-  const [first] = await db
-    .select({ id: taskStatuses.id })
-    .from(taskStatuses)
-    .where(eq(taskStatuses.active, true))
-    .orderBy(asc(taskStatuses.position))
-    .limit(1);
-  return first?.id ?? null;
-}
-
-/**
- * Gera ocorrências pendentes de uma regra e atualiza lastGeneratedDate.
- * Retorna os IDs das tarefas criadas.
- */
-export async function generateRecurrenceOccurrences(
-  rule: typeof taskRecurrenceRules.$inferSelect,
-  today: string,
-): Promise<string[]> {
-  if (!rule.active) return [];
-
-  const createdIds: string[] = [];
-  const statusId = await resolveStatusId(rule.projectId, rule.statusId);
-
-  // Primeira ocorrência: quando ainda não geramos nada e o início já chegou,
-  // criamos uma tarefa exatamente em startDate.
-  let cursor = rule.lastGeneratedDate;
-  if (!cursor) {
-    if (rule.startDate <= today && (!rule.endDate || rule.startDate <= rule.endDate)) {
-      const [task] = await db
-        .insert(tasks)
-        .values({
-          projectId: rule.projectId,
-          milestoneId: rule.milestoneId,
-          title: rule.title,
-          description: rule.description,
-          ownerId: rule.ownerId,
-          priority: rule.priority,
-          dueDate: rule.startDate,
-          statusId,
-          visibleToClient: rule.visibleToClient,
-          createdBy: rule.createdBy,
-          origin: "interna",
-        })
-        .returning({ id: tasks.id });
-      createdIds.push(task.id);
-    }
-    cursor = rule.startDate;
-  }
-
-  if (cursor < rule.startDate) cursor = rule.startDate;
-
-  while (true) {
-    let next = nextRecurrenceDate(cursor, rule.frequency);
-    if (rule.frequency === "mensal") {
-      // Garante que mensal não retroceda quando o dia não existe no mês seguinte
-      const candidate = addMonths(parseISO(cursor), 1);
-      next = format(candidate, "yyyy-MM-dd");
-    }
-
-    if (next > today) break;
-    if (rule.endDate && next > rule.endDate) break;
-
-    const [task] = await db
-      .insert(tasks)
-      .values({
-        projectId: rule.projectId,
-        milestoneId: rule.milestoneId,
-        title: rule.title,
-        description: rule.description,
-        ownerId: rule.ownerId,
-        priority: rule.priority,
-        dueDate: next,
-        statusId,
-        visibleToClient: rule.visibleToClient,
-        createdBy: rule.createdBy,
-        origin: "interna",
-      })
-      .returning({ id: tasks.id });
-
-    createdIds.push(task.id);
-    cursor = next;
-  }
-
-  if (createdIds.length > 0) {
-    await db
-      .update(taskRecurrenceRules)
-      .set({ lastGeneratedDate: cursor, updatedAt: new Date() })
-      .where(eq(taskRecurrenceRules.id, rule.id));
-
-    const [project, owner] = await Promise.all([
-      db
-        .select({ id: projects.id, name: projects.name, companyId: projects.companyId })
-        .from(projects)
-        .where(eq(projects.id, rule.projectId))
-        .limit(1)
-        .then((rows) => rows[0]),
-      rule.ownerId
-        ? db
-            .select({ id: users.id, name: users.name })
-            .from(users)
-            .where(eq(users.id, rule.ownerId))
-            .limit(1)
-            .then((rows) => rows[0])
-        : Promise.resolve(null),
-    ]);
-
-    if (owner && project) {
-      await notifyTaskAssigned({
-        actorId: rule.createdBy || owner.id,
-        actorName: "Sistema",
-        ownerId: owner.id,
-        taskId: createdIds[createdIds.length - 1],
-        taskTitle: rule.title,
-        projectId: project.id,
-        projectName: project.name,
-      });
-    }
-  }
-
-  return createdIds;
-}
-
 export async function createTaskRecurrence(
   projectId: string,
   input: unknown,
@@ -896,11 +785,14 @@ export async function createTaskRecurrence(
     if (!project) return { error: "Projeto não encontrado." };
     await assertProjectAccess(user, project);
 
-    if (data.startDate > (data.endDate || "")) {
+    if (data.endDate && data.startDate > data.endDate) {
       return { error: "Data de início não pode ser posterior à data de término." };
     }
 
-    const statusId = await resolveStatusId(projectId, data.statusId || null);
+    if (!(await milestoneBelongsToProject(projectId, data.milestoneId))) {
+      return { error: "Etapa não encontrada neste projeto." };
+    }
+    const statusId = data.statusId || null;
 
     const [rule] = await db
       .insert(taskRecurrenceRules)
@@ -933,14 +825,7 @@ export async function createTaskRecurrence(
     // Gera a primeira ocorrência se o início já for hoje ou anterior
     const today = businessToday();
     if (data.startDate <= today) {
-      const [created] = await db
-        .select()
-        .from(taskRecurrenceRules)
-        .where(eq(taskRecurrenceRules.id, rule.id))
-        .limit(1);
-      if (created) {
-        await generateRecurrenceOccurrences(created, today);
-      }
+      await generateRecurrenceOccurrences(rule.id, today);
     }
 
     revalidatePath(`/admin/projetos/${projectId}`);
@@ -957,7 +842,7 @@ export async function updateTaskRecurrence(
   try {
     const user = await requireUser();
     requireTeam(user);
-    const data = taskRecurrenceSchema.partial().parse(input);
+    const data = taskRecurrenceSchema.partial().extend({ active: z.literal(false).optional() }).parse(input);
 
     const [rule] = await db
       .select()
@@ -968,6 +853,9 @@ export async function updateTaskRecurrence(
     if (!rule) return { error: "Regra de recorrência não encontrada." };
     await assertProjectAccess(user, rule.projects);
 
+    if (!(await milestoneBelongsToProject(rule.projects.id, data.milestoneId))) {
+      return { error: "Etapa não encontrada neste projeto." };
+    }
     const startDate = data.startDate ?? rule.task_recurrence_rules.startDate;
     const endDate = data.endDate === "" ? null : (data.endDate ?? rule.task_recurrence_rules.endDate);
     if (startDate && endDate && startDate > endDate) {
@@ -990,6 +878,7 @@ export async function updateTaskRecurrence(
         ...(data.visibleToClient !== undefined
           ? { visibleToClient: data.visibleToClient }
           : {}),
+        ...(data.active !== undefined ? { active: data.active } : {}),
         ...(data.frequency !== undefined ? { frequency: data.frequency } : {}),
         ...(data.startDate !== undefined ? { startDate: data.startDate } : {}),
         ...(endDate !== undefined ? { endDate } : {}),

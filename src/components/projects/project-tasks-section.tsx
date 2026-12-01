@@ -72,7 +72,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ViewToggle, type ViewMode } from "@/components/ui/view-toggle";
-import type { ProjectTaskItem, StatusInfo } from "@/lib/queries/projects";
+import type { ProjectDetail, ProjectTaskItem, StatusInfo } from "@/lib/queries/projects";
 import { useViewPreference } from "@/lib/use-view-preference";
 import { businessToday, formatDate, isOverdue } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
@@ -84,7 +84,7 @@ import {
   taskFormSchema,
   taskRecurrenceSchema,
 } from "@/lib/validations/task";
-import { createTask, createTaskRecurrence, updateTaskStatus } from "@/server/actions/tasks";
+import { createTask, createTaskRecurrence, updateTaskRecurrence, updateTaskStatus } from "@/server/actions/tasks";
 
 type SelectOption = { id: string; name: string };
 
@@ -168,6 +168,7 @@ export function ProjectTasksSection({
   statuses,
   teamUsers,
   currentUserId,
+  recurrences,
 }: {
   projectId: string;
   milestones: MilestoneOption[];
@@ -175,6 +176,7 @@ export function ProjectTasksSection({
   statuses: StatusInfo[];
   teamUsers: SelectOption[];
   currentUserId: string;
+  recurrences: ProjectDetail["recurrences"];
 }) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -482,6 +484,28 @@ export function ProjectTasksSection({
               );
             })}
           </div>
+        )}
+        {recurrences.length > 0 && (
+          <details className="mt-5 border-t pt-4 text-sm">
+            <summary className="cursor-pointer font-medium">Recorrências do projeto ({recurrences.length})</summary>
+            <ul className="mt-2 divide-y">
+              {recurrences.map((rule) => (
+                <li key={rule.id} className="flex items-center justify-between gap-4 py-2">
+                  <span>{rule.title}<span className="block text-xs capitalize text-muted-foreground">
+                    {rule.frequency}{rule.endDate && ` · até ${formatDate(rule.endDate)}`}
+                  </span></span>
+                  <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => {
+                    if (!window.confirm(`Encerrar as próximas ocorrências de “${rule.title}”? As tarefas geradas continuam no projeto.`)) return;
+                    startTransition(async () => {
+                      const result = await updateTaskRecurrence(rule.id, { active: false });
+                      if ("error" in result) toast.error(result.error);
+                      else { toast.success("Recorrência encerrada."); router.refresh(); }
+                    });
+                  }}>Encerrar</Button>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </CardContent>
 

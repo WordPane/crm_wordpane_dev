@@ -24,12 +24,13 @@ function first(value: string | string[] | undefined): string {
 export default async function DemandsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string | string[] }>;
+  searchParams: Promise<{ status?: string | string[]; minhas?: string }>;
 }) {
   const user = await requireUser();
   requireTeam(user);
 
   const params = await searchParams;
+  const mine = params.minhas === "1";
   const statusParam = first(params.status);
   const status = (demandStatuses as readonly string[]).includes(statusParam)
     ? (statusParam as Demand["status"])
@@ -37,7 +38,7 @@ export default async function DemandsPage({
 
   const [items, openCount, projects, milestones, teamUsers] =
     await Promise.all([
-      listDemands(user, { status: status || undefined }),
+      listDemands(user, { status: status || undefined, mine }),
       countOpenDemands(user),
       listProjects(user),
       listScopedMilestones(user),
@@ -61,7 +62,7 @@ export default async function DemandsPage({
         </p>
       </div>
 
-      <DemandFilters status={status} />
+      <DemandFilters status={status} mine={mine} />
 
       {items.length === 0 ? (
         <Card>
@@ -69,7 +70,7 @@ export default async function DemandsPage({
             <Inbox className="size-12 text-muted-foreground/40" />
             <p className="font-medium">Nenhuma demanda encontrada</p>
             <p className="text-sm text-muted-foreground">
-              {status
+              {status || mine
                 ? "Ajuste o filtro para ver mais resultados."
                 : "As demandas enviadas pelos clientes aparecem aqui."}
             </p>

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
 import { taskRecurrenceRules } from "@/lib/db/schema";
-import { generateRecurrenceOccurrences } from "@/server/actions/tasks";
+import { generateRecurrenceOccurrences } from "@/lib/tasks/recurrence";
 import { businessToday } from "@/lib/utils/format";
 
 /**
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const today = businessToday();
 
   const rules = await db
-    .select()
+    .select({ id: taskRecurrenceRules.id })
     .from(taskRecurrenceRules)
     .where(
       and(
@@ -32,14 +32,17 @@ export async function GET(request: Request) {
     );
 
   let generated = 0;
+  let failures = 0;
   for (const rule of rules) {
     try {
-      const ids = await generateRecurrenceOccurrences(rule, today);
+      const ids = await generateRecurrenceOccurrences(rule.id, today);
       generated += ids.length;
     } catch (error) {
+      failures += 1;
       console.error(`Falha ao gerar recorrência ${rule.id}:`, error);
     }
   }
 
-  return NextResponse.json({ ok: true, generated, checked: rules.length });
+  return NextResponse.json({ ok: failures === 0, generated, checked: rules.length, failures },
+    { status: failures ? 500 : 200 });
 }

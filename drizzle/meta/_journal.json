@@ -323,6 +323,20 @@
       "when": 1796126594963,
       "tag": "0045_support",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796128502312,
+      "tag": "0046_atendimento_sla",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796128663322,
+      "tag": "0047_editor_images",
+      "breakpoints": true
     }
   ]
 }

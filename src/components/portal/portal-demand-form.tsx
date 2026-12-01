@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { File, Loader2, Paperclip, Send, ShieldCheck, TriangleAlert, X } from "lucide-react";
+import { BookOpen, File, Loader2, Paperclip, Send, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type ChangeEvent } from "react";
@@ -71,12 +71,19 @@ export type PortalPlanHint = {
   pendingPayment?: boolean;
 };
 
+function words(value: string) {
+  const normalized = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return normalized.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !["como", "para", "uma", "dos", "das", "que"].includes(w));
+}
+
 /** Formulário de nova demanda do cliente (com anexos opcionais). */
 export function PortalDemandForm({
   projects,
   plans = {},
+  articles,
 }: {
   projects: { id: string; name: string }[];
+  articles: { slug: string; title: string }[];
   /** Saldo por projeto com plano de manutenção (chave = projectId). */
   plans?: Record<string, PortalPlanHint>;
 }) {
@@ -102,6 +109,12 @@ export function PortalDemandForm({
   // Plano de manutenção do projeto selecionado (se houver) — controla o
   // aviso de saldo e o bloqueio quando a cota da categoria esgota
   const watchedProjectId = useWatch({ control: form.control, name: "projectId" });
+  const title = useWatch({ control: form.control, name: "title" });
+  const titleWords = words(title);
+  const suggestions = titleWords.length ? articles.map((article) => {
+    const terms = words(article.title);
+    return { ...article, matches: titleWords.filter((w) => terms.some((t) => t.startsWith(w))).length };
+  }).filter((a) => a.matches > 0).sort((a, b) => b.matches - a.matches).slice(0, 3) : [];
   const watchedCategory = useWatch({ control: form.control, name: "category" });
   const planHint = watchedProjectId ? plans[watchedProjectId] : undefined;
   const watchedKind = watchedCategory === "nova_pagina" ? "page" : "adjustment";
@@ -254,6 +267,19 @@ export function PortalDemandForm({
           {...form.register("title")}
         />
       </Field>
+
+      {suggestions.length > 0 && (
+        <aside className="space-y-2 rounded-lg border bg-muted/40 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium"><BookOpen className="size-4" /> Artigos relacionados</p>
+          <ul className="space-y-1 text-sm">
+            {suggestions.map((article) => <li key={article.slug}>
+              <Link href={`/portal/ajuda/${article.slug}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                {article.title}<span className="sr-only"> (abre em nova aba)</span>
+              </Link>
+            </li>)}
+          </ul>
+        </aside>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Categoria *" error={errors.category?.message}>

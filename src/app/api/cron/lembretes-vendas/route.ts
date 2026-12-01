@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { SQL_TODAY } from "@/lib/db/business-date";
 import { deals, dealStages, meetings } from "@/lib/db/schema";
-import { notifyUsers } from "@/lib/notifications";
+import { emailNotificationRecipients, queueNotifications, type NotificationInput } from "@/lib/notifications";
 import { formatDateTime } from "@/lib/utils/format";
 
 const TZ = "America/Sao_Paulo";
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
   for (const d of followUps) {
     try {
       const when = formatDateTime(d.nextContactAt!);
-      await notifyUsers([d.ownerId!], {
+      const notice: NotificationInput = {
         type: d.overdue ? "deal.follow_up_overdue" : "deal.follow_up",
         title: d.overdue
           ? `Retorno atrasado: ${d.contactName}`
@@ -91,11 +91,20 @@ export async function GET(request: Request) {
           { label: "Quando", value: when },
         ],
         cta: { label: "Abrir oportunidade", url: `/admin/vendas/${d.id}` },
+      };
+      const emails = await db.transaction(async (tx) => {
+        const [claimed] = await tx.update(deals).set({ followUpRemindedAt: now })
+          .where(and(
+            eq(deals.id, d.id),
+            eq(deals.ownerId, d.ownerId!),
+            isNull(deals.closedAt),
+            sql`${localDay(deals.nextContactAt)} <= ${SQL_TODAY}`,
+            notRemindedToday(deals.followUpRemindedAt),
+          )).returning({ id: deals.id });
+        return claimed ? queueNotifications(tx, [d.ownerId!], notice) : null;
       });
-      await db
-        .update(deals)
-        .set({ followUpRemindedAt: now })
-        .where(eq(deals.id, d.id));
+      if (!emails) continue;
+      await emailNotificationRecipients(emails, notice);
       sent += 1;
     } catch (error) {
       console.error(`Falha no lembrete de retorno ${d.id}:`, error);
@@ -106,7 +115,7 @@ export async function GET(request: Request) {
     try {
       const href = m.dealId ? `/admin/vendas/${m.dealId}` : "/admin/agenda";
       const when = formatDateTime(m.startsAt);
-      await notifyUsers([m.ownerId!], {
+      const notice: NotificationInput = {
         type: "meeting.today",
         title: `Reunião hoje: ${m.title}`,
         body: `Você tem a reunião "${m.title}" às ${when.split(" ").pop()}.`,
@@ -117,11 +126,20 @@ export async function GET(request: Request) {
           ...(m.location ? [{ label: "Onde", value: m.location }] : []),
         ],
         cta: { label: "Ver detalhes", url: href },
+      };
+      const emails = await db.transaction(async (tx) => {
+        const [claimed] = await tx.update(meetings).set({ reminderSentAt: now })
+          .where(and(
+            eq(meetings.id, m.id),
+            eq(meetings.ownerId, m.ownerId!),
+            eq(meetings.status, "agendada"),
+            sql`${localDay(meetings.startsAt)} = ${SQL_TODAY}`,
+            isNull(meetings.reminderSentAt),
+          )).returning({ id: meetings.id });
+        return claimed ? queueNotifications(tx, [m.ownerId!], notice) : null;
       });
-      await db
-        .update(meetings)
-        .set({ reminderSentAt: now })
-        .where(and(eq(meetings.id, m.id), isNull(meetings.reminderSentAt)));
+      if (!emails) continue;
+      await emailNotificationRecipients(emails, notice);
       sent += 1;
     } catch (error) {
       console.error(`Falha no lembrete da reunião ${m.id}:`, error);

@@ -56,6 +56,7 @@ export type TaskListFilters = {
   priority?: Task["priority"];
   projectId?: string;
   hideCompleted?: boolean;
+  unassigned?: boolean;
   /** Filtro de prazo — sempre restrito a tarefas abertas. */
   due?: TaskDueFilter;
   /** Busca por título ou descrição da tarefa. */
@@ -90,6 +91,7 @@ export async function listTasks(
   if (filters.statusId) conditions.push(eq(tasks.statusId, filters.statusId));
   if (filters.priority) conditions.push(eq(tasks.priority, filters.priority));
   if (filters.projectId) conditions.push(eq(tasks.projectId, filters.projectId));
+  if (filters.unassigned) conditions.push(isNull(tasks.ownerId));
   if (filters.hideCompleted) conditions.push(isNull(tasks.completedAt));
   if (filters.recentDoneDays) {
     conditions.push(

@@ -21,7 +21,7 @@ import {
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import type { Charge } from "@/lib/db/schema";
 import { listCompanies } from "@/lib/queries/companies";
-import { financeSummary, listCharges } from "@/lib/queries/finance";
+import { financeSummary, listCharges, type ChargeFilters as ChargeQueryFilters } from "@/lib/queries/finance";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate, isOverdue } from "@/lib/utils/format";
 import { parsePeriod } from "@/lib/utils/period";
@@ -58,13 +58,14 @@ export default async function FinancePage({
   const periodo = first(params.periodo);
   const base = first(params.base) === "pagamento" ? "pagamento" : "";
 
+  const filters: ChargeQueryFilters = {
+    status: status || undefined,
+    companyId: companyId || undefined,
+    period: parsePeriod(periodo || undefined) ?? undefined,
+    dateBase: base === "pagamento" ? "pagamento" : "vencimento",
+  };
   const [items, summary, companies] = await Promise.all([
-    listCharges(user, {
-      status: status || undefined,
-      companyId: companyId || undefined,
-      period: parsePeriod(periodo || undefined) ?? undefined,
-      dateBase: base === "pagamento" ? "pagamento" : "vencimento",
-    }),
+    listCharges(user, filters),
     financeSummary(user),
     listCompanies(user),
   ]);
@@ -81,7 +82,7 @@ export default async function FinancePage({
         <div className="flex gap-2">
           <ExportCsvButton
             filename="cobrancas.csv"
-            action={exportChargesCsv}
+            action={exportChargesCsv.bind(null, filters)}
             label="Exportar CSV"
           />
           <Button

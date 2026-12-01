@@ -43,6 +43,7 @@ export default async function TasksPage({
     projeto?: string | string[];
     vencimento?: string | string[];
     concluidas?: string | string[];
+    responsavel?: string | string[];
     visao?: string | string[];
     mes?: string | string[];
   }>;
@@ -56,6 +57,7 @@ export default async function TasksPage({
   const priorityParam = first(params.prioridade);
   const projectId = first(params.projeto);
   const dueParam = first(params.vencimento);
+  const unassigned = first(params.responsavel) === "sem";
   const showDone = first(params.concluidas) === "sim";
   const viewParam = first(params.visao);
   const view: TaskView =
@@ -77,6 +79,7 @@ export default async function TasksPage({
     await Promise.all([
       listTasks(user, {
         search,
+        unassigned,
         statusId,
         priority: priority || undefined,
         projectId,
@@ -96,11 +99,13 @@ export default async function TasksPage({
   /** Monta a URL da listagem preservando os filtros atuais e trocando `overrides`. */
   function tasksHref(overrides: Record<string, string>): string {
     const current: Record<string, string> = {
+      q: search,
+      responsavel: unassigned ? "sem" : "",
       status: statusId,
       prioridade: priority,
       projeto: projectId,
       vencimento: due,
-      concluidas: showDone ? "" : "nao",
+      concluidas: showDone ? "sim" : "",
       visao: view === "lista" ? "" : view,
       mes: view === "calendario" && monthParam ? monthParam : "",
     };
@@ -186,6 +191,7 @@ export default async function TasksPage({
         projectId={projectId}
         due={due}
         showDone={showDone}
+        unassigned={unassigned}
         statuses={statuses}
         projects={projects.map((p) => ({ id: p.id, name: p.name }))}
       />

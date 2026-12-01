@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { ForbiddenError, requireTeam, requireUser } from "@/lib/access/permissions";
+import { demandSla } from "@/lib/demand-sla";
+import { teamUsersOfCompany } from "@/lib/notifications";
 import { listScopedMilestones } from "@/lib/queries/demands";
 import { listProjects } from "@/lib/queries/projects";
 import {
@@ -50,14 +52,16 @@ export default async function AdminDemandDetailPage({
   if (!detail) notFound();
   const { demand, company, project, author } = detail;
 
-  const [messages, templates, projects, milestones, teamUsers] = await Promise.all([
+  const [messages, templates, projects, milestones, teamUsers, eligibleIds] = await Promise.all([
     listDemandMessages(demand.id, true),
     listReplyTemplates(),
     listProjects(user),
     listScopedMilestones(user),
     listTeamSelectOptions(user),
+    teamUsersOfCompany(company.id),
   ]);
 
+  const sla = demandSla(demand, new Date());
   const closed = demand.status === "concluida" || demand.status === "recusada";
 
   return (
@@ -152,9 +156,21 @@ export default async function AdminDemandDetailPage({
                   .map((p) => ({ id: p.id, name: p.name }))}
                 milestones={milestones}
                 teamUsers={teamUsers}
+                assignees={teamUsers.filter((u) => eligibleIds.includes(u.id))}
               />
               <Separator />
               <dl className="space-y-2.5 text-sm">
+                <div>
+                  <dt className="text-muted-foreground">{demand.firstResponseAt ? "Primeira resposta" : "Prazo de primeira resposta"}</dt>
+                  <dd className={sla.responseOverdue ? "text-destructive" : undefined}>{formatDateTime(demand.firstResponseAt ?? sla.responseDue)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{demand.resolvedAt ? "Concluída em" : "Prazo de solução"}</dt>
+                  <dd className={sla.resolutionOverdue ? "text-destructive" : undefined}>{formatDateTime(demand.resolvedAt ?? sla.resolutionDue)}</dd>
+                </div>
+                {demand.satisfaction !== null && <div>
+                  <dt className="text-muted-foreground">Avaliação do atendimento</dt><dd>{demand.satisfaction} de 5</dd>
+                </div>}
                 <div className="flex justify-between gap-2">
                   <dt className="text-muted-foreground">Empresa</dt>
                   <dd className="text-right">

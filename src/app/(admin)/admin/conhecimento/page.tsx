@@ -106,7 +106,7 @@ export default async function KnowledgeBasePage({
                     {a.title}
                   </Link>
                   {!a.published && (
-                    <span className="chip border-foreground/15! bg-muted! text-muted-foreground!">
+                    <span className="chip border-foreground/15 bg-muted text-muted-foreground">
                       Rascunho
                     </span>
                   )}

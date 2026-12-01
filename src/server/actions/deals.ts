@@ -46,6 +46,7 @@ import {
 function revalidateDeals(id?: string) {
   revalidatePath("/admin/vendas");
   if (id) revalidatePath(`/admin/vendas/${id}`);
+  revalidatePath("/admin/agenda");
 }
 
 async function getStage(stageId: string) {
@@ -379,51 +380,56 @@ async function ensureDealCompany(
   user: SessionUser,
   dealId: string,
 ): Promise<string> {
-  const [deal] = await db
-    .select()
-    .from(deals)
-    .where(eq(deals.id, dealId))
-    .limit(1);
-  if (!deal) throw new ForbiddenError("Oportunidade não encontrada.");
-  if (deal.companyId) return deal.companyId;
+  const result = await db.transaction(async (tx) => {
+    const [deal] = await tx
+      .select()
+      .from(deals)
+      .where(eq(deals.id, dealId))
+      .for("update");
+    if (!deal) throw new ForbiddenError("Oportunidade não encontrada.");
+    if (deal.companyId) return { existingId: deal.companyId } as const;
 
-  const isCompany = !!deal.contactCompany;
-  const [company] = await db
-    .insert(companies)
-    .values({
-      razaoSocial: deal.contactCompany || deal.contactName,
-      personType: isCompany ? "pj" : "pf",
-      email: deal.contactEmail,
-      whatsapp: deal.contactPhone,
-      telefone: deal.contactPhone,
-      status: "ativo",
-      observacoes: `Cliente criado a partir da oportunidade "${deal.title}".`,
-    })
-    .returning({ id: companies.id, razaoSocial: companies.razaoSocial });
+    const isCompany = !!deal.contactCompany;
+    const [company] = await tx
+      .insert(companies)
+      .values({
+        razaoSocial: deal.contactCompany || deal.contactName,
+        personType: isCompany ? "pj" : "pf",
+        email: deal.contactEmail,
+        whatsapp: deal.contactPhone,
+        telefone: deal.contactPhone,
+        status: "ativo",
+        observacoes: `Cliente criado a partir da oportunidade "${deal.title}".`,
+      })
+      .returning({ id: companies.id, razaoSocial: companies.razaoSocial });
 
-  if (user.role === "admin") {
-    await db
-      .insert(adminCompanyAssignments)
-      .values({ adminId: user.id, companyId: company.id });
-  }
+    if (user.role === "admin") {
+      await tx
+        .insert(adminCompanyAssignments)
+        .values({ adminId: user.id, companyId: company.id });
+    }
 
-  // O contato do lead vira o contato principal do novo cliente
-  const [contact] = await db
-    .insert(contacts)
-    .values({
-      companyId: company.id,
-      name: deal.contactName,
-      email: deal.contactEmail,
-      phone: deal.contactPhone,
-      position: deal.contactPosition,
-      isPrimary: true,
-    })
-    .returning({ id: contacts.id });
+    // O contato do lead vira o contato principal do novo cliente
+    const [contact] = await tx
+      .insert(contacts)
+      .values({
+        companyId: company.id,
+        name: deal.contactName,
+        email: deal.contactEmail,
+        phone: deal.contactPhone,
+        position: deal.contactPosition,
+        isPrimary: true,
+      })
+      .returning({ id: contacts.id });
 
-  await db
-    .update(deals)
-    .set({ companyId: company.id, contactId: contact.id, updatedAt: new Date() })
-    .where(eq(deals.id, dealId));
+    await tx
+      .update(deals)
+      .set({ companyId: company.id, contactId: contact.id, updatedAt: new Date() })
+      .where(eq(deals.id, dealId));
+    return { company };
+  });
+  if (result.existingId !== undefined) return result.existingId;
+  const company = result.company;
 
   await logActivity({
     actorId: user.id,
@@ -469,27 +475,23 @@ export async function createQuoteFromDeal(id: string): Promise<ActionResult> {
     const user = await requireUser();
     await assertDealAccess(user, id);
 
-    const [existing] = await db
-      .select({ quoteId: deals.quoteId })
-      .from(deals)
-      .where(eq(deals.id, id))
-      .limit(1);
-    if (existing?.quoteId) return { success: true, id: existing.quoteId };
-
     const companyId = await ensureDealCompany(user, id);
-    const [deal] = await db
-      .select({
+    await assertCompanyAccess(user, companyId);
+    const result = await db.transaction(async (tx) => {
+      const [deal] = await tx.select({
         title: deals.title,
         valueCents: deals.valueCents,
         serviceId: deals.serviceId,
         serviceName: services.name,
-      })
-      .from(deals)
-      .leftJoin(services, eq(deals.serviceId, services.id))
-      .where(eq(deals.id, id))
-      .limit(1);
+        quoteId: deals.quoteId,
+        companyId: deals.companyId,
+      }).from(deals)
+        .leftJoin(services, eq(deals.serviceId, services.id))
+        .where(eq(deals.id, id))
+        .for("update", { of: deals });
+      if (!deal || deal.companyId !== companyId) throw new ForbiddenError("A oportunidade foi alterada. Atualize a página.");
+      if (deal.quoteId) return { existingId: deal.quoteId } as const;
 
-    const quote = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(quotes)
         .values({
@@ -512,9 +514,10 @@ export async function createQuoteFromDeal(id: string): Promise<ActionResult> {
         .update(deals)
         .set({ quoteId: created.id, updatedAt: new Date() })
         .where(and(eq(deals.id, id)));
-      return created;
+      return { quote: created, deal };
     });
-
+    if (result.existingId !== undefined) return { success: true, id: result.existingId };
+    const { quote, deal } = result;
     const number = formatQuoteNumber(quote.number);
     await logActivity({
       actorId: user.id,

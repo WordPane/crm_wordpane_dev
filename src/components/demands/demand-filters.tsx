@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { usePathname, useRouter } from "next/navigation";
 
 import {
@@ -17,7 +18,7 @@ import {
 const ALL = "__all__";
 
 /** Filtro da lista de demandas — searchParams (status). */
-export function DemandFilters({ status }: { status: string }) {
+export function DemandFilters({ status, mine }: { status: string; mine: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -53,6 +54,9 @@ export function DemandFilters({ status }: { status: string }) {
           ))}
         </SelectContent>
       </Select>
+      <Button variant={mine ? "secondary" : "outline"} aria-pressed={mine} onClick={() => updateParam("minhas", mine ? "" : "1")}>
+        Minhas demandas
+      </Button>
     </div>
   );
 }

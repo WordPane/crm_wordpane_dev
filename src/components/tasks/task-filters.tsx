@@ -33,6 +33,7 @@ export function TaskFilters({
   projectId,
   due,
   showDone,
+  unassigned,
   statuses,
   projects,
 }: {
@@ -42,6 +43,7 @@ export function TaskFilters({
   projectId: string;
   due: string;
   showDone: boolean;
+  unassigned: boolean;
   statuses: StatusInfo[];
   projects: { id: string; name: string }[];
 }) {
@@ -170,7 +172,11 @@ export function TaskFilters({
         </SelectContent>
       </Select>
 
-      <label className="flex w-full items-center gap-2 text-sm text-muted-foreground sm:ml-auto sm:w-auto">
+      <label className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Checkbox checked={unassigned} onCheckedChange={(checked) => updateParam("responsavel", checked ? "sem" : "")} />
+        Sem responsável
+      </label>
+      <label className="flex items-center gap-2 text-sm text-muted-foreground">
         <Checkbox
           checked={showDone}
           onCheckedChange={(checked) =>

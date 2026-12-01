@@ -1,12 +1,13 @@
 "use server";
 
 import { hashSync } from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { requireSuperAdmin, requireUser } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
 import { adminCompanyAssignments, users } from "@/lib/db/schema";
+import { superAdminLock } from "@/lib/setup";
 import { sendWelcomeEmail } from "@/lib/notifications";
 import {
   adminAssignmentsSchema,
@@ -61,21 +62,28 @@ export async function updateTeamMember(
     requireSuperAdmin(user);
     const data = teamMemberUpdateSchema.parse(input);
 
-    const [member] = await db
-      .select({ id: users.id, role: users.role })
-      .from(users)
-      .where(eq(users.id, memberId))
-      .limit(1);
-    if (!member || (member.role !== "admin" && member.role !== "super_admin")) {
-      return { error: "Membro da equipe não encontrado." };
-    }
+    const error = await db.transaction(async (tx) => {
+      await tx.execute(superAdminLock);
+      const [actor] = await tx.select({ role: users.role, status: users.status })
+        .from(users).where(eq(users.id, user.id));
+      if (actor?.role !== "super_admin" || actor.status === "suspended") {
+        return "Você não tem permissão para editar a equipe.";
+      }
 
-    // Senha em branco na edição mantém a atual
-    const password = data.password?.trim();
+      const [member] = await tx.select({ role: users.role, status: users.status })
+        .from(users).where(eq(users.id, memberId));
+      if (!member || member.role === "client") return "Membro da equipe não encontrado.";
 
-    await db
-      .update(users)
-      .set({
+      if (member.role === "super_admin" && member.status === "active" &&
+          (data.role !== "super_admin" || data.status !== "active")) {
+        const [other] = await tx.select({ id: users.id }).from(users)
+          .where(and(eq(users.role, "super_admin"), eq(users.status, "active"), ne(users.id, memberId)))
+          .limit(1);
+        if (!other) return "Mantenha pelo menos um super administrador ativo.";
+      }
+
+      const password = data.password?.trim();
+      await tx.update(users).set({
         name: data.name,
         email: normalizeEmail(data.email),
         position: nullIfEmpty(data.position),
@@ -83,8 +91,9 @@ export async function updateTeamMember(
         status: data.status,
         ...(password ? { passwordHash: hashSync(password, 10) } : {}),
         updatedAt: new Date(),
-      })
-      .where(eq(users.id, memberId));
+      }).where(eq(users.id, memberId));
+    });
+    if (error) return { error };
 
     revalidatePath("/admin/equipe");
     return { success: true };

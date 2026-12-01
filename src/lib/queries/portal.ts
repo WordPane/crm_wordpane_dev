@@ -525,6 +525,7 @@ export async function getPortalProject(
         createdAt: attachments.createdAt,
         taskId: attachments.taskId,
         taskTitle: tasks.title,
+        taskVisible: tasks.visibleToClient,
         uploaderId: users.id,
         uploaderName: users.name,
       })
@@ -651,8 +652,8 @@ export async function getPortalProject(
       fileSize: a.fileSize,
       mimeType: a.mimeType,
       createdAt: a.createdAt,
-      taskId: a.taskId,
-      taskTitle: a.taskTitle,
+      taskId: a.taskVisible ? a.taskId : null,
+      taskTitle: a.taskVisible ? a.taskTitle : "",
       uploader: a.uploaderId ? { id: a.uploaderId, name: a.uploaderName! } : null,
     })),
   };
@@ -937,6 +938,8 @@ export async function listPortalFiles(
       projectName: projects.name,
       taskTitle: tasks.title,
       taskProjectId: tasks.projectId,
+      taskVisible: tasks.visibleToClient,
+      taskProjectName: taskProjects.name,
       demandTitle: demands.title,
       quoteTitle: quotes.title,
     })
@@ -952,7 +955,7 @@ export async function listPortalFiles(
         eq(projects.companyId, companyId),
         eq(taskProjects.companyId, companyId),
         eq(demands.companyId, companyId),
-        eq(quotes.companyId, companyId),
+        and(eq(quotes.companyId, companyId), ne(quotes.status, "draft")),
       ),
     )
     .orderBy(desc(attachments.createdAt));
@@ -967,9 +970,9 @@ export async function listPortalFiles(
     origin:
       r.taskId && r.taskTitle && r.taskProjectId
         ? {
-            kind: "task",
-            label: r.taskTitle,
-            href: `/portal/projetos/${r.taskProjectId}/tarefas/${r.taskId}`,
+            kind: r.taskVisible ? "task" : "project",
+            label: r.taskVisible ? r.taskTitle : r.taskProjectName ?? "Projeto",
+            href: r.taskVisible ? `/portal/projetos/${r.taskProjectId}/tarefas/${r.taskId}` : `/portal/projetos/${r.taskProjectId}`,
           }
         : r.projectId && r.projectName
           ? {
@@ -978,7 +981,7 @@ export async function listPortalFiles(
               href: `/portal/projetos/${r.projectId}`,
             }
           : r.demandId && r.demandTitle
-            ? { kind: "demand", label: r.demandTitle, href: "/portal/demandas" }
+            ? { kind: "demand", label: r.demandTitle, href: `/portal/demandas/${r.demandId}` }
             : r.quoteId && r.quoteTitle
               ? {
                   kind: "quote",

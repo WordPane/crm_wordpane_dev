@@ -287,15 +287,17 @@ export async function cancelCharge(chargeId: string): Promise<ActionResult> {
       await deletePayment(charge.asaasPaymentId);
     }
 
-    await db
-      .update(charges)
-      .set({ status: "cancelled", updatedAt: new Date() })
-      .where(eq(charges.id, chargeId));
-    // Horas cobradas nesta fatura voltam a ficar disponíveis para cobrança
-    await db
-      .update(timeEntries)
-      .set({ chargeId: null })
-      .where(eq(timeEntries.chargeId, chargeId));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(charges)
+        .set({ status: "cancelled", updatedAt: new Date() })
+        .where(eq(charges.id, chargeId));
+      // Horas cobradas nesta fatura voltam a ficar disponíveis para cobrança
+      await tx
+        .update(timeEntries)
+        .set({ chargeId: null })
+        .where(eq(timeEntries.chargeId, chargeId));
+    });
 
     await logActivity({
       actorId: user.id,
@@ -698,7 +700,7 @@ export async function resendChargeNotification(
       return { error: "Só é possível reenviar cobranças em aberto." };
     }
 
-    await notifyChargeReminder(charge);
+    if (!await notifyChargeReminder(charge)) return { error: "Esta cobrança foi alterada. Atualize a página." };
 
     revalidateFinance(charge.companyId);
     return { success: true };

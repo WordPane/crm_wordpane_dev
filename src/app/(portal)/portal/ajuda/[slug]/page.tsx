@@ -7,7 +7,7 @@ import { KbFeedback } from "@/components/kb/kb-feedback";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireUser } from "@/lib/access/permissions";
 import { sanitizeArticleHtml } from "@/lib/rich-text";
-import { getPublishedKbArticle, incrementKbViews } from "@/lib/queries/support";
+import { getPublishedKbArticle, getKbVote } from "@/lib/queries/support";
 import { formatDate } from "@/lib/utils/format";
 
 export async function generateMetadata({
@@ -24,11 +24,11 @@ export default async function PortalHelpArticlePage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  await requireUser();
+  const user = await requireUser();
   const { slug } = await params;
   const article = await getPublishedKbArticle(slug);
   if (!article) notFound();
-  await incrementKbViews(article.id);
+  const initialVote = await getKbVote(article.id, user.id);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -59,7 +59,7 @@ export default async function PortalHelpArticlePage({
       </Card>
 
       <div className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <KbFeedback articleId={article.id} />
+        <KbFeedback key={article.id} articleId={article.id} initialVote={initialVote} />
         <p className="text-xs text-muted-foreground">
           Ainda com dúvida?{" "}
           <Link href="/portal/demandas/nova" className="font-medium text-primary hover:underline">

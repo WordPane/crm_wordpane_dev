@@ -4,7 +4,6 @@ import {
   desc,
   eq,
   ilike,
-  inArray,
   or,
   sql,
 } from "drizzle-orm";
@@ -15,7 +14,8 @@ import {
   ForbiddenError,
   requireTeam,
   requireUser,
-  visibleCompanyIds,
+  inColumn,
+  visibleProjectScope,
 } from "@/lib/access/permissions";
 import { db } from "@/lib/db";
 import { dealScope } from "@/lib/queries/deals";
@@ -27,6 +27,7 @@ import {
   deals,
   demands,
   projects,
+  quotes,
   tasks,
   users,
 } from "@/lib/db/schema";
@@ -64,7 +65,7 @@ const companyNameSql = sql<string>`coalesce(${companies.nomeFantasia}, ${compani
 
 /**
  * GET /api/search?q=... — pesquisa global do admin (paleta Cmd+K).
- * Tudo escopado por visibleCompanyIds; limite de 5 resultados por grupo.
+ * Respeita o escopo de cada módulo, com até cinco resultados por grupo.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -74,8 +75,10 @@ export async function GET(request: NextRequest) {
     const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
     if (q.length < 2) return NextResponse.json(EMPTY);
 
-    const scope = await visibleCompanyIds(user);
-    if (scope && scope.length === 0) return NextResponse.json(EMPTY);
+    const scope = await visibleProjectScope(user);
+    const projectScope = scope
+      ? or(inColumn(projects.companyId, scope.companyIds), inColumn(projects.id, scope.projectIds))
+      : undefined;
 
     const pattern = `%${q}%`;
     const taskProjects = alias(projects, "task_projects");
@@ -122,7 +125,7 @@ export async function GET(request: NextRequest) {
               ilike(contacts.email, pattern),
               ilike(contacts.phone, pattern),
             ),
-            scope ? inArray(contacts.companyId, scope) : undefined,
+            scope ? inColumn(contacts.companyId, scope.companyIds) : undefined,
           ),
         )
         .orderBy(asc(contacts.name))
@@ -141,7 +144,7 @@ export async function GET(request: NextRequest) {
                 ilike(companies.razaoSocial, pattern),
                 ilike(companies.cnpj, pattern),
               ),
-              scope ? inArray(companies.id, scope) : undefined,
+              scope ? inColumn(companies.id, scope.companyIds) : undefined,
             ),
           )
           .orderBy(asc(companies.nomeFantasia))
@@ -153,7 +156,7 @@ export async function GET(request: NextRequest) {
           .where(
             and(
               ilike(projects.name, pattern),
-              scope ? inArray(projects.companyId, scope) : undefined,
+              projectScope,
             ),
           )
           .orderBy(asc(projects.name))
@@ -165,7 +168,7 @@ export async function GET(request: NextRequest) {
           .where(
             and(
               ilike(tasks.title, pattern),
-              scope ? inArray(projects.companyId, scope) : undefined,
+              projectScope,
             ),
           )
           .orderBy(asc(tasks.title))
@@ -183,7 +186,7 @@ export async function GET(request: NextRequest) {
           .where(
             and(
               ilike(comments.body, pattern),
-              scope ? inArray(projects.companyId, scope) : undefined,
+              projectScope,
             ),
           )
           .orderBy(desc(comments.createdAt))
@@ -195,12 +198,12 @@ export async function GET(request: NextRequest) {
           .where(
             and(
               ilike(demands.title, pattern),
-              scope ? inArray(demands.companyId, scope) : undefined,
+              scope ? inColumn(demands.companyId, scope.companyIds) : undefined,
             ),
           )
           .orderBy(desc(demands.createdAt))
           .limit(5),
-        db
+        user.role !== "super_admin" ? Promise.resolve([]) : db
           .select({ id: users.id, name: users.name, email: users.email })
           .from(users)
           .where(
@@ -218,20 +221,24 @@ export async function GET(request: NextRequest) {
             projectName: projects.name,
             taskProjectName: taskProjects.name,
             demandTitle: demands.title,
+            quoteTitle: quotes.title,
           })
           .from(attachments)
           .leftJoin(projects, eq(attachments.projectId, projects.id))
           .leftJoin(tasks, eq(attachments.taskId, tasks.id))
           .leftJoin(taskProjects, eq(tasks.projectId, taskProjects.id))
           .leftJoin(demands, eq(attachments.demandId, demands.id))
+          .leftJoin(quotes, eq(attachments.quoteId, quotes.id))
           .where(
             and(
               ilike(attachments.fileName, pattern),
               scope
                 ? or(
-                    inArray(projects.companyId, scope),
-                    inArray(taskProjects.companyId, scope),
-                    inArray(demands.companyId, scope),
+                    projectScope,
+                    inColumn(taskProjects.id, scope.projectIds),
+                    inColumn(taskProjects.companyId, scope.companyIds),
+                    inColumn(demands.companyId, scope.companyIds),
+                    inColumn(quotes.companyId, scope.companyIds),
                   )
                 : undefined,
             ),
@@ -291,7 +298,7 @@ export async function GET(request: NextRequest) {
         id: r.id,
         title: r.title,
         subtitle: r.companyName,
-        href: "/admin/demandas",
+        href: `/admin/demandas/${r.id}`,
       })),
       users: userRows.map((r) => ({
         id: r.id,
@@ -302,7 +309,7 @@ export async function GET(request: NextRequest) {
       files: fileRows.map((r) => ({
         id: r.id,
         title: r.fileName,
-        subtitle: r.taskProjectName ?? r.projectName ?? r.demandTitle,
+        subtitle: r.taskProjectName ?? r.projectName ?? r.demandTitle ?? r.quoteTitle,
         href: `/api/files/${r.id}`,
       })),
     };

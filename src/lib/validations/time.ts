@@ -13,8 +13,10 @@ export function parseDuration(value: string): number | null {
   let minutes: number | null = null;
   let m: RegExpMatchArray | null;
   if ((m = v.match(/^(\d{1,3}):(\d{1,2})$/))) {
+    if (Number(m[2]) >= 60) return null;
     minutes = Number(m[1]) * 60 + Number(m[2]);
   } else if ((m = v.match(/^(\d{1,3})h(?:(\d{1,2})(?:m|min)?)?$/))) {
+    if (Number(m[2] ?? 0) >= 60) return null;
     minutes = Number(m[1]) * 60 + Number(m[2] ?? 0);
   } else if ((m = v.match(/^(\d{1,4})(?:m|min)$/))) {
     minutes = Number(m[1]);
@@ -42,7 +44,7 @@ export function minutesToValueCents(minutes: number, rateCents: number): number 
   return Math.round((minutes / 60) * rateCents);
 }
 
-const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.");
+const dateString = z.iso.date("Data inválida.");
 
 /** Lançamento manual de horas. */
 export const timeEntrySchema = z.object({

@@ -46,7 +46,7 @@ export function TimerIndicator({ timer }: { timer: TimerIndicatorData }) {
       <span className="size-1.5 animate-pulse rounded-full bg-primary" aria-hidden />
       <Link
         href={href}
-        className="max-w-40 truncate font-medium text-foreground hover:text-primary"
+        className="sr-only sm:not-sr-only sm:max-w-28 lg:max-w-40 sm:truncate font-medium text-foreground hover:text-primary"
         title={`${label} · ${timer.projectName}`}
       >
         {label}

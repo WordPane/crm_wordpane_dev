@@ -58,25 +58,25 @@ export function extractMentionsFromHtml(html: string): {
   mentions: string[];
   taskMentions: string[];
 } {
-  const mentions: string[] = [];
-  const taskMentions: string[] = [];
-
-  // Regex segura: não executa o conteúdo, apenas extrai atributos
-  const regex =
-    /<span[^>]*data-type=["']mention["'][^>]*data-id=["']([^"']+)["'][^>]*data-kind=["']([^"']+)["'][^>]*>/gi;
-  let match;
-  while ((match = regex.exec(html)) !== null) {
-    const id = match[1];
-    const kind = match[2];
-    if (kind === "task") taskMentions.push(id);
-    else mentions.push(id);
-  }
-
-  return { mentions, taskMentions };
+  const mentions = new Set<string>();
+  const taskMentions = new Set<string>();
+  sanitizeHtml(html, {
+    transformTags: {
+      span: (tagName, attribs) => {
+        const id = attribs["data-id"];
+        if (attribs["data-type"] === "mention" && id) {
+          if (attribs["data-kind"] === "task") taskMentions.add(id);
+          if (attribs["data-kind"] === "user") mentions.add(id);
+        }
+        return { tagName, attribs };
+      },
+    },
+  });
+  return { mentions: [...mentions], taskMentions: [...taskMentions] };
 }
 
 /** Verifica se o HTML sanitizado tem algum conteúdo visível. */
 export function isEmptyHtml(html: string): boolean {
   const text = html.replace(/<[^>]+>/g, "").trim();
-  return text.length === 0 && !html.includes("<img");
+  return text.length === 0 && !/<img\b[^>]*\ssrc="[^"]+"/i.test(html);
 }

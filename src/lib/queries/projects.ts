@@ -14,6 +14,7 @@ import {
   projects,
   projectStatuses,
   taskDependencies,
+  taskRecurrenceRules,
   taskStatuses,
   tasks,
   users,
@@ -206,6 +207,7 @@ export type ProjectDetail = {
   members: ProjectMemberItem[];
   milestones: MilestoneItem[];
   tasks: ProjectTaskItem[];
+  recurrences: { id: string; title: string; frequency: string; endDate: string | null }[];
 };
 
 /** Projeto completo — lança ForbiddenError quando fora do escopo. */
@@ -236,7 +238,7 @@ export async function getProject(
   if (!row) return null;
   await assertProjectAccess(user, row.project);
 
-  const [memberRows, milestoneRows, taskRows] = await Promise.all([
+  const [memberRows, milestoneRows, taskRows, recurrences] = await Promise.all([
     db
       .select({ id: users.id, name: users.name, email: users.email })
       .from(projectMembers)
@@ -277,6 +279,14 @@ export async function getProject(
       .leftJoin(users, eq(tasks.ownerId, users.id))
       .where(eq(tasks.projectId, id))
       .orderBy(asc(tasks.createdAt)),
+    db.select({
+      id: taskRecurrenceRules.id,
+      title: taskRecurrenceRules.title,
+      frequency: taskRecurrenceRules.frequency,
+      endDate: taskRecurrenceRules.endDate,
+    }).from(taskRecurrenceRules)
+      .where(and(eq(taskRecurrenceRules.projectId, id), eq(taskRecurrenceRules.active, true)))
+      .orderBy(asc(taskRecurrenceRules.title)),
   ]);
 
   // Progresso por etapa (contagem em memória — tarefas já carregadas)
@@ -302,6 +312,7 @@ export async function getProject(
       : null,
     owner: row.ownerId ? { id: row.ownerId, name: row.ownerName! } : null,
     members: memberRows,
+    recurrences,
     milestones: milestoneRows.map((m) => ({
       ...m.milestone,
       ownerName: m.ownerName,

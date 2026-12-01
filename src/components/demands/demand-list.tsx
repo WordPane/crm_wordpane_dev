@@ -154,6 +154,11 @@ export function DemandList({
                           )}
                         />
                         {demand.title}
+                        {(demand.sla.responseOverdue || demand.sla.resolutionOverdue) && (
+                          <span className="chip border-destructive/30 bg-destructive/10 text-destructive">
+                            {demand.sla.resolutionOverdue ? "Solução atrasada" : "Primeira resposta atrasada"}
+                          </span>
+                        )}
                         {demand.attachments.length > 0 && (
                           <span
                             className="inline-flex items-center gap-0.5 text-xs font-normal text-muted-foreground"
@@ -180,8 +185,8 @@ export function DemandList({
                         )}
                         {demand.thread.lastFrom === "client" &&
                           demand.status !== "concluida" &&
-                          demand.status !== "recusada" && (
-                            <span className="chip border-amber-400/30! bg-amber-400/10! text-[11px] text-amber-700! dark:text-amber-300!">
+                          demand.status !== "encerrada" && demand.status !== "recusada" && (
+                            <span className="chip border-amber-400/30 bg-amber-400/10 text-[11px] text-amber-700 dark:text-amber-300">
                               Aguardando resposta
                             </span>
                           )}

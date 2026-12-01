@@ -34,14 +34,14 @@ export function StatCard({
   const body = (
     <div
       className={cn(
-        "flex h-full flex-col gap-1 rounded-xl bg-card px-4 py-3.5 ring-1 ring-foreground/10 transition-colors",
-        href && "hover:ring-primary/40",
-        alert && "ring-destructive/30",
-        active && "bg-primary/5 ring-primary/60",
+        "flex h-full min-w-0 flex-col gap-2 rounded-xl border border-border bg-card px-3.5 py-4 shadow-xs transition-colors sm:px-4",
+        href && "hover:border-primary/50 hover:bg-primary/[0.025]",
+        alert && "border-destructive/40",
+        active && "border-primary/60 bg-primary/5",
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
+        <p className="text-xs leading-snug font-semibold text-muted-foreground">{label}</p>
         <span
           className={cn(
             "flex size-7 shrink-0 items-center justify-center rounded-lg",
@@ -55,20 +55,20 @@ export function StatCard({
       </div>
       <p
         className={cn(
-          "truncate text-xl font-extrabold tabular-nums sm:text-2xl",
+          "text-[clamp(1.1rem,2.25vw,1.55rem)] leading-tight font-bold tracking-tight wrap-anywhere tabular-nums",
           alert && "text-destructive",
           positive && "text-primary",
         )}
       >
         {value}
       </p>
-      {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-xs leading-snug text-muted-foreground">{hint}</p>}
     </div>
   );
 
   if (!href) return body;
   return (
-    <Link href={href} scroll={!keepScroll} className="block rounded-xl">
+    <Link href={href} scroll={!keepScroll} className="block min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
       {body}
     </Link>
   );

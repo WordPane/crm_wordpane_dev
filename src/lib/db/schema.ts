@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -65,6 +66,7 @@ export const demandStatusEnum = pgEnum("demand_status", [
   "em_andamento",
   "concluida",
   "recusada",
+  "encerrada",
 ]);
 export const demandCategoryEnum = pgEnum("demand_category", [
   "suporte",
@@ -707,7 +709,15 @@ export const demands = pgTable(
     category: demandCategoryEnum("category").notNull().default("outro"),
     priority: priorityEnum("priority").notNull().default("media"),
     status: demandStatusEnum("status").notNull().default("aberta"),
-    taskId: uuid("demands_task_id"), // tarefa gerada para a equipe
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    firstResponseAt: timestamp("first_response_at", { withTimezone: true }),
+    resolutionStartedAt: timestamp("resolution_started_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    closeWarningAt: timestamp("close_warning_at", { withTimezone: true }),
+    responseAlerted: boolean("response_alerted").notNull().default(false),
+    resolutionAlerted: boolean("resolution_alerted").notNull().default(false),
+    satisfaction: integer("satisfaction"),
+    taskId: uuid("demands_task_id").references(() => tasks.id, { onDelete: "set null" }), // tarefa gerada para a equipe
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id),
@@ -722,6 +732,7 @@ export const demands = pgTable(
     index("demands_company_idx").on(t.companyId),
     index("demands_status_idx").on(t.status),
     index("demands_project_idx").on(t.projectId),
+    index("demands_assignee_idx").on(t.assigneeId),
   ],
 );
 
@@ -787,6 +798,31 @@ export const kbArticles = pgTable(
       .defaultNow(),
   },
   (t) => [index("kb_articles_category_idx").on(t.category)],
+);
+
+// As imagens dos editores acompanham a permissão e o ciclo de vida do conteúdo.
+const imageBytes = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+export const editorImages = pgTable("editor_images", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  uploadedBy: uuid("uploaded_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+  commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+  messageId: uuid("message_id").references(() => demandMessages.id, { onDelete: "cascade" }),
+  articleId: uuid("article_id").references(() => kbArticles.id, { onDelete: "cascade" }),
+  contentType: varchar("content_type", { length: 32 }).notNull(),
+  bytes: imageBytes("bytes").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("editor_images_article_idx").on(t.articleId)]);
+
+export const kbReaders = pgTable(
+  "kb_readers",
+  {
+    articleId: uuid("article_id").notNull().references(() => kbArticles.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    lastViewDay: date("last_view_day"),
+    helpful: boolean("helpful"),
+  },
+  (t) => [primaryKey({ columns: [t.articleId, t.userId] })],
 );
 
 export const maintenancePlans = pgTable("maintenance_plans", {

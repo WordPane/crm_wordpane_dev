@@ -67,6 +67,7 @@ export default async function PortalLayout({
   return (
     <SidebarProvider>
       <div className="min-h-screen">
+        <a href="#conteudo-principal" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-primary">Pular para o conteúdo</a>
         <PortalSidebar
           companyName={company.name}
           canManageUsers={profile?.isCompanyAdmin ?? false}
@@ -77,7 +78,7 @@ export default async function PortalLayout({
           initialIds={recentUnread.map((n) => n.id)}
         />
 
-        <div className="flex min-h-screen flex-col lg:pl-60">
+        <div className="flex min-h-screen min-w-0 flex-col lg:pl-60">
           {user.impersonatedBy && (
             <div className="flex flex-col items-center justify-center gap-2 bg-amber-400 px-4 py-2 text-center text-sm font-medium text-amber-950 sm:flex-row sm:gap-3">
               Você está acessando como {user.name} (impersonação do super admin).
@@ -93,14 +94,15 @@ export default async function PortalLayout({
           )}
 
           <header
-            className="glass sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-border px-4 lg:justify-end lg:px-6"
+            className="glass sticky top-0 z-30 flex min-h-16 items-center gap-2 border-b border-border px-3 sm:px-5 lg:px-7"
             style={{
               paddingTop: "env(safe-area-inset-top)",
-              minHeight: "calc(3.5rem + env(safe-area-inset-top))",
+              minHeight: "calc(4rem + env(safe-area-inset-top))",
             }}
           >
             <MobileMenuButton />
-            <div className="flex items-center gap-1.5">
+            <span className="truncate text-sm font-semibold">{company.name}</span>
+            <div className="ml-auto flex min-w-0 items-center gap-1.5">
               <ThemeToggle />
               <NotificationBell
                 key={unreadNotifications}
@@ -117,7 +119,7 @@ export default async function PortalLayout({
             </div>
           </header>
 
-          <main className="flex-1 p-4 lg:p-6">
+          <main id="conteudo-principal" tabIndex={-1} className="min-w-0 flex-1 p-4 sm:p-5 lg:p-7">
             <div className="mx-auto w-full max-w-6xl">{children}</div>
           </main>
         </div>

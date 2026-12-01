@@ -12,6 +12,7 @@ import {
   demandMessages,
   demands,
   kbArticles,
+  kbReaders,
   projects,
   replyTemplates,
   tasks,
@@ -256,10 +257,13 @@ export async function listPopularKbArticles(limit = 5): Promise<KbArticleListIte
     .limit(limit);
 }
 
-/** Conta uma visualização (chamado ao abrir o artigo no portal). */
-export async function incrementKbViews(id: string): Promise<void> {
-  await db
-    .update(kbArticles)
-    .set({ views: sql`${kbArticles.views} + 1` })
-    .where(eq(kbArticles.id, id));
+export async function getKbVote(articleId: string, userId: string) {
+  const [reader] = await db.select({ helpful: kbReaders.helpful }).from(kbReaders)
+    .where(and(eq(kbReaders.articleId, articleId), eq(kbReaders.userId, userId)));
+  return reader?.helpful ?? null;
+}
+
+export async function listPublishedArticleTitles() {
+  return db.select({ title: kbArticles.title, slug: kbArticles.slug }).from(kbArticles)
+    .where(eq(kbArticles.published, true)).orderBy(asc(kbArticles.title));
 }

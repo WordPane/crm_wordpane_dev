@@ -2,8 +2,9 @@
 
 import type { Editor } from "@tiptap/react";
 import { Lock, MessageSquare, MessagesSquare, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { renderRichComment } from "@/components/comments/render-rich-comment";
@@ -43,6 +44,7 @@ export function DemandThread({
   templates = [],
   templateVars,
   closed = false,
+  readOnly = false,
 }: {
   demandId: string;
   messages: DemandMessageItem[];
@@ -53,24 +55,29 @@ export function DemandThread({
   templateVars?: { cliente: string; empresa: string; demanda: string };
   /** Demanda concluída/recusada: avisa que responder reabre. */
   closed?: boolean;
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [internal, setInternal] = useState(false);
+  const [sending, setSending] = useState(false);
   const [deleting, setDeleting] = useState<DemandMessageItem | null>(null);
-  const [pending, startTransition] = useTransition();
   const isTeam = viewer === "team";
 
-  function submit(html: string) {
-    startTransition(async () => {
+  async function submit(html: string) {
+    setSending(true);
+    try {
       const result = await postDemandMessage(demandId, { body: html, internal });
       if ("error" in result) {
         toast.error(result.error);
-        return;
+        return false;
       }
       toast.success(internal ? "Nota interna salva." : "Mensagem enviada.");
       setInternal(false);
       router.refresh();
-    });
+      return true;
+    } finally {
+      setSending(false);
+    }
   }
 
   function insertTemplate(editor: Editor, template: Template) {
@@ -146,13 +153,13 @@ export function DemandThread({
                       {m.author?.name ?? "Usuário removido"}
                     </span>
                     {isTeam && fromClient && (
-                      <span className="chip border-amber-400/30! bg-amber-400/10! text-amber-700! dark:text-amber-300!">
+                      <span className="chip border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300">
                         Cliente
                       </span>
                     )}
                     {!isTeam && !fromClient && <span className="chip">Equipe</span>}
                     {m.internal && (
-                      <span className="chip inline-flex items-center gap-1 border-amber-400/30! bg-amber-400/10! text-amber-700! dark:text-amber-300!">
+                      <span className="chip inline-flex items-center gap-1 border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300">
                         <Lock className="size-3" />
                         Nota interna
                       </span>
@@ -180,7 +187,7 @@ export function DemandThread({
         </ul>
       )}
 
-      <div
+      {readOnly ? <p className="text-sm text-muted-foreground">Esta demanda está encerrada. <Link href="/portal/demandas/nova" className="text-primary hover:underline">Abrir nova demanda</Link></p> : <div
         className={cn(
           "space-y-2 rounded-xl p-3 ring-1",
           internal ? "bg-amber-400/5 ring-amber-400/40" : "ring-foreground/10",
@@ -205,7 +212,6 @@ export function DemandThread({
           }
           submitLabel={internal ? "Salvar nota" : "Enviar"}
           onSubmit={(value) => submit(value.html)}
-          pending={pending}
           uploadImage={uploadCommentImage}
           hint={null}
           extraToolbar={templateMenu}
@@ -214,6 +220,7 @@ export function DemandThread({
           <div className="flex items-center gap-2">
             <Checkbox
               id="demand-internal-note"
+              disabled={sending}
               checked={internal}
               onCheckedChange={(v) => setInternal(v === true)}
             />
@@ -222,7 +229,7 @@ export function DemandThread({
             </Label>
           </div>
         )}
-      </div>
+      </div>}
 
       {deleting && (
         <ConfirmDialog

@@ -56,8 +56,7 @@ export function SearchPalette() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResults | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [results, setResults] = useState<{ query: string; items: SearchResults } | null>(null);
 
   // Atalho global Cmd+K / Ctrl+K
   useEffect(() => {
@@ -83,15 +82,21 @@ export function SearchPalette() {
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) return;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      setLoading(true);
-      fetch(`/api/search?q=${encodeURIComponent(q)}`)
+      fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: controller.signal })
         .then((res) => (res.ok ? res.json() : EMPTY_RESULTS))
-        .then((data: SearchResults) => setResults(data))
-        .catch(() => setResults(EMPTY_RESULTS))
-        .finally(() => setLoading(false));
+        .then((items: SearchResults) => {
+          if (!controller.signal.aborted) setResults({ query: q, items });
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setResults({ query: q, items: EMPTY_RESULTS });
+        });
     }, 300);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query]);
 
   function handleOpenChange(nextOpen: boolean) {
@@ -109,11 +114,11 @@ export function SearchPalette() {
 
   const trimmed = query.trim();
   // Resultados ficam mascarados enquanto a busca tem menos de 2 caracteres
-  const visibleResults = trimmed.length < 2 ? null : results;
+  const visibleResults = trimmed.length >= 2 && results?.query === trimmed ? results.items : null;
   const emptyMessage =
     trimmed.length < 2
       ? "Digite pelo menos 2 caracteres para buscar."
-      : loading || visibleResults === null
+      : visibleResults === null
         ? "Buscando…"
         : `Nenhum resultado para "${trimmed}".`;
 
@@ -123,10 +128,10 @@ export function SearchPalette() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Buscar (⌘K)"
-        className="flex h-9 items-center gap-2 rounded-lg border border-input/50 bg-card dark:bg-white/[0.03] px-2.5 text-sm text-muted-foreground transition-colors hover:bg-white/[0.06] sm:w-56 lg:w-64"
+        className="flex h-9 items-center gap-2 rounded-lg border border-border bg-muted/60 px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent sm:w-56 lg:w-64"
       >
         <Search className="size-4 shrink-0" />
-        <span className="hidden flex-1 text-left sm:inline">Buscar…</span>
+        <span className="hidden flex-1 text-left sm:inline">Buscar no CRM</span>
         <kbd className="hidden rounded border border-border bg-muted px-1.5 py-0.5 text-[0.65rem] font-medium sm:inline">
           ⌘K
         </kbd>

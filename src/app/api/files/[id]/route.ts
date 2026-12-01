@@ -17,7 +17,7 @@ async function resolveOwner(attachment: {
   projectId: string | null;
   demandId: string | null;
   quoteId: string | null;
-}): Promise<{ companyId: string; projectId: string | null } | null> {
+}, client: boolean): Promise<{ companyId: string; projectId: string | null } | null> {
   if (attachment.taskId) {
     const [row] = await db
       .select({ id: projects.id, companyId: projects.companyId })
@@ -47,10 +47,11 @@ async function resolveOwner(attachment: {
   }
   if (attachment.quoteId) {
     const [row] = await db
-      .select({ companyId: quotes.companyId })
+      .select({ companyId: quotes.companyId, status: quotes.status })
       .from(quotes)
       .where(eq(quotes.id, attachment.quoteId))
       .limit(1);
+    if (client && row?.status === "draft") return null;
     return row ? { companyId: row.companyId, projectId: null } : null;
   }
   return null;
@@ -80,7 +81,7 @@ export async function GET(
     );
   }
 
-  const owner = await resolveOwner(attachment);
+  const owner = await resolveOwner(attachment, user.role === "client");
   if (!owner) {
     return NextResponse.json(
       { error: "Arquivo não encontrado." },

@@ -2,7 +2,7 @@
 
 import { MessageSquare, Reply, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { renderRichComment } from "@/components/comments/render-rich-comment";
@@ -53,32 +53,30 @@ export function CommentsSection({
   const router = useRouter();
   const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
   const [deleting, setDeleting] = useState<CommentItem | null>(null);
-  const [pending, startTransition] = useTransition();
 
   const byId = new Map(comments.map((c) => [c.id, c]));
   const roots = comments.filter((c) => !c.parentId);
   const repliesOf = (id: string) =>
     comments.filter((c) => c.parentId === id);
 
-  function submit(
+  async function submit(
     input: { html: string; mentions: string[]; taskMentions: string[] },
     parentId?: string,
   ) {
-    startTransition(async () => {
-      const result = await submitAction(scopeId, {
-        body: input.html,
-        mentions: input.mentions,
-        taskMentions: input.taskMentions,
-        parentId: parentId ?? "",
-      });
-      if ("error" in result) {
-        toast.error(result.error);
-        return;
-      }
-      setReplyTo(null);
-      toast.success("Comentário enviado.");
-      router.refresh();
+    const result = await submitAction(scopeId, {
+      body: input.html,
+      mentions: input.mentions,
+      taskMentions: input.taskMentions,
+      parentId: parentId ?? "",
     });
+    if ("error" in result) {
+      toast.error(result.error);
+      return false;
+    }
+    setReplyTo(null);
+    toast.success("Comentário enviado.");
+    router.refresh();
+    return true;
   }
 
   function renderComment(comment: CommentItem, replyToRoot?: CommentItem) {
@@ -170,7 +168,6 @@ export function CommentsSection({
                 autoFocus
                 onSubmit={(input) => submit(input, rootId)}
                 onCancel={() => setReplyTo(null)}
-                pending={pending}
                 uploadImage={uploadCommentImage}
               />
             </div>
@@ -212,7 +209,6 @@ export function CommentsSection({
         placeholder="Escreva um comentário..."
         submitLabel="Comentar"
         onSubmit={(input) => submit(input)}
-        pending={pending}
         uploadImage={uploadCommentImage}
       />
 

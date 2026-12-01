@@ -67,11 +67,11 @@ export default async function PortalDashboardPage() {
   return (
     <div className="space-y-8">
       {/* ─── Saudação + CTA ─── */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="dashboard-heading">
         <div>
-          <h1 className="text-2xl font-extrabold">Olá, {firstName}</h1>
+          <h1 className="text-2xl font-bold sm:text-3xl">Olá, {firstName}</h1>
           <p className="text-sm text-muted-foreground">
-            {company.name} — acompanhe seus projetos e demandas por aqui.
+            {company.name}
           </p>
         </div>
         <Button render={<Link href="/portal/demandas/nova" />}>

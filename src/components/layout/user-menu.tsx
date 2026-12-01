@@ -40,7 +40,7 @@ export function UserMenu({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex items-center gap-2 rounded-full outline-none transition-opacity hover:opacity-80">
+      <DropdownMenuTrigger aria-label={`Menu de ${name}`} className="focus-visible:ring-2 focus-visible:ring-ring flex items-center gap-2 rounded-full outline-none transition-opacity hover:opacity-80">
         <Avatar className="size-8 border border-border">
           {image && <AvatarImage src={image} alt={name} />}
           <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -11,9 +11,12 @@ import {
   requireUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
-import { db } from "@/lib/db";
-import { demandMessages, demands, kbArticles, replyTemplates } from "@/lib/db/schema";
-import { clientUsersOfCompany, notifyUsers, teamUsersOfCompany } from "@/lib/notifications";
+import { bindEditorImages } from "@/lib/editor-images";
+import { db, type DB } from "@/lib/db";
+import { SUPPORT_CLOSE_KEY } from "@/lib/queries/demand-automation";
+import { SQL_TODAY } from "@/lib/db/business-date";
+import { appSettings, demandMessages, demands, kbArticles, kbReaders, replyTemplates } from "@/lib/db/schema";
+import { clientUsersOfCompany, emailNotificationRecipients, queueNotifications, teamUsersOfCompany, type NotificationInput } from "@/lib/notifications";
 import { isEmptyHtml, sanitizeArticleHtml, sanitizeCommentHtml } from "@/lib/rich-text";
 import {
   demandMessageSchema,
@@ -58,54 +61,38 @@ export async function postDemandMessage(
     const body = sanitizeCommentHtml(data.body);
     if (isEmptyHtml(body)) return { error: "Escreva a mensagem." };
 
-    const [created] = await db
-      .insert(demandMessages)
-      .values({ demandId, authorId: user.id, body, internal })
-      .returning({ id: demandMessages.id });
-
-    const reopen = isClient && (demand.status === "concluida" || demand.status === "recusada");
-    await db
-      .update(demands)
-      .set({ updatedAt: new Date(), ...(reopen && { status: "em_analise" as const }) })
-      .where(eq(demands.id, demandId));
-
-    // Notas internas não entram no histórico (que pode aparecer para o cliente)
-    if (!internal) {
-      await logActivity({
-        actorId: user.id,
-        companyId: demand.companyId,
-        entityType: "demand",
-        entityId: demandId,
-        action: "demand.message_added",
-        metadata: { title: demand.title },
-      });
-    }
-
-    if (isClient) {
-      const team = await teamUsersOfCompany(demand.companyId);
-      await notifyUsers(team, {
-        type: "demand.message",
-        title: `${user.name} respondeu "${demand.title}"${reopen ? " (reaberta)" : ""}`,
-        body,
-        bodyIsHtml: true,
-        href: `/admin/demandas/${demandId}`,
-      });
-    } else if (!internal) {
-      const clients = await clientUsersOfCompany(demand.companyId);
-      await notifyUsers(
-        clients.filter((id) => id !== user.id),
-        {
-          type: "demand.message",
-          title: `Nova resposta em "${demand.title}"`,
-          body,
-          bodyIsHtml: true,
-          href: `/portal/demandas/${demandId}`,
-        },
-      );
-    }
-
+    const saved = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(demands).where(eq(demands.id, demandId)).for("update");
+      if (!current) return { error: "Demanda não encontrada." } as const;
+      if (isClient && current.status === "encerrada") return { error: "Esta demanda foi encerrada. Abra uma nova demanda para continuar." } as const;
+      const reopen = isClient && (current.status === "concluida" || current.status === "recusada");
+      const [created] = await tx.insert(demandMessages)
+        .values({ demandId, authorId: user.id, body, internal }).returning({ id: demandMessages.id });
+      await bindEditorImages(tx, user.id, "messageId", created.id, body);
+      const now = new Date();
+      await tx.update(demands).set({
+        updatedAt: now,
+        ...(!isClient && !internal && !current.firstResponseAt && { firstResponseAt: now }),
+        ...(reopen && { status: "em_analise" as const, resolvedAt: null, resolutionStartedAt: now, resolutionAlerted: false, satisfaction: null, closeWarningAt: null }),
+      }).where(eq(demands.id, demandId));
+      if (!internal) {
+        await logActivity({ actorId: user.id, companyId: current.companyId, entityType: "demand", entityId: demandId,
+          action: "demand.message_added", metadata: { title: current.title } }, tx);
+      }
+      const notification: NotificationInput = {
+        type: "demand.message", body, bodyIsHtml: true,
+        title: isClient ? `${user.name} respondeu "${current.title}"${reopen ? " (reaberta)" : ""}` : `Nova resposta em "${current.title}"`,
+        href: `/${isClient ? "admin" : "portal"}/demandas/${demandId}`,
+      };
+      const recipients = internal ? [] : await (isClient ? teamUsersOfCompany : clientUsersOfCompany)(current.companyId, tx);
+      const emails = await queueNotifications(tx, recipients.filter(id => id !== user.id), notification);
+      return { id: created.id, emails, notification };
+    });
+    if ("error" in saved && saved.error) return { error: saved.error };
+    if (!saved.id) return { error: "Não foi possível salvar a mensagem." };
+    await emailNotificationRecipients(saved.emails, saved.notification);
     revalidateDemandThread(demandId, demand.companyId);
-    return { success: true, id: created.id };
+    return { success: true, id: saved.id };
   } catch (error) {
     return actionError(error);
   }
@@ -140,7 +127,7 @@ export async function deleteDemandMessage(messageId: string): Promise<ActionResu
 export async function createReplyTemplate(input: unknown): Promise<ActionResult> {
   try {
     const user = await requireUser();
-    requireTeam(user);
+    requireSuperAdmin(user);
     const data = replyTemplateSchema.parse(input);
     const body = sanitizeCommentHtml(data.body);
     if (isEmptyHtml(body)) return { error: "Escreva o texto." };
@@ -194,19 +181,13 @@ function revalidateKb(slug?: string) {
 }
 
 /** Slug único: acrescenta -2, -3… quando já existe. */
-async function uniqueSlug(title: string, exceptId?: string): Promise<string> {
+async function uniqueSlug(connection: Pick<DB, "select" | "execute">, title: string): Promise<string> {
   const base = slugify(title);
+  await connection.execute(sql`SELECT pg_advisory_xact_lock(hashtext('kb-slug'), hashtext(${base}))`);
   for (let i = 1; i < 100; i += 1) {
     const candidate = i === 1 ? base : `${base}-${i}`;
-    const [taken] = await db
-      .select({ id: kbArticles.id })
-      .from(kbArticles)
-      .where(
-        exceptId
-          ? and(eq(kbArticles.slug, candidate), ne(kbArticles.id, exceptId))
-          : eq(kbArticles.slug, candidate),
-      )
-      .limit(1);
+    const [taken] = await connection.select({ id: kbArticles.id }).from(kbArticles)
+      .where(eq(kbArticles.slug, candidate)).limit(1);
     if (!taken) return candidate;
   }
   return `${base}-${Date.now()}`;
@@ -228,24 +209,15 @@ export async function saveKbArticle(id: string | null, input: unknown): Promise<
       updatedAt: new Date(),
     };
 
-    if (id) {
-      const slug = await uniqueSlug(data.title, id);
-      const [row] = await db
-        .update(kbArticles)
-        .set({ ...values, slug })
-        .where(eq(kbArticles.id, id))
-        .returning({ id: kbArticles.id, slug: kbArticles.slug });
-      if (!row) return { error: "Artigo não encontrado." };
-      revalidateKb(row.slug);
-      return { success: true, id: row.id };
-    }
-
-    const slug = await uniqueSlug(data.title);
-    const [row] = await db
-      .insert(kbArticles)
-      .values({ ...values, slug, createdBy: user.id })
-      .returning({ id: kbArticles.id });
-    revalidateKb(slug);
+    const row = await db.transaction(async (tx) => {
+      const [saved] = id
+        ? await tx.update(kbArticles).set(values).where(eq(kbArticles.id, id)).returning({ id: kbArticles.id, slug: kbArticles.slug })
+        : await tx.insert(kbArticles).values({ ...values, slug: await uniqueSlug(tx, data.title), createdBy: user.id }).returning({ id: kbArticles.id, slug: kbArticles.slug });
+      if (saved) await bindEditorImages(tx, user.id, "articleId", saved.id, body);
+      return saved;
+    });
+    if (!row) return { error: "Artigo não encontrado." };
+    revalidateKb(row.slug);
     return { success: true, id: row.id };
   } catch (error) {
     return actionError(error);
@@ -267,18 +239,70 @@ export async function deleteKbArticle(id: string): Promise<ActionResult> {
   }
 }
 
-/** Voto "ajudou?" do leitor do portal. */
-export async function voteKbArticle(id: string, helpful: boolean): Promise<ActionResult> {
+export async function recordKbRead(id: string, helpful: boolean | null): Promise<ActionResult> {
   try {
-    await requireUser();
-    await db
-      .update(kbArticles)
-      .set(
-        helpful
+    const user = await requireUser();
+    if (user.role !== "client") throw new ForbiddenError();
+    if (helpful !== null && typeof helpful !== "boolean") return { error: "Voto inválido." };
+    return await db.transaction(async (tx) => {
+      const [article] = await tx.select({ id: kbArticles.id }).from(kbArticles)
+        .where(and(eq(kbArticles.id, id), eq(kbArticles.published, true))).for("update");
+      if (!article) return { error: "Artigo indisponível." };
+      const target = [kbReaders.articleId, kbReaders.userId];
+      if (helpful === null) {
+        const changed = await tx.insert(kbReaders).values({ articleId: id, userId: user.id, lastViewDay: SQL_TODAY })
+          .onConflictDoUpdate({ target, set: { lastViewDay: SQL_TODAY }, setWhere: sql`${kbReaders.lastViewDay} IS DISTINCT FROM ${SQL_TODAY}` })
+          .returning({ id: kbReaders.articleId });
+        if (changed.length) await tx.update(kbArticles).set({ views: sql`${kbArticles.views} + 1` }).where(eq(kbArticles.id, id));
+      } else {
+        const changed = await tx.insert(kbReaders).values({ articleId: id, userId: user.id, helpful })
+          .onConflictDoUpdate({ target, set: { helpful }, setWhere: isNull(kbReaders.helpful) })
+          .returning({ id: kbReaders.articleId });
+        if (!changed.length) return { error: "Sua avaliação já foi registrada." };
+        await tx.update(kbArticles).set(helpful
           ? { helpfulYes: sql`${kbArticles.helpfulYes} + 1` }
-          : { helpfulNo: sql`${kbArticles.helpfulNo} + 1` },
-      )
-      .where(and(eq(kbArticles.id, id), eq(kbArticles.published, true)));
+          : { helpfulNo: sql`${kbArticles.helpfulNo} + 1` }).where(eq(kbArticles.id, id));
+      }
+      return { success: true };
+    });
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function rateDemand(demandId: string, rating: number): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    if (user.role !== "client" || !user.companyId) throw new ForbiddenError();
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return { error: "Escolha uma nota de 1 a 5." };
+    const changed = await db.update(demands).set({ satisfaction: rating }).where(and(
+      eq(demands.id, demandId), eq(demands.companyId, user.companyId),
+      sql`${demands.status} IN ('concluida', 'encerrada')`, isNull(demands.satisfaction)
+    )).returning({ id: demands.id });
+    if (!changed.length) return { error: "A avaliação já foi enviada ou a demanda não está concluída." };
+    revalidateDemandThread(demandId, user.companyId);
+    return { success: true };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function saveAutoCloseDays(days: number): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    requireSuperAdmin(user);
+    if (!Number.isInteger(days) || days < 0 || days > 90) return { error: "Escolha entre 0 e 90 dias." };
+    await db.transaction(async (tx) => {
+      const changed = await tx.insert(appSettings).values({ key: SUPPORT_CLOSE_KEY, value: days }).onConflictDoUpdate({
+        target: appSettings.key, set: { value: days, updatedAt: new Date() },
+        setWhere: sql`${appSettings.value} IS DISTINCT FROM to_jsonb(${days}::int)`,
+      }).returning({ key: appSettings.key });
+      if (changed.length) {
+        await tx.update(demands).set({ closeWarningAt: null })
+          .where(and(eq(demands.status, "concluida"), isNotNull(demands.closeWarningAt)));
+      }
+    });
+    revalidatePath("/admin/configuracoes");
     return { success: true };
   } catch (error) {
     return actionError(error);

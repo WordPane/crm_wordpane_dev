@@ -67,7 +67,7 @@ async function main() {
   console.log("\n✔ .env.local criado.");
 
   console.log("\n📦 Rodando migrations...");
-  execSync("npx drizzle-kit migrate", { stdio: "inherit" });
+  execSync("npm run db:migrate", { stdio: "inherit" });
 
   console.log("\n🌱 Rodando seed mínimo...");
   execSync("npm run db:seed:minimal", { stdio: "inherit" });

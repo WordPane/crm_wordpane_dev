@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import type { Demand } from "@/lib/db/schema";
 import { demandStatusLabels, demandStatuses } from "@/lib/validations/demand";
-import { updateDemandStatus } from "@/server/actions/demands";
+import { assignDemand, updateDemandStatus } from "@/server/actions/demands";
 
 type Option = { id: string; name: string };
 
@@ -27,11 +27,13 @@ export function DemandTriage({
   projects,
   milestones,
   teamUsers,
+  assignees,
 }: {
-  demand: Pick<Demand, "id" | "title" | "projectId" | "status" | "taskId">;
+  demand: Pick<Demand, "id" | "title" | "projectId" | "status" | "taskId" | "assigneeId">;
   projects: Option[];
   milestones: (Option & { projectId: string })[];
   teamUsers: Option[];
+  assignees: Option[];
 }) {
   const router = useRouter();
   const [converting, setConverting] = useState(false);
@@ -72,6 +74,24 @@ export function DemandTriage({
                 {demandStatusLabels[s]}
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-xs text-muted-foreground">Responsável</p>
+        <Select value={demand.assigneeId || "none"} disabled={pending} onValueChange={(value) => {
+          startTransition(async () => {
+            const result = await assignDemand(demand.id, value === "none" ? null : value);
+            if ("error" in result) toast.error(result.error);
+            else { toast.success("Responsável atualizado."); router.refresh(); }
+          });
+        }}>
+          <SelectTrigger className="w-full" aria-label="Responsável pela demanda">
+            <SelectValue>{(value) => assignees.find((u) => u.id === value)?.name ?? (value === "none" ? "Sem responsável" : "Sem acesso à empresa")}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">Sem responsável</SelectItem>
+            {assignees.map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>

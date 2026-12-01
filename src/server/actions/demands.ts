@@ -1,6 +1,6 @@
 "use server";
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -11,6 +11,7 @@ import {
   type SessionUser,
 } from "@/lib/access/permissions";
 import { logActivity } from "@/lib/activities";
+import { isDemandClosed } from "@/lib/demand-sla";
 import { db } from "@/lib/db";
 import {
   attachments,
@@ -38,9 +39,10 @@ import { getStorage } from "@/lib/storage";
 import {
   convertDemandSchema,
   demandStatusLabels,
+  demandStatusUpdateSchema,
   demandUpdateSchema,
 } from "@/lib/validations/demand";
-import { clientUsersOfCompany, notifyTaskAssigned, notifyUsers } from "@/lib/notifications";
+import { clientUsersOfCompany, emailNotificationRecipients, notifyTaskAssigned, notifyUsers, queueNotifications, teamUsersOfCompany } from "@/lib/notifications";
 import { actionError, type ActionResult } from "@/server/actions/utils";
 
 /** Demanda existente + acesso garantido à empresa dela. */
@@ -57,6 +59,9 @@ async function getScopedDemand(user: SessionUser, demandId: string) {
 
 function revalidateDemand(companyId: string, demandId?: string) {
   revalidatePath("/admin/demandas");
+  revalidatePath("/portal/demandas");
+  revalidatePath("/portal/dashboard");
+  revalidatePath("/admin/dashboard");
   if (demandId) {
     revalidatePath(`/admin/demandas/${demandId}`);
     revalidatePath(`/portal/demandas/${demandId}`);
@@ -73,12 +78,19 @@ export async function updateDemandStatus(
     requireTeam(user);
     const demand = await getScopedDemand(user, demandId);
     if (!demand) return { error: "Demanda não encontrada." };
+    demandStatusUpdateSchema.parse({ status });
     if (demand.status === status) return { success: true };
 
-    await db
-      .update(demands)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(demands.id, demandId));
+    const now = new Date();
+    const reopening = isDemandClosed(demand.status) && !isDemandClosed(status);
+    const changed = await db.update(demands).set({
+      status,
+      updatedAt: now,
+      resolvedAt: status === "concluida" ? now : null,
+      closeWarningAt: null,
+      ...(reopening && { resolutionStartedAt: now, resolutionAlerted: false, satisfaction: null }),
+    }).where(and(eq(demands.id, demandId), eq(demands.status, demand.status))).returning({ id: demands.id });
+    if (!changed.length) return { error: "A demanda foi alterada. Atualize a página e tente novamente." };
 
     // Demanda recusada devolve a cota do plano de manutenção (idempotente)
     if (status === "recusada") await releaseQuotaForDemand(demandId);
@@ -105,6 +117,33 @@ export async function updateDemandStatus(
       href: `/portal/demandas/${demandId}`,
     });
 
+    revalidateDemand(demand.companyId, demandId);
+    return { success: true };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function assignDemand(demandId: string, assigneeId: string | null): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    requireTeam(user);
+    const demand = await getScopedDemand(user, demandId);
+    if (!demand) return { error: "Demanda não encontrada." };
+    const notice = { type: "demand.assigned", title: "Demanda atribuída a você", body: demand.title, href: `/admin/demandas/${demandId}` };
+    const saved = await db.transaction(async (tx) => {
+      if (assigneeId !== null && !(await teamUsersOfCompany(demand.companyId, tx)).includes(assigneeId)) {
+        return { error: "Escolha alguém da equipe com acesso à empresa." };
+      }
+      const changed = await tx.update(demands).set({
+        assigneeId, responseAlerted: false, resolutionAlerted: false, updatedAt: new Date(),
+      }).where(and(eq(demands.id, demandId), sql`${demands.assigneeId} IS DISTINCT FROM ${assigneeId}::uuid`))
+        .returning({ id: demands.id });
+      const recipients = changed.length && assigneeId && assigneeId !== user.id ? [assigneeId] : [];
+      return { emails: await queueNotifications(tx, recipients, notice) };
+    });
+    if (saved.error) return { error: saved.error };
+    await emailNotificationRecipients(saved.emails ?? [], notice);
     revalidateDemand(demand.companyId, demandId);
     return { success: true };
   } catch (error) {
@@ -157,28 +196,27 @@ export async function convertDemandToTask(
       .orderBy(asc(taskStatuses.position))
       .limit(1);
 
-    const [created] = await db
-      .insert(tasks)
-      .values({
+    const created = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(demands).where(eq(demands.id, demandId)).for("update");
+      if (!current || current.taskId) return null;
+      const [task] = await tx.insert(tasks).values({
         projectId: project.id,
         milestoneId: data.milestoneId || null,
-        title: demand.title,
-        description: demand.description,
+        title: current.title,
+        description: current.description,
         ownerId: data.ownerId || null,
-        priority: demand.priority,
+        priority: current.priority,
         statusId: firstStatus?.id ?? null,
         origin: "demanda_cliente",
         createdBy: user.id,
-      })
-      .returning({ id: tasks.id });
-
-    // A demanda deixa de existir: anexos migram para a tarefa e o
-    // acompanhamento passa a ser só pela tarefa (admin e portal)
-    await db
-      .update(attachments)
-      .set({ taskId: created.id, demandId: null })
-      .where(eq(attachments.demandId, demandId));
-    await db.delete(demands).where(eq(demands.id, demandId));
+      }).returning({ id: tasks.id });
+      await tx.update(attachments).set({ taskId: task.id, demandId: null }).where(eq(attachments.demandId, demandId));
+      await tx.update(demands).set({ taskId: task.id, status: "em_andamento", resolvedAt: null, closeWarningAt: null,
+        ...(isDemandClosed(current.status) && { resolutionStartedAt: new Date(), resolutionAlerted: false, satisfaction: null }),
+        updatedAt: new Date() }).where(eq(demands.id, demandId));
+      return task;
+    });
+    if (!created) return { error: "A demanda já foi convertida ou removida." };
 
     await logActivity({
       actorId: user.id,
@@ -195,7 +233,7 @@ export async function convertDemandToTask(
       },
     });
 
-    // A demanda some do portal — o cliente acompanha pela tarefa gerada
+    // O cliente recebe o link da tarefa e mantém acesso à conversa da demanda.
     const recipients = await clientUsersOfCompany(demand.companyId);
     await notifyUsers(recipients, {
       type: "demand.converted",
@@ -215,6 +253,7 @@ export async function convertDemandToTask(
     });
 
     revalidateDemand(demand.companyId, demandId);
+    revalidatePath(`/portal/projetos/${project.id}`);
     revalidatePath("/admin/tarefas");
     revalidatePath(`/admin/tarefas/${created.id}`);
     revalidatePath(`/admin/projetos/${project.id}`);

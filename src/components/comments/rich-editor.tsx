@@ -22,7 +22,9 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { PluginKey } from "@tiptap/pm/state";
 
 import { Button } from "@/components/ui/button";
+import { extractMentionsFromHtml, isEmptyHtml, sanitizeCommentHtml } from "@/lib/rich-text";
 import type { MentionableUser } from "@/lib/queries/comments";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 export type MentionableTask = {
@@ -79,100 +81,18 @@ function setLink(editor: Editor) {
 function insertImage(editor: Editor, upload: (file: File) => Promise<string>) {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = "image/*";
+  input.accept = "image/png,image/jpeg,image/gif,image/webp";
   input.onchange = async () => {
     const file = input.files?.[0];
     if (!file) return;
     try {
       const url = await upload(file);
       editor.chain().focus().setImage({ src: url }).run();
-    } catch {
-      window.alert("Falha ao enviar imagem.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha ao enviar imagem.");
     }
   };
   input.click();
-}
-
-/**
- * Sanitização leve no cliente: remove scripts e tags perigosas.
- * A sanitização definitiva ocorre na server action.
- */
-function sanitizeHtml(html: string): string {
-  const allowed = new Set([
-    "P",
-    "BR",
-    "STRONG",
-    "B",
-    "EM",
-    "I",
-    "U",
-    "A",
-    "IMG",
-    "UL",
-    "OL",
-    "LI",
-    "SPAN",
-  ]);
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, "text/html");
-  const walk = (node: Node) => {
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const el = node as Element;
-      if (!allowed.has(el.tagName)) {
-        el.replaceWith(...Array.from(el.childNodes));
-        return;
-      }
-      if (el.tagName === "A") {
-        const href = el.getAttribute("href") ?? "";
-        if (!/^https?:\/\//i.test(href)) {
-          el.removeAttribute("href");
-        } else {
-          el.setAttribute("target", "_blank");
-          el.setAttribute("rel", "noopener noreferrer");
-        }
-      }
-      if (el.tagName === "IMG") {
-        const src = el.getAttribute("src") ?? "";
-        if (!/^https?:\/\//i.test(src)) {
-          el.removeAttribute("src");
-        }
-        el.removeAttribute("onerror");
-        el.removeAttribute("onload");
-      }
-      if (el.tagName === "SPAN") {
-        const type = el.getAttribute("data-type");
-        if (type && type !== "mention") {
-          el.replaceWith(...Array.from(el.childNodes));
-          return;
-        }
-      }
-      Array.from(el.attributes).forEach((attr) => {
-        const name = attr.name.toLowerCase();
-        if (name.startsWith("on")) el.removeAttribute(attr.name);
-      });
-      Array.from(el.childNodes).forEach(walk);
-    }
-  };
-  Array.from(doc.body.childNodes).forEach(walk);
-  return doc.body.innerHTML;
-}
-
-function extractMentions(html: string): {
-  mentions: string[];
-  taskMentions: string[];
-} {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, "text/html");
-  const mentions: string[] = [];
-  const taskMentions: string[] = [];
-  doc.querySelectorAll("span[data-type='mention']").forEach((el) => {
-    const id = el.getAttribute("data-id");
-    const kind = el.getAttribute("data-kind");
-    if (!id) return;
-    if (kind === "task") taskMentions.push(id);
-    else mentions.push(id);
-  });
-  return { mentions, taskMentions };
 }
 
 type SuggestionItem = { id: string; label: string; role?: string };
@@ -231,7 +151,6 @@ export function RichCommentEditor({
   autoFocus,
   onSubmit,
   onCancel,
-  pending,
   uploadImage,
   hint = "Use @ para pessoas e # para tarefas",
   extraToolbar,
@@ -241,9 +160,8 @@ export function RichCommentEditor({
   placeholder: string;
   submitLabel: string;
   autoFocus?: boolean;
-  onSubmit: (value: RichEditorSubmit) => void;
+  onSubmit: (value: RichEditorSubmit) => Promise<boolean>;
   onCancel?: () => void;
-  pending: boolean;
   uploadImage: (file: File) => Promise<string>;
   /** Texto de ajuda ao lado do botão (null = sem texto). */
   hint?: string | null;
@@ -251,7 +169,8 @@ export function RichCommentEditor({
   extraToolbar?: (editor: Editor) => React.ReactNode;
 }) {
   const [suggestion, setSuggestion] = useState<SuggestionState | null>(null);
-  const editorRef = useRef<Editor | null>(null);
+  const sending = useRef(false);
+  const [pending, setPending] = useState(false);
 
   const userItems = useCallback(
     (query: string) =>
@@ -276,22 +195,31 @@ export function RichCommentEditor({
   }, []);
 
   const editor = useEditor({
+    immediatelyRender: false,
+    shouldRerenderOnTransaction: true,
     extensions: [
       StarterKit.configure({
         heading: false,
         blockquote: false,
         code: false,
         codeBlock: false,
+        link: false,
       }),
       Link.configure({ openOnClick: false }),
       Image.configure({ inline: true }),
       Placeholder.configure({ placeholder }),
-      Mention.extend({ name: "userMention" }).configure({
-        HTMLAttributes: { class: "mention mention-user" },
+      Mention.extend({
+        name: "userMention",
+        parseHTML: () => [{ tag: 'span[data-type="mention"][data-kind="user"]' }],
+      }).configure({
+        HTMLAttributes: { class: "mention mention-user", "data-type": "mention", "data-kind": "user" },
         suggestion: createMentionSuggestion("user", userItems, handleSuggestionChange),
       }),
-      Mention.extend({ name: "taskMention" }).configure({
-        HTMLAttributes: { class: "mention mention-task" },
+      Mention.extend({
+        name: "taskMention",
+        parseHTML: () => [{ tag: 'span[data-type="mention"][data-kind="task"]' }],
+      }).configure({
+        HTMLAttributes: { class: "mention mention-task", "data-type": "mention", "data-kind": "task" },
         suggestion: createMentionSuggestion("task", taskItems, handleSuggestionChange),
       }),
     ],
@@ -305,22 +233,28 @@ export function RichCommentEditor({
     },
   });
 
-  const submit = useCallback(() => {
-    if (pending) return;
-    const editor = editorRef.current;
-    if (!editor) return;
-    const html = sanitizeHtml(editor.getHTML());
-    const text = editor.getText().trim();
-    if (!text && !html.includes("<img")) return;
-    const { mentions, taskMentions } = extractMentions(html);
-    onSubmit({ html, mentions, taskMentions });
-    editor.commands.clearContent(true);
-    setSuggestion(null);
-  }, [pending, onSubmit]);
-
-  useEffect(() => {
-    editorRef.current = editor ?? null;
-  }, [editor]);
+  const submit = useCallback(async () => {
+    if (sending.current || !editor) return;
+    const html = sanitizeCommentHtml(editor.getHTML());
+    if (isEmptyHtml(html)) return;
+    const { mentions, taskMentions } = extractMentionsFromHtml(html);
+    sending.current = true;
+    setPending(true);
+    editor.setEditable(false);
+    try {
+      const saved = await onSubmit({ html, mentions, taskMentions });
+      if (saved && !editor.isDestroyed) {
+        editor.commands.clearContent(true);
+        setSuggestion(null);
+      }
+    } catch {
+      toast.error("Falha no envio. Seu texto continua no editor.");
+    } finally {
+      sending.current = false;
+      if (!editor.isDestroyed) editor.setEditable(true);
+      setPending(false);
+    }
+  }, [editor, onSubmit, setPending, setSuggestion]);
 
   useEffect(() => {
     if (!editor) return;
@@ -348,7 +282,7 @@ export function RichCommentEditor({
 
   if (!editor) return null;
 
-  function selectMention(item: SuggestionItem) {
+  function selectMention(item: SuggestionItem, editor: Editor) {
     const kind = suggestion?.kind ?? "user";
     const nodeType = kind === "user" ? "userMention" : "taskMention";
     const range = suggestion?.range ?? editor.state.selection;
@@ -358,7 +292,7 @@ export function RichCommentEditor({
       .insertContentAt(range, [
         {
           type: nodeType,
-          attrs: { id: item.id, label: item.label, kind },
+          attrs: { id: item.id, label: item.label, mentionSuggestionChar: kind === "task" ? "#" : "@" },
         },
         { type: "text", text: " " },
       ])
@@ -367,9 +301,14 @@ export function RichCommentEditor({
   }
 
   return (
-    <div className="space-y-2">
+    <fieldset
+      disabled={pending}
+      aria-busy={pending}
+      style={{ "--comment-placeholder": JSON.stringify(placeholder) } as React.CSSProperties}
+      className="min-w-0 space-y-2"
+    >
       <div className="relative">
-        <EditorContent editor={editor} disabled={pending} />
+        <EditorContent editor={editor} />
         {suggestion && (
           <div className="absolute bottom-full left-0 z-20 mb-1 w-64 overflow-hidden rounded-lg bg-popover py-1 shadow-md ring-1 ring-foreground/10">
             {suggestion.items.length === 0 ? (
@@ -384,7 +323,7 @@ export function RichCommentEditor({
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent"
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    selectMention(item);
+                    selectMention(item, editor);
                   }}
                 >
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
@@ -399,7 +338,7 @@ export function RichCommentEditor({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <ToolbarButton
             title="Negrito"
             active={editor.isActive("bold")}
@@ -473,6 +412,6 @@ export function RichCommentEditor({
           </Button>
         </div>
       </div>
-    </div>
+    </fieldset>
   );
 }

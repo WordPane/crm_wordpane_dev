@@ -20,8 +20,8 @@ export const attachmentFormSchema = z
     projectId: optionalId,
     demandId: optionalId,
   })
-  .refine((data) => data.taskId || data.projectId || data.demandId, {
-    message: "Informe o alvo do anexo (tarefa, projeto ou demanda).",
+  .refine((data) => [data.taskId, data.projectId, data.demandId].filter(Boolean).length === 1, {
+    message: "Selecione um único destino para o anexo.",
   });
 
 export type AttachmentFormValues = z.infer<typeof attachmentFormSchema>;

@@ -75,8 +75,8 @@ export default async function PortalDemandsPage() {
                 </Link>
                 {demand.thread.lastFrom === "team" &&
                   demand.status !== "concluida" &&
-                  demand.status !== "recusada" && (
-                    <span className="chip border-primary/30! bg-primary/10! text-primary!">
+                  demand.status !== "encerrada" && demand.status !== "recusada" && (
+                    <span className="chip border-primary/30 bg-primary/10 text-primary">
                       Nova resposta
                     </span>
                   )}

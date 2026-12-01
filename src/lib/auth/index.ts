@@ -1,11 +1,12 @@
 import { compare } from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 
+import { SESSION_COOKIE_NAME, SESSION_MAX_AGE, sessionCookieOptions } from "./session-cookie";
 import "./types";
 
 // Normaliza AUTH_URL/NEXTAUTH_URL para a origem, ignorando caminhos como
@@ -22,43 +23,23 @@ function normalizeAuthUrlEnv(key: "AUTH_URL" | "NEXTAUTH_URL") {
 normalizeAuthUrlEnv("AUTH_URL");
 normalizeAuthUrlEnv("NEXTAUTH_URL");
 
-const cookieDomain = process.env.AUTH_COOKIE_DOMAIN;
-
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  session: { strategy: "jwt", maxAge: 60 * 60 * 24 * 7 }, // 7 dias
+  session: { strategy: "jwt", maxAge: SESSION_MAX_AGE }, // 7 dias
   pages: { signIn: "/login" },
   basePath: "/api/auth",
   trustHost: true,
   cookies: {
     sessionToken: {
-      name: "authjs.session-token",
-      options: {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        secure: true,
-        ...(cookieDomain ? { domain: cookieDomain } : {}),
-      },
+      name: SESSION_COOKIE_NAME,
+      options: sessionCookieOptions,
     },
     csrfToken: {
       name: "authjs.csrf-token",
-      options: {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        secure: true,
-        ...(cookieDomain ? { domain: cookieDomain } : {}),
-      },
+      options: sessionCookieOptions,
     },
     callbackUrl: {
       name: "authjs.callback-url",
-      options: {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        secure: true,
-        ...(cookieDomain ? { domain: cookieDomain } : {}),
-      },
+      options: sessionCookieOptions,
     },
   },
   providers: [
@@ -98,13 +79,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
         token.role = user.role;
         token.companyId = user.companyId;
+        return token;
       }
-      return token;
+      if (!token.id) return null;
+      const ids = token.impersonatedBy ? [token.id, token.impersonatedBy] : [token.id];
+      const accounts = await db.select({
+        id: users.id, role: users.role, status: users.status, companyId: users.companyId,
+        name: users.name, email: users.email, picture: users.avatarUrl,
+      }).from(users).where(inArray(users.id, ids));
+      const current = accounts.find(account => account.id === token.id);
+      if (!current || current.status === "suspended") return null;
+      if (token.impersonatedBy) {
+        const admin = accounts.find(account => account.id === token.impersonatedBy);
+        if (!admin || admin.role !== "super_admin" || admin.status === "suspended"
+          || current.role !== "client" || !current.companyId) return null;
+      }
+      return { ...token, name: current.name, email: current.email, picture: current.picture,
+        role: current.role, companyId: current.companyId };
     },
     session({ session, token }) {
       if (token) {

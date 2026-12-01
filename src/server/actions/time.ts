@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -11,8 +11,8 @@ import {
 } from "@/lib/access/permissions";
 import { AsaasError } from "@/lib/asaas/client";
 import { db } from "@/lib/db";
-import { projects, tasks, timeEntries } from "@/lib/db/schema";
-import { createAsaasCharge } from "@/lib/finance/create-charge";
+import { charges, projects, tasks, timeEntries } from "@/lib/db/schema";
+import { submitReservedCharge } from "@/lib/finance/create-charge";
 import { parseCurrencyToCents } from "@/lib/validations/quote";
 import {
   chargeFromTimeSchema,
@@ -173,10 +173,11 @@ export async function toggleTimeEntryBillable(entryId: string): Promise<ActionRe
     if (!row) return { error: "Lançamento não encontrado." };
     if (row.entry.chargeId) return { error: "Estas horas já foram cobradas." };
 
-    await db
-      .update(timeEntries)
+    const [updated] = await db.update(timeEntries)
       .set({ billable: !row.entry.billable })
-      .where(eq(timeEntries.id, entryId));
+      .where(and(eq(timeEntries.id, entryId), isNull(timeEntries.chargeId), isNotNull(timeEntries.endedAt)))
+      .returning({ id: timeEntries.id });
+    if (!updated) return { error: "Somente horas finalizadas e ainda não cobradas podem ser alteradas." };
 
     revalidateTime(row.project.id, row.entry.taskId);
     return { success: true };
@@ -195,7 +196,10 @@ export async function deleteTimeEntry(entryId: string): Promise<ActionResult> {
       return { error: "Estas horas já foram cobradas. Cancele a cobrança antes." };
     }
 
-    await db.delete(timeEntries).where(eq(timeEntries.id, entryId));
+    const [deleted] = await db.delete(timeEntries)
+      .where(and(eq(timeEntries.id, entryId), isNull(timeEntries.chargeId), isNotNull(timeEntries.endedAt)))
+      .returning({ id: timeEntries.id });
+    if (!deleted) return { error: "Somente horas finalizadas e ainda não cobradas podem ser excluídas." };
     revalidateTime(row.project.id, row.entry.taskId);
     return { success: true };
   } catch (error) {
@@ -227,41 +231,41 @@ export async function createChargeFromTime(input: unknown): Promise<ActionResult
       return { error: "Valor da hora inválido (ex.: 150,00)." };
     }
 
-    const entries = await db
-      .select()
-      .from(timeEntries)
-      .where(
-        and(
+    // Reserva as horas antes do POST externo. Seleções sobrepostas aguardam o
+    // mesmo lock e reavaliam o vínculo após o commit da primeira requisição.
+    const reservation = await db.transaction(async (tx) => {
+      const entries = await tx.select({ minutes: timeEntries.minutes }).from(timeEntries)
+        .where(and(
           eq(timeEntries.projectId, project.id),
           inArray(timeEntries.id, data.entryIds),
-        ),
-      );
-    const eligible = entries.filter(
-      (e) => e.billable && e.endedAt && !e.chargeId,
-    );
-    if (eligible.length !== data.entryIds.length) {
-      return {
-        error: "Algumas horas selecionadas já foram cobradas ou não são faturáveis. Atualize a página.",
-      };
-    }
+          eq(timeEntries.billable, true),
+          isNotNull(timeEntries.endedAt),
+          isNull(timeEntries.chargeId),
+        ))
+        .orderBy(asc(timeEntries.id))
+        .for("update");
+      if (entries.length !== data.entryIds.length) {
+        return { error: "Algumas horas selecionadas já foram cobradas ou não são faturáveis. Atualize a página." } as const;
+      }
+      const minutes = entries.reduce((sum, entry) => sum + entry.minutes, 0);
+      const valueCents = minutesToValueCents(minutes, rateCents);
+      if (valueCents <= 0) return { error: "Valor da cobrança zerado." } as const;
 
-    const minutes = eligible.reduce((sum, e) => sum + e.minutes, 0);
-    const valueCents = minutesToValueCents(minutes, rateCents);
-    if (valueCents <= 0) return { error: "Valor da cobrança zerado." };
-
-    const chargeId = await createAsaasCharge({
-      companyId: project.companyId,
-      description: data.description,
-      valueCents,
-      billingType: data.billingType,
-      dueDate: data.dueDate,
-      createdBy: user.id,
+      const [charge] = await tx.insert(charges).values({
+        companyId: project.companyId,
+        description: data.description,
+        valueCents,
+        billingType: data.billingType,
+        dueDate: data.dueDate,
+        createdBy: user.id,
+      }).returning();
+      await tx.update(timeEntries).set({ chargeId: charge.id })
+        .where(inArray(timeEntries.id, data.entryIds));
+      return { charge };
     });
+    if ("error" in reservation && reservation.error) return { error: reservation.error };
 
-    await db
-      .update(timeEntries)
-      .set({ chargeId })
-      .where(inArray(timeEntries.id, eligible.map((e) => e.id)));
+    const chargeId = await submitReservedCharge(reservation.charge);
     if (project.hourlyRateCents !== rateCents) {
       await db
         .update(projects)

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useSyncExternalStore, type ReactNode } from "react";
 
 import { sanitizeCommentHtml } from "@/lib/rich-text";
 
@@ -157,6 +157,24 @@ export function renderRichComment(
   knownUsers?: { name: string }[],
   knownTasks?: { title: string }[],
 ): ReactNode {
+  return <RichComment {...{ html, mentionNames, taskMentions, taskHref, knownUsers, knownTasks }} />;
+}
+
+const subscribeToHydration = () => () => {};
+const inBrowser = () => true;
+const onServer = () => false;
+
+function RichComment({
+  html, mentionNames, taskMentions, taskHref, knownUsers, knownTasks,
+}: {
+  html: string;
+  mentionNames: string[];
+  taskMentions: { id: string; title: string }[];
+  taskHref: (id: string) => string;
+  knownUsers?: { name: string }[];
+  knownTasks?: { title: string }[];
+}) {
+  const hydrated = useSyncExternalStore(subscribeToHydration, inBrowser, onServer);
   const clean = sanitizeCommentHtml(html);
   if (!clean) return null;
 
@@ -175,7 +193,7 @@ export function renderRichComment(
 
   // Durante o SSR o DOMParser não existe; renderizamos o HTML sanitizado
   // diretamente e deixamos as transformações ricas para o cliente.
-  if (typeof DOMParser === "undefined") {
+  if (!hydrated) {
     return (
       <div
         className="text-sm leading-relaxed text-muted-foreground"

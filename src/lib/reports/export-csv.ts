@@ -1,5 +1,6 @@
 function escapeCsv(value: unknown): string {
-  const text = String(value ?? "");
+  const raw = String(value ?? "");
+  const text = typeof value === "string" && /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
   if (/[",\n\r]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }

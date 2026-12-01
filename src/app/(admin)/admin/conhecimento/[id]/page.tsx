@@ -8,6 +8,7 @@ import { KbDeleteButton } from "@/components/kb/kb-delete-button";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireTeam, requireUser } from "@/lib/access/permissions";
 import { getKbArticleById, listKbCategories } from "@/lib/queries/support";
+import { sanitizeArticleHtml } from "@/lib/rich-text";
 import { formatDateTime } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Editar artigo" };
@@ -51,6 +52,14 @@ export default async function EditKbArticlePage({
           </div>
         </div>
       </div>
+      <details className="rounded-xl border bg-card p-4">
+        <summary className="cursor-pointer text-sm font-medium">Prévia do artigo salvo no portal</summary>
+        <article className="mx-auto mt-5 max-w-3xl space-y-4">
+          <p className="text-xs font-medium text-primary">{article.category}</p>
+          <h2 className="text-2xl font-extrabold">{article.title}</h2>
+          <div className="kb-article" dangerouslySetInnerHTML={{ __html: sanitizeArticleHtml(article.body) }} />
+        </article>
+      </details>
       <Card>
         <CardContent>
           <KbArticleForm

@@ -3,6 +3,7 @@
  * (node:fs, @vercel/blob), seguros para importar em componentes client.
  */
 
+export const MAX_EDITOR_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MAX_UPLOAD_SIZE = 50 * 1024 * 1024; // 50 MB
 
 export const ALLOWED_MIME_TYPES = new Set([

@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -7,6 +7,9 @@ import { users } from "@/lib/db/schema";
  * Estado de bootstrap da instância: o wizard /setup só fica disponível
  * enquanto não existe nenhum super admin cadastrado.
  */
+
+/** Serializa alterações que podem criar o primeiro ou remover o último super admin. */
+export const superAdminLock = sql`select pg_advisory_xact_lock(hashtext('wordpane:super-admin'))`;
 
 const CACHE_TTL_MS = 30_000;
 let cache: { value: boolean; expiresAt: number } | null = null;

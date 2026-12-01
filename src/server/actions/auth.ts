@@ -3,9 +3,11 @@
 import { hashSync } from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { AuthError } from "next-auth";
 
 import { signIn, signOut } from "@/lib/auth";
+import { IMPERSONATOR_COOKIE } from "@/lib/auth/session-cookie";
 import { db } from "@/lib/db";
 import { passwordResetTokens, users } from "@/lib/db/schema";
 import { sendEmail } from "@/lib/email/mailer";
@@ -42,6 +44,7 @@ export async function authenticate(
 }
 
 export async function logout(): Promise<void> {
+  (await cookies()).delete(IMPERSONATOR_COOKIE);
   await signOut({ redirectTo: "/login" });
 }
 
@@ -134,7 +137,14 @@ export async function resetPassword(input: unknown): Promise<ActionResult> {
       };
     }
 
-    await db.transaction(async (tx) => {
+    const changed = await db.transaction(async (tx) => {
+      // Um usuário pode ter mais de um link. Somente o primeiro consumo prossegue.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, row.userId)).for("update");
+      const [consumed] = await tx.update(passwordResetTokens).set({ usedAt: new Date() })
+        .where(and(eq(passwordResetTokens.id, row.id), isNull(passwordResetTokens.usedAt),
+          gt(passwordResetTokens.expiresAt, new Date())))
+        .returning({ id: passwordResetTokens.id });
+      if (!consumed) return false;
       await tx
         .update(users)
         .set({ passwordHash: hashSync(data.password, 10), updatedAt: new Date() })
@@ -149,8 +159,10 @@ export async function resetPassword(input: unknown): Promise<ActionResult> {
             isNull(passwordResetTokens.usedAt),
           ),
         );
+      return true;
     });
 
+    if (!changed) return { error: "Link inválido ou expirado. Solicite uma nova redefinição de senha." };
     return { success: true };
   } catch (error) {
     return actionError(error);

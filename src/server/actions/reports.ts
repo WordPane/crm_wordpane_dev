@@ -5,7 +5,7 @@ import { toCsv } from "@/lib/reports/export-csv";
 import { formatCurrency } from "@/lib/utils/format";
 import { listProjects } from "@/lib/queries/projects";
 import { listTasks } from "@/lib/queries/tasks";
-import { listCharges } from "@/lib/queries/finance";
+import { listCharges, type ChargeFilters } from "@/lib/queries/finance";
 import { actionError, type ActionResult } from "@/server/actions/utils";
 
 type CsvResult = ActionResult & { csv?: string };
@@ -57,10 +57,10 @@ export async function exportTasksCsv(): Promise<CsvResult> {
   }
 }
 
-export async function exportChargesCsv(): Promise<CsvResult> {
+export async function exportChargesCsv(filters: ChargeFilters = {}): Promise<CsvResult> {
   try {
     const user = await requireUser();
-    const items = await listCharges(user);
+    const items = await listCharges(user, filters);
     const csv = toCsv(
       items.map((c) => ({
         Descricao: c.description,

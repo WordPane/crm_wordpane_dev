@@ -16,71 +16,60 @@ Objetivo geral: deixar o CRM no nível do Perfex CRM, em 6 fases.
 | 2. Contatos e vendas | Contatos, funil de vendas, etiquetas, captura de leads | ✅ Em produção (PR #3) |
 | 3. Entregas | Quadro e calendário de tarefas, subtarefas, registro de horas, cobrança de horas | ✅ Em produção (PR #4) |
 | 4. Financeiro | Despesas, relatórios financeiros, lembretes de cobrança configuráveis | ✅ Em produção (PR #5) |
-| 5. Suporte | Conversa na demanda, respostas prontas, base de conhecimento | 🟡 **PR #6 aberto, aguardando merge** |
-| 6. Automações e extras | Ver seção 4 | ⏳ Não iniciada |
+| 5. Suporte | Conversa na demanda, respostas prontas, base de conhecimento | ✅ PR #6 integrado à main e migração 0045 confirmada em produção |
+| 6. Automações e extras | Ver seção 4 | Em andamento. Verificações e entregas detalhadas abaixo. |
 
 ---
 
-## 2. Pendências imediatas (antes de começar coisa nova)
+## 2. Continuidade da revisão de 01/12/2026
 
-### 2.1 Fechar a fase 5
-- [ ] Revisar e fazer merge do PR #6 (`feat/suporte`), que vai para produção
-  pelo autodeploy do Dokploy.
-- [ ] Confirmar que a migração `0045_support` rodou no start do container. Ela
-  cria as tabelas `demand_messages`, `reply_templates` e `kb_articles`.
-- [ ] Em produção:
-  - [ ] Abrir uma demanda e trocar mensagens entre a equipe e o cliente.
-  - [ ] Conferir que a nota interna não aparece no portal.
-  - [ ] Conferir as notificações e a reabertura quando o cliente responde uma
-    demanda concluída.
-- [ ] Escrever os primeiros artigos da base de conhecimento (admin →
-  Conhecimento) e revisar as 3 respostas prontas (Configurações → Suporte).
+| Área | Verificação e resultado |
+|---|---|
+| Publicação anterior | O PR #6 foi integrado em `cd432c7`. O container aplicou a 0045. Confirmamos as tabelas da conversa, dos artigos e das três respostas prontas no PostgreSQL de produção. |
+| Atendimento | No PostgreSQL de teste, a conversa entre equipe e cliente preservou as notas internas. Uma resposta do cliente reabriu a demanda e a conversão concorrente criou uma única tarefa, preservando conversa e anexos. A 0046 acrescenta três artigos, responsável, SLA e satisfação. |
+| Vendas e entregas | Testados captura e deduplicação do lead, conversão em cliente e contato, aprovação do orçamento e criação de projeto a partir do modelo. A busca global respeita também a participação no projeto. A recorrência aceita séries sem fim e impede duplicação por execuções concorrentes. |
+| Financeiro | Com Asaas simulado foram exercitados faturamento de horas, renovação de plano, recusas, timeout e processamento de webhook. Em produção, uma consulta de leitura ao Asaas confirmou o identificador, valor, vencimento e status de uma cobrança recebida. A emissão de horas foi validada no simulador por escolha do responsável. |
+| Arquivos e mensagens | O MinIO de produção foi restabelecido com o volume original. Os 107 objetos registrados responderam com o tamanho esperado. Um objeto temporário passou por gravação, leitura e remoção. A conexão SMTP autenticou; as consultas de CEP e CNPJ retornaram dados no CRM. |
+| Interface e perfis | Revisados os painéis e a navegação da equipe e do cliente em desktop e celular, nos temas claro e escuro. Os testes de conta cobriram sessão revogada, impersonação, proteção do último super administrador e uso concorrente de links de recuperação. |
+| Agendamento | No host do Dokploy as rotinas existentes usam `/etc/cron.d/crm-wordpane-crons`. As seis rotinas documentadas estão cadastradas uma vez cada. A nova versão também requer `/api/cron/demandas` no minuto 5 de cada hora. O segredo fica no servidor. |
 
-### 2.2 Operação no Dokploy
-- [ ] Agendar os crons no Dokploy. Todos são chamados com o header
-  `Authorization: Bearer $CRON_SECRET`:
-  - `/api/cron/lembretes-cobrancas`: diário. **O comportamento mudou na fase 4:**
-    antes mandava lembrete todo dia, sem limite. Agora segue a configuração em
-    Configurações → Financeiro (3 dias antes, no vencimento, e depois a cada
-    3 dias, até 5 vezes).
-  - `/api/cron/lembretes-vendas`: diário (follow-ups do funil).
-  - `/api/cron/lembretes-tarefas`, `/api/cron/tarefas-recorrentes`,
-    `/api/cron/planos-manutencao`, `/api/cron/reconciliar-pagamentos`:
-    conferir se já estão agendados.
-- [ ] Validar uma cobrança real pelo Asaas, incluindo a cobrança de horas da
-  fase 3. Localmente só foi testado o caminho de erro (rollback), porque não
-  havia Asaas configurado.
+No build standalone, 54 rotas autenticadas da equipe e do portal foram abertas com dados fictícios. Também passaram o formulário de lead público, o orçamento público com PDF, o acesso por credenciais e os sete crons com a autenticação esperada. No navegador, a equipe viu a imagem da nota interna e o cliente recebeu 404 para a mesma imagem.
 
----
+O SLA usa horas corridas. Os pares de prazos para primeira resposta e solução são 1/8 na urgência, 4/24 na prioridade alta, 8/48 na média e 24/120 na baixa. O encerramento automático começa desativado. O administrador pode escolher o intervalo em Configurações → Suporte. O cliente recebe um aviso com pelo menos 24 horas de antecedência.
 
-## 3. Débitos técnicos encontrados durante o desenvolvimento
+### Verificações operacionais ainda distintas dos testes isolados
 
-| # | Problema | Onde | Sugestão |
-|---|---|---|---|
-| 1 | A classe `.chip` fica na camada `utilities`, depois das cores do Tailwind, e sobrescreve cores customizadas. Exemplo: as etiquetas "Cliente" e "Demanda do cliente" saem verdes em vez de âmbar. Nos chips novos o problema foi contornado com o modificador `!`. | `src/app/globals.css` (`.chip`) | Mover `.chip` para `@layer components` (ou para um `@utility` com prioridade menor) e tirar os `!`. |
-| 2 | O placeholder dos editores tiptap não aparece, porque falta o CSS de `.is-editor-empty::before`. | editores em `src/components/comments/rich-editor.tsx`, `src/components/kb/kb-article-form.tsx` | Adicionar o CSS padrão do placeholder do tiptap no `globals.css`. |
-| 3 | O editor de comentários limpa o texto ao enviar, antes de saber se deu certo. Se a action falhar, o texto se perde. | `rich-editor.tsx` (`submit`) | Só limpar depois do sucesso (devolver uma Promise no `onSubmit`). |
-| 4 | A equipe não consegue ver o portal como o cliente vê, porque o layout do portal redireciona quem não é cliente. | `src/app/(portal)/portal/layout.tsx` | Criar um modo "visualizar como cliente" só leitura para super admin, ou uma pré-visualização dos artigos no admin. |
-| 5 | Em dev aparece o erro do service worker do PWA ("1 issue"). É inofensivo, mas polui o console. | registro do SW | Não registrar o SW em `NODE_ENV=development`. |
-| 6 | A contagem de visualizações dos artigos soma +1 a cada acesso, sem deduplicar. | `incrementKbViews` em `src/lib/queries/support.ts` | Deduplicar por usuário e por dia, se o número for usado para decidir algo. |
-| 7 | O voto "ajudou?" não impede votos repetidos. | `voteKbArticle` em `src/server/actions/support.ts` | Criar uma tabela de votos por usuário, se precisar de precisão. |
+- A conversa, a reabertura, a satisfação e o isolamento de notas foram exercitados com usuários fictícios e a aplicação do CRM. Uma troca acompanhada com um cliente real continua disponível como homologação da equipe.
+- O teste SMTP verificou autenticação e conexão. A confirmação de entrega na caixa de um destinatário e a resposta por e-mail são etapas distintas.
+- Uma cobrança nova com valor real e a criação de hospedagem de cliente não fazem parte das transações de teste desta revisão.
+
+## 3. Débitos técnicos do painel anterior
+
+| Item | Resultado da revisão |
+|---|---|
+| Cores dos chips | Estilos base na camada de componentes, com cores por tipo e tema. |
+| Placeholder e envio de comentários | Placeholder visível. O editor mantém o texto até o servidor confirmar o envio. |
+| Prévia dos artigos | A equipe pode abrir a prévia no administrativo. |
+| Service worker em desenvolvimento | Registro condicionado ao ambiente de produção. |
+| Métricas dos artigos | Leitura deduplicada por usuário e dia, avaliação vinculada ao usuário. |
+| Imagens do editor | A 0047 vincula novas imagens privadas ao comentário, mensagem ou artigo. A leitura segue a permissão do registro. |
 
 ---
 
-## 4. Fase 6: automações e extras (planejada)
+## 4. Fase 6 em andamento
 
 A ordem sugerida vai do maior impacto para o menor.
 
 ### 4.1 Automações de demandas e suporte
-- [ ] **SLA de demandas:** prazo de primeira resposta e de solução por prioridade.
+- [x] **SLA de demandas:** prazo de primeira resposta e de solução por prioridade.
   Mostrar alerta na lista quando estourar e notificar o responsável.
-- [ ] **Responsável pela demanda:** campo `assigneeId` em `demands`, com filtro
+- [x] **Responsável pela demanda:** campo `assigneeId` em `demands`, com filtro
   "minhas demandas".
-- [ ] **Fechamento automático:** demanda "concluída" sem resposta do cliente por
+- [x] **Fechamento automático:** demanda "concluída" sem resposta do cliente por
   X dias vira encerrada, com aviso antes.
-- [ ] **Pesquisa de satisfação** (CSAT 1–5) quando a demanda é concluída,
+- [x] **Pesquisa de satisfação** (CSAT 1–5) quando a demanda é concluída,
   respondida no portal.
-- [ ] **Sugestão de artigos:** ao abrir uma demanda nova no portal, sugerir
+- [x] **Sugestão de artigos:** ao abrir uma demanda nova no portal, sugerir
   artigos da base de conhecimento pelo título (busca `ilike` já existe em
   `listKbArticles`).
 - [ ] **Resposta por e-mail:** cliente responde o e-mail de notificação e a
@@ -99,23 +88,23 @@ A ordem sugerida vai do maior impacto para o menor.
 - [ ] Log de execução das automações (para auditoria e depuração).
 
 ### 4.3 Vendas
-- [ ] **Orçamento aprovado → projeto automático** a partir de um modelo de
+- [x] **Orçamento aprovado → projeto automático** a partir de um modelo de
   projeto (`project_templates` já existe).
 - [ ] **Contrato e assinatura** do orçamento aprovado (aceite com nome, IP e
   data no portal).
 - [ ] **Metas de vendas** por usuário/mês, com progresso no dashboard.
 
 ### 4.4 Financeiro
-- [ ] **Cobrança recorrente** para planos de manutenção, integrada ao Asaas
+- [x] **Cobrança recorrente** para planos de manutenção, integrada ao Asaas
   (assinaturas).
 - [ ] **Despesas recorrentes** (aluguel, ferramentas) geradas pelo cron.
-- [ ] **Exportação** de relatórios financeiros em CSV/PDF.
+- [x] **Exportação** de relatórios financeiros em CSV/PDF.
 - [ ] **DRE simplificada** (receitas por categoria menos despesas por categoria).
 
 ### 4.5 Extras e qualidade de vida
 - [ ] **Relatórios de horas** por pessoa, projeto e cliente (os dados já estão
   em `time_entries`).
-- [ ] **Calendário unificado** (tarefas, reuniões, vencimentos de cobrança) na
+- [x] **Calendário unificado** (tarefas, reuniões, vencimentos de cobrança) na
   Agenda.
 - [ ] **Permissões finas** por papel (ex.: equipe sem acesso ao financeiro),
   além de `super_admin` e equipe.

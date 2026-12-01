@@ -3,7 +3,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { logActivity } from "@/lib/activities";
-import { AsaasError, createPayment, ensureCustomer } from "@/lib/asaas/client";
+import { AsaasError } from "@/lib/asaas/client";
 import { db } from "@/lib/db";
 import {
   charges,
@@ -20,10 +20,9 @@ import {
   type Service,
 } from "@/lib/db/schema";
 import { createTemporarySite, isEnhanceConfigured } from "@/lib/enhance/client";
-import { emitInvoiceForNewCharge } from "@/lib/invoices";
+import { submitReservedCharge } from "@/lib/finance/create-charge";
 import {
   clientUsersOfCompany,
-  notifyChargeCreated,
   notifyUsers,
   teamUsersOfCompany,
 } from "@/lib/notifications";
@@ -53,73 +52,27 @@ export async function generateChargeForQuote(input: {
   try {
     const { quote } = input;
 
-    const [existing] = await db
-      .select({ id: charges.id })
-      .from(charges)
-      .where(eq(charges.quoteId, quote.id))
-      .limit(1);
-    if (existing) {
-      return { ok: false, error: "Este orçamento já possui uma cobrança." };
-    }
-
     const number = formatQuoteNumber(quote.number);
-    const description = `${number} — ${quote.title}`;
-
-    const [charge] = await db
-      .insert(charges)
-      .values({
+    const charge = await db.transaction(async (tx) => {
+      await tx.select({ id: quotes.id }).from(quotes)
+        .where(eq(quotes.id, quote.id)).for("update");
+      const [existing] = await tx.select({ id: charges.id }).from(charges)
+        .where(eq(charges.quoteId, quote.id)).limit(1);
+      if (existing) return null;
+      const [created] = await tx.insert(charges).values({
         companyId: quote.companyId,
         quoteId: quote.id,
-        description,
+        description: `${number} — ${quote.title}`,
         valueCents: quote.totalCents,
         billingType: input.billingType,
         dueDate: input.dueDate,
         createdBy: input.createdBy,
-      })
-      .returning({ id: charges.id });
-
-    try {
-      const customerId = await ensureCustomer(quote.companyId);
-      const payment = await createPayment({
-        customerId,
-        billingType: input.billingType,
-        valueCents: quote.totalCents,
-        dueDate: input.dueDate,
-        description,
-        externalReference: charge.id,
-      });
-      await db
-        .update(charges)
-        .set({
-          asaasPaymentId: payment.id,
-          invoiceUrl: payment.invoiceUrl ?? null,
-          bankSlipUrl: payment.bankSlipUrl ?? null,
-        })
-        .where(eq(charges.id, charge.id));
-    } catch (error) {
-      // Falhou no Asaas → remove o registro local para não ficar cobrança fantasma
-      await db.delete(charges).where(eq(charges.id, charge.id));
-      throw error;
-    }
-
-    // Empresa configurada para emitir a NF junto com a cobrança
-    await emitInvoiceForNewCharge(quote.companyId, charge.id);
-
-    await logActivity({
-      actorId: input.createdBy,
-      companyId: quote.companyId,
-      entityType: "charge",
-      entityId: charge.id,
-      action: "charge.created",
-      metadata: {
-        description,
-        value: formatCurrency(quote.totalCents),
-        quote: number,
-      },
+      }).returning();
+      return created;
     });
-    await notifyChargeCreated(charge.id);
-
-    return { ok: true, chargeId: charge.id };
+    if (!charge) return { ok: false, error: "Este orçamento já possui uma cobrança." };
+    const chargeId = await submitReservedCharge(charge, number);
+    return { ok: true, chargeId };
   } catch (error) {
     if (error instanceof AsaasError) return { ok: false, error: error.message };
     // Loga a causa real (o drizzle embrulha o erro do pg em .cause)
@@ -129,6 +82,21 @@ export async function generateChargeForQuote(input: {
       error: "Não foi possível concluir a operação. Tente novamente.",
     };
   }
+}
+
+/** As aprovações pública, do portal e da equipe compartilham o mesmo vínculo. */
+export async function createLinkedQuoteProject(
+  quoteId: string,
+  values: typeof projects.$inferInsert,
+): Promise<{ id: string } | null> {
+  return db.transaction(async (tx) => {
+    const [quote] = await tx.select({ projectId: quotes.projectId, status: quotes.status })
+      .from(quotes).where(eq(quotes.id, quoteId)).for("update");
+    if (!quote || quote.status !== "approved" || quote.projectId) return null;
+    const [project] = await tx.insert(projects).values(values).returning({ id: projects.id });
+    await tx.update(quotes).set({ projectId: project.id, updatedAt: new Date() }).where(eq(quotes.id, quoteId));
+    return project;
+  });
 }
 
 /**
@@ -155,11 +123,13 @@ export async function automateApprovedQuote(quoteId: string): Promise<void> {
 
     // Serviço de origem do pedido: define modelo de etapas e equipe padrão
     let service: Service | null = null;
-    if (quote.serviceId) {
+    const itemServices = [...new Set(items.flatMap((item) => item.serviceId ? [item.serviceId] : []))];
+    const sourceService = quote.serviceId ?? (itemServices.length === 1 ? itemServices[0] : null);
+    if (sourceService) {
       const [row] = await db
         .select()
         .from(services)
-        .where(eq(services.id, quote.serviceId))
+        .where(eq(services.id, sourceService))
         .limit(1);
       service = row ?? null;
     }
@@ -201,24 +171,17 @@ export async function automateApprovedQuote(quoteId: string): Promise<void> {
       .filter(Boolean)
       .join("\n");
 
-    const [project] = await db
-      .insert(projects)
-      .values({
-        companyId: quote.companyId,
-        name: quote.title,
-        description,
-        statusId: firstStatus?.id ?? null,
-        startDate: businessToday(),
-        dueDate: quote.desiredDeadline,
-        ownerId,
-        createdBy,
-      })
-      .returning({ id: projects.id });
-
-    await db
-      .update(quotes)
-      .set({ projectId: project.id, updatedAt: new Date() })
-      .where(eq(quotes.id, quoteId));
+    const project = await createLinkedQuoteProject(quoteId, {
+      companyId: quote.companyId,
+      name: quote.title,
+      description,
+      statusId: firstStatus?.id ?? null,
+      startDate: businessToday(),
+      dueDate: quote.desiredDeadline,
+      ownerId,
+      createdBy,
+    });
+    if (!project) return;
 
     await logActivity({
       actorId: createdBy,

@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/demandas",
+      "schedule": "5 * * * *"
+    },
+    {
       "path": "/api/cron/reconciliar-pagamentos",
       "schedule": "40 11 * * *"
     },
@@ -22,7 +26,7 @@
     },
     {
       "path": "/api/cron/lembretes-vendas",
-      "schedule": "0 11 * * 1-6"
+      "schedule": "0 11 * * *"
     }
   ]
 }

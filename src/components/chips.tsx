@@ -142,6 +142,7 @@ const demandStatusClasses: Record<Demand["status"], string> = {
   em_analise: "border-amber-400/30 bg-amber-400/10 text-amber-700 dark:text-amber-300",
   em_andamento: "border-sky-400/30 bg-sky-400/10 text-sky-700 dark:text-sky-300",
   concluida: "border-border bg-muted text-muted-foreground",
+  encerrada: "border-border bg-muted text-muted-foreground",
   recusada: "border-red-400/30 bg-red-400/10 text-red-700 dark:text-red-300",
 };
 

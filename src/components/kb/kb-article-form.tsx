@@ -75,7 +75,7 @@ function setLink(editor: Editor) {
 function insertImage(editor: Editor) {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = "image/*";
+  input.accept = "image/png,image/jpeg,image/gif,image/webp";
   input.onchange = async () => {
     const file = input.files?.[0];
     if (!file) return;
@@ -118,7 +118,7 @@ export function KbArticleForm({
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
     extensions: [
-      StarterKit.configure({ heading: { levels: [2, 3] } }),
+      StarterKit.configure({ link: false, heading: { levels: [2, 3] } }),
       Link.configure({ openOnClick: false }),
       Image,
       Placeholder.configure({ placeholder: "Escreva o passo a passo..." }),

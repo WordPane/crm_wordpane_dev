@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { db, type DB } from "@/lib/db";
 import { activities } from "@/lib/db/schema";
 
 export type LogActivityInput = {
@@ -15,8 +15,8 @@ export type LogActivityInput = {
 };
 
 /** Registra um evento na timeline/histórico. */
-export async function logActivity(input: LogActivityInput): Promise<void> {
-  await db.insert(activities).values({
+export async function logActivity(input: LogActivityInput, connection: Pick<DB, "insert"> = db): Promise<void> {
+  await connection.insert(activities).values({
     actorId: input.actorId,
     companyId: input.companyId ?? null,
     projectId: input.projectId ?? null,

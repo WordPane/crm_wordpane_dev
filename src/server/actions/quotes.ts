@@ -1,6 +1,6 @@
 "use server";
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -14,7 +14,6 @@ import { logActivity } from "@/lib/activities";
 import { db } from "@/lib/db";
 import {
   attachments,
-  projects,
   projectStatuses,
   quoteItems,
   quotes,
@@ -25,7 +24,7 @@ import {
   notifyUsers,
   teamUsersOfCompany,
 } from "@/lib/notifications";
-import { automateApprovedQuote } from "@/lib/quotes/automation";
+import { automateApprovedQuote, createLinkedQuoteProject } from "@/lib/quotes/automation";
 import {
   formatCurrency,
   formatDate,
@@ -260,7 +259,7 @@ export async function approveRequestedQuote(
       };
     }
 
-    await db
+    const [changed] = await db
       .update(quotes)
       .set({
         status: "approved",
@@ -268,7 +267,9 @@ export async function approveRequestedQuote(
         respondedBy: user.id,
         updatedAt: new Date(),
       })
-      .where(eq(quotes.id, quoteId));
+      .where(and(eq(quotes.id, quote.id), eq(quotes.status, "requested")))
+      .returning({ id: quotes.id });
+    if (!changed) return { error: "O pedido já foi avaliado." };
 
     await logActivity({
       actorId: user.id,
@@ -442,10 +443,12 @@ export async function sendQuote(quoteId: string): Promise<ActionResult> {
       return { error: "Este orçamento já foi enviado ao cliente." };
     }
 
-    await db
+    const [changed] = await db
       .update(quotes)
       .set({ status: "sent", sentAt: new Date(), updatedAt: new Date() })
-      .where(eq(quotes.id, quoteId));
+      .where(and(eq(quotes.id, quote.id), inArray(quotes.status, ["draft", "requested"])))
+      .returning({ id: quotes.id });
+    if (!changed) return { error: "Este orçamento já foi enviado." };
 
     await logActivity({
       actorId: user.id,
@@ -503,7 +506,7 @@ export async function respondQuote(
       return { error: "Este orçamento já foi respondido." };
     }
 
-    await db
+    const [changed] = await db
       .update(quotes)
       .set({
         status: data.action,
@@ -512,7 +515,9 @@ export async function respondQuote(
         responseNote: data.note || null,
         updatedAt: new Date(),
       })
-      .where(eq(quotes.id, quoteId));
+      .where(and(eq(quotes.id, quote.id), eq(quotes.status, "sent")))
+      .returning({ id: quotes.id });
+    if (!changed) return { error: "Este orçamento já foi respondido." };
 
     await logActivity({
       actorId: user.id,
@@ -600,22 +605,15 @@ export async function createProjectFromQuote(
       .filter(Boolean)
       .join("\n");
 
-    const [project] = await db
-      .insert(projects)
-      .values({
-        companyId: quote.companyId,
-        name: quote.title,
-        description,
-        statusId: firstStatus?.id ?? null,
-        ownerId: user.id,
-        createdBy: user.id,
-      })
-      .returning({ id: projects.id });
-
-    await db
-      .update(quotes)
-      .set({ projectId: project.id, updatedAt: new Date() })
-      .where(eq(quotes.id, quoteId));
+    const project = await createLinkedQuoteProject(quoteId, {
+      companyId: quote.companyId,
+      name: quote.title,
+      description,
+      statusId: firstStatus?.id ?? null,
+      ownerId: user.id,
+      createdBy: user.id,
+    });
+    if (!project) return { error: "Este orçamento já gerou um projeto ou foi alterado." };
 
     await logActivity({
       actorId: user.id,
@@ -674,6 +672,7 @@ export async function duplicateQuote(quoteId: string): Promise<ActionResult> {
         createdBy: user.id,
         version: quote.version + 1,
         duplicatedFromId: quote.id,
+        serviceId: quote.serviceId,
       })
       .returning({ id: quotes.id, number: quotes.number });
 
@@ -681,6 +680,7 @@ export async function duplicateQuote(quoteId: string): Promise<ActionResult> {
       await db.insert(quoteItems).values(
         items.map((item) => ({
           quoteId: copy.id,
+          serviceId: item.serviceId,
           description: item.description,
           quantity: item.quantity,
           unitPriceCents: item.unitPriceCents,
@@ -737,7 +737,7 @@ export async function respondQuotePublic(
       return { error: "Este orçamento já foi respondido." };
     }
 
-    await db
+    const [changed] = await db
       .update(quotes)
       .set({
         status: data.action,
@@ -747,7 +747,9 @@ export async function respondQuotePublic(
         responseNote: data.note || null,
         updatedAt: new Date(),
       })
-      .where(eq(quotes.id, quote.id));
+      .where(and(eq(quotes.id, quote.id), eq(quotes.status, "sent")))
+      .returning({ id: quotes.id });
+    if (!changed) return { error: "Este orçamento já foi respondido." };
 
     await logActivity({
       actorId: null,

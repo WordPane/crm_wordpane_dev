@@ -1,10 +1,10 @@
-import { and, asc, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { getInvoice, getPayment } from "@/lib/asaas/client";
 import { processPaymentEvent } from "@/lib/asaas/process-payment-event";
 import { db } from "@/lib/db";
-import { charges, invoices, type Charge } from "@/lib/db/schema";
+import { appSettings, charges, invoices, type Charge } from "@/lib/db/schema";
 import {
   processInvoiceAuthorized,
   processInvoiceCanceled,
@@ -51,17 +51,23 @@ export async function GET(request: Request) {
   // Só cobranças com algumas horas de vida — não disputa com o webhook
   // os eventos que ainda estão em voo
   const graceThreshold = new Date(Date.now() - 6 * 3600 * 1000);
+  // Um lote fixo dos 100 mais antigos deixaria as cobranças seguintes sem
+  // reconciliação enquanto as primeiras continuassem pendentes.
+  const cursorKey = "finance.reconciliation.cursor";
+  const [saved] = await db.select({ value: appSettings.value }).from(appSettings)
+    .where(eq(appSettings.key, cursorKey)).limit(1);
+  const cursor = saved?.value as { chargeId?: string; invoiceId?: string } | undefined;
   const openCharges = await db
     .select()
     .from(charges)
     .where(
       and(
-        inArray(charges.status, ["pending", "overdue"]),
+        inArray(charges.status, ["pending", "overdue", "confirmed"]),
         isNotNull(charges.asaasPaymentId),
         lt(charges.createdAt, graceThreshold),
       ),
     )
-    .orderBy(asc(charges.createdAt))
+    .orderBy(sql`case when ${charges.id} > ${cursor?.chargeId ?? null}::uuid then 0 else 1 end`, asc(charges.id))
     .limit(100);
 
   let synced = 0;
@@ -75,7 +81,8 @@ export async function GET(request: Request) {
       const payment = await getPayment(asaasPaymentId);
       const asaasStatus = payment.deleted ? "DELETED" : (payment.status ?? "");
       const event = ASAAS_TO_EVENT[asaasStatus];
-      if (!event || SKIP_WHEN_LOCAL[event]?.includes(charge.status)) {
+      const missingPaidDate = event === "PAYMENT_CONFIRMED" && charge.status === "confirmed" && !charge.paidAt;
+      if (!event || (!missingPaidDate && SKIP_WHEN_LOCAL[event]?.includes(charge.status))) {
         skipped += 1;
         continue;
       }
@@ -105,7 +112,7 @@ export async function GET(request: Request) {
         lt(invoices.createdAt, graceThreshold),
       ),
     )
-    .orderBy(asc(invoices.createdAt))
+    .orderBy(sql`case when ${invoices.id} > ${cursor?.invoiceId ?? null}::uuid then 0 else 1 end`, asc(invoices.id))
     .limit(100);
 
   let invoicesSynced = 0;
@@ -148,6 +155,13 @@ export async function GET(request: Request) {
       });
     }
   }
+
+  const nextCursor = {
+    chargeId: openCharges.at(-1)?.id ?? null,
+    invoiceId: pendingInvoices.at(-1)?.id ?? null,
+  };
+  await db.insert(appSettings).values({ key: cursorKey, value: nextCursor })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value: nextCursor, updatedAt: new Date() } });
 
   return NextResponse.json({
     ok: true,

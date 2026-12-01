@@ -316,6 +316,7 @@ export default async function ProjectDetailPage({
             projectId={project.id}
             milestones={milestones.map((m) => ({ id: m.id, name: m.name }))}
             tasks={tasks}
+            recurrences={detail.recurrences}
             statuses={taskStatuses}
             teamUsers={teamUsers}
             currentUserId={user.id}

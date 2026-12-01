@@ -11,7 +11,7 @@ import { getAsaasSettings, type AsaasSettings } from "@/lib/asaas/settings";
  */
 
 export class AsaasError extends Error {
-  constructor(message: string) {
+  constructor(message: string, readonly definitive = true) {
     super(message);
     this.name = "AsaasError";
   }
@@ -59,6 +59,7 @@ async function request<T>(
     const description = data?.errors?.[0]?.description;
     throw new AsaasError(
       description ?? `Erro ${response.status} ao chamar a API do Asaas.`,
+      response.status >= 400 && response.status < 500 && response.status !== 408,
     );
   }
   return data as T;

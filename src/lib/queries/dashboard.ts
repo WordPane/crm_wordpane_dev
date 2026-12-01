@@ -192,7 +192,7 @@ export async function getAdminDashboard(
         .select({
           open: sql<number>`count(*) filter (where ${demands.status} = 'aberta')::int`,
           inProgress: sql<number>`count(*) filter (where ${demands.status} in ('em_analise', 'em_andamento'))::int`,
-          done: sql<number>`count(*) filter (where ${demands.status} = 'concluida')::int`,
+          done: sql<number>`count(*) filter (where ${demands.status} in ('concluida', 'encerrada'))::int`,
         })
         .from(demands)
         .where(scope ? inColumn(demands.companyId, companyIds) : undefined),

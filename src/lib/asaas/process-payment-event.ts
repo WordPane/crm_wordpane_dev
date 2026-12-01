@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { logActivity } from "@/lib/activities";
 import { chargeIdFromReference } from "@/lib/asaas/external-reference";
@@ -10,6 +10,7 @@ import {
   projectPlanPackages,
   projectPlanProjects,
   projectPlans,
+  timeEntries,
   type Charge,
 } from "@/lib/db/schema";
 import {
@@ -132,7 +133,9 @@ async function ensureSubscriptionChargeMirror(
       bankSlipUrl: payment.bankSlipUrl ?? null,
       createdBy: null,
     })
+    .onConflictDoNothing({ target: charges.asaasPaymentId })
     .returning();
+  if (!newCharge) return findCharge(payment);
 
   const recipients = await clientUsersOfCompany(ownerCompanyId);
   await notifyUsersSafe(recipients, {
@@ -148,15 +151,27 @@ async function ensureSubscriptionChargeMirror(
   return newCharge;
 }
 
+/** Datas sem horário do Asaas são dias civis brasileiros, inclusive na virada do mês. */
+function paymentDate(payment: WebhookPayment, fallback: Date): Date {
+  for (const raw of [payment.paymentDate, payment.confirmedDate]) {
+    if (!raw) continue;
+    const value = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00-03:00` : raw);
+    if (Number.isFinite(value.getTime())) return value;
+  }
+  return fallback;
+}
+
 async function setChargeStatus(
   chargeId: string,
   status: Charge["status"],
   paidAt?: Date,
+  accepted?: Charge["status"][],
 ) {
-  await db
-    .update(charges)
+  const [changed] = await db.update(charges)
     .set({ status, paidAt: paidAt ?? null, updatedAt: new Date() })
-    .where(eq(charges.id, chargeId));
+    .where(and(eq(charges.id, chargeId), accepted && inArray(charges.status, accepted)))
+    .returning({ id: charges.id });
+  return Boolean(changed);
 }
 
 /**
@@ -321,20 +336,27 @@ export async function processPaymentEvent(
     return;
   }
 
+  // Recupera o vínculo se a resposta ao POST se perdeu depois da emissão no Asaas.
+  if (!charge.asaasPaymentId) {
+    await db.update(charges).set({
+      asaasPaymentId: payment.id,
+      invoiceUrl: payment.invoiceUrl ?? charge.invoiceUrl,
+      bankSlipUrl: payment.bankSlipUrl ?? charge.bankSlipUrl,
+    }).where(and(eq(charges.id, charge.id), isNull(charges.asaasPaymentId)));
+  }
+
   switch (event) {
     case "PAYMENT_CONFIRMED": {
-      await setChargeStatus(charge.id, "confirmed");
+      const fallback = charge.paidAt ?? (charge.status === "confirmed" ? charge.updatedAt : new Date());
+      const changed = await setChargeStatus(charge.id, "confirmed", paymentDate(payment, fallback), ["pending", "overdue", "confirmed"]);
+      if (!changed) return;
       break;
     }
     case "PAYMENT_RECEIVED": {
       // Data real do pagamento quando disponível (reconciliação de eventos
       // perdidos registra o dia em que o cliente pagou, não o dia do sync)
-      const paidAtRaw = payment.confirmedDate ?? payment.paymentDate;
-      const paidAt =
-        paidAtRaw && !Number.isNaN(Date.parse(paidAtRaw))
-          ? new Date(paidAtRaw)
-          : new Date();
-      await setChargeStatus(charge.id, "received", paidAt);
+      const paidAt = paymentDate(payment, charge.paidAt ?? new Date());
+      if (!await setChargeStatus(charge.id, "received", paidAt, ["pending", "overdue", "confirmed", "received"])) return;
       const [company] = await db
         .select({
           name: sql<string>`coalesce(${companies.nomeFantasia}, ${companies.razaoSocial})`,
@@ -370,7 +392,7 @@ export async function processPaymentEvent(
       break;
     }
     case "PAYMENT_OVERDUE": {
-      await setChargeStatus(charge.id, "overdue");
+      if (!await setChargeStatus(charge.id, "overdue", undefined, ["pending", "overdue"])) return;
       const clients = await clientUsersOfCompany(charge.companyId);
       await notifyUsersSafe(clients, {
         type: "charge.overdue",
@@ -381,7 +403,11 @@ export async function processPaymentEvent(
       break;
     }
     case "PAYMENT_DELETED": {
-      await setChargeStatus(charge.id, "cancelled");
+      await db.transaction(async (tx) => {
+        await tx.update(charges).set({ status: "cancelled", paidAt: null, updatedAt: new Date() })
+          .where(eq(charges.id, charge.id));
+        await tx.update(timeEntries).set({ chargeId: null }).where(eq(timeEntries.chargeId, charge.id));
+      });
       // Não deixar NF autorizada órfã de uma cobrança excluída no Asaas
       await cancelInvoiceForCharge(charge.id);
       break;

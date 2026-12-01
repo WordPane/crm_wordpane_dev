@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 
 import {
   assertProjectAccess,
+  assertCompanyAccess,
   requireTeam,
   type SessionUser,
 } from "@/lib/access/permissions";
@@ -121,15 +122,14 @@ export async function listProjectComments(
   user: SessionUser,
   projectId: string,
 ): Promise<CommentItem[]> {
-  requireTeam(user);
-
   const [project] = await db
     .select({ id: projects.id, companyId: projects.companyId })
     .from(projects)
     .where(eq(projects.id, projectId))
     .limit(1);
   if (!project) return [];
-  await assertProjectAccess(user, project);
+  if (user.role === "client") await assertCompanyAccess(user, project.companyId);
+  else await assertProjectAccess(user, project);
 
   const rows = await db
     .select({
@@ -171,7 +171,8 @@ export async function listProjectComments(
     const mentionedTasks = await db
       .select({ id: tasks.id, title: tasks.title })
       .from(tasks)
-      .where(inArray(tasks.id, taskMentionIds));
+      .where(and(inArray(tasks.id, taskMentionIds), eq(tasks.projectId, projectId),
+        user.role === "client" ? eq(tasks.visibleToClient, true) : undefined));
     for (const t of mentionedTasks) taskMentionTitles.set(t.id, t.title);
   }
 
@@ -184,8 +185,8 @@ export async function listProjectComments(
       .map((id) => mentionNames.get(id))
       .filter((name): name is string => Boolean(name)),
     taskMentions: (r.taskMentions ?? [])
-      .map((id) => ({ id, title: taskMentionTitles.get(id) ?? "Tarefa" }))
-      .filter((t) => t.title),
+      .filter((id) => taskMentionTitles.has(id))
+      .map((id) => ({ id, title: taskMentionTitles.get(id)! })),
     author: r.authorId
       ? {
           id: r.authorId,
@@ -212,6 +213,7 @@ export type MentionableUser = {
 export async function listMentionableUsers(
   projectId: string,
   companyId: string,
+  includeClients = true,
 ): Promise<MentionableUser[]> {
   const [teamRows, clientRows] = await Promise.all([
     db
@@ -225,7 +227,7 @@ export async function listMentionableUsers(
           inArray(users.role, ["super_admin", "admin"]),
         ),
       ),
-    db
+    !includeClients ? [] : db
       .select({ id: users.id, name: users.name, role: users.role })
       .from(users)
       .where(
@@ -253,6 +255,7 @@ export type MentionableTask = {
  */
 export async function listMentionableTasks(
   projectId: string,
+  visibleToClient = true,
 ): Promise<MentionableTask[]> {
   const rows = await db
     .select({ id: tasks.id, title: tasks.title })
@@ -261,6 +264,7 @@ export async function listMentionableTasks(
     .where(
       and(
         eq(tasks.projectId, projectId),
+        visibleToClient ? eq(tasks.visibleToClient, true) : undefined,
         or(isNull(taskStatuses.isFinal), eq(taskStatuses.isFinal, false)),
       ),
     )

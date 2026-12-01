@@ -40,6 +40,7 @@ export async function meetingScope(user: SessionUser): Promise<SQL | undefined> 
     eq(meetings.ownerId, user.id),
     eq(meetings.createdBy, user.id),
     eq(deals.ownerId, user.id),
+    eq(deals.createdBy, user.id),
   ];
   if (companyIds.length > 0) {
     conditions.push(inArray(meetings.companyId, companyIds));
